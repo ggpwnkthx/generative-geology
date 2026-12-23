@@ -25,4 +25,4 @@ Dated external claims that the plan relies on. Several postdate what can be chec
 
 - A claim is verified when someone has checked the primary source and recorded the date and result here. Reading a secondary summary is not verification.
 - A claim that cannot be verified before its sprint is a risk, not a blocker: record it as unverified and give the sprint a fallback.
-- The engine check is the one claim that can be re-run locally at any time: `node research/engine-check.mjs` and `bun research/engine-check.mjs`, then compare the printed hashes.
+- The engine check is the one claim that can be re-run locally at any time: `bun research/engine-check.ts` and `node research/engine-check.ts`, then compare the printed hashes. Node 24 strips the types natively, so there is no build step. To compare mechanically, save each run's JSON as `engine-check-<arch>-<runtime>/engine-check.json` and run `bun .github/scripts/compare-engine-check.ts` over those files.
