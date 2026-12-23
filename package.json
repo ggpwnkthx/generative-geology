@@ -1,0 +1,35 @@
+{
+  "name": "planetary-geology",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Planetary geology: a Bun generation service, a shared deterministic core and a Vite/Three.js viewer.",
+  "workspaces": [
+    "src/core",
+    "src/service",
+    "src/viewer",
+    "tools",
+    "tests"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p src/core && tsc -p src/service && tsc -p src/viewer && tsc -p tools && tsc -p tests",
+    "lint": "eslint .",
+    "build": "bun run --filter @planet/service build && bun run --filter @planet/viewer build",
+    "test": "bun test",
+    "numbers:check": "bun tools/numbers/sync.ts --check",
+    "numbers:sync": "bun tools/numbers/sync.ts --write",
+    "dev:service": "bun --watch src/service/main.ts",
+    "dev:viewer": "bun run --filter @planet/viewer dev",
+    "demo": "bun tools/demo/sprint-01.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/bun": "1.5.0",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  },
+  "engines": {
+    "bun": "1.5.0"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@planet/tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Test harness. Run it with `bun test` from the repository root.",
+  "dependencies": {
+    "@planet/core": "workspace:*",
+    "@planet/service": "workspace:*"
+  }
+}

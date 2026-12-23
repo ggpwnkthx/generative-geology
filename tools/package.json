@@ -1,0 +1,11 @@
+{
+  "name": "@planet/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Repository tools: numbers sync, demos, and the lint rules.",
+  "dependencies": {
+    "@planet/core": "workspace:*",
+    "@planet/service": "workspace:*"
+  }
+}

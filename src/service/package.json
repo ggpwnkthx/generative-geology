@@ -1,0 +1,17 @@
+{
+  "name": "@planet/service",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The authoritative Bun generation service.",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "start": "bun main.ts",
+    "build": "bun ../../tools/bundle/service.ts"
+  },
+  "dependencies": {
+    "@planet/core": "workspace:*"
+  }
+}

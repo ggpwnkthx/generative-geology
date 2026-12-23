@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No DOM lib and no ambient @types: `Bun`, `process`, `window` and the rest do not even
+    // typecheck here. tests/contracts/core-platform.test.ts enforces the same rule on the AST.
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["**/*.ts"]
+}

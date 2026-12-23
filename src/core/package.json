@@ -1,0 +1,11 @@
+{
+  "name": "@planet/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared deterministic core. Imports nothing from Bun, the browser or the network.",
+  "exports": {
+    ".": "./index.ts",
+    "./seed": "./seed.ts"
+  }
+}
