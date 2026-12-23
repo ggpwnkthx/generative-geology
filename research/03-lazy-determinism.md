@@ -8,7 +8,17 @@ Client generation is an optimization with a strict test, stated in BUILD_PLAN.md
 - The service must compute the product itself to validate it. Checking only a few samples would miss local errors, and trusting a client hash proves nothing.
 - The benefit is showing a result before the service's answer arrives, plus sending a 32-byte hash instead of the data. Results are therefore drawn as soon as they are ready and replaced if validation fails.
 - Compare complete times: client input download plus generation, against service queue, generation and transfer. A cached service product will often win.
-- Good candidates need little input and produce much output, such as patch meshing. Poor candidates need the global snapshot, a refined drainage domain or a sub-basin.
+- Score candidates before trying them. The service generates every product anyway to validate it, so the only possible wins are latency and bandwidth; a candidate whose inputs are large next to its output loses by construction, because condition 2 measures p95 including the input download.
+
+| Candidate product | Inputs the client must fetch | Input size next to output | Verdict |
+|---|---|---|---|
+| Patch mesh from samples the client already holds | Height and material samples for the patch — an open design question: whether the service sends samples for any other reason | Small: samples are a fraction of a mesh with normals and edge variants | Try first, and only for patches whose tiers the client already holds |
+| Patch mesh at a level that reads a refined domain or sub-basin | The refined domain or sub-basin, plus the samples | Large: the refinement is the expensive part, and it is the input this note calls a poor candidate | Measure input size before trying; a patch from level 6 or 8 needs data the client does not have |
+| Brick mesh from samples already held | Voxel samples for the brick and its halo | Small | Try after patch meshing |
+| Surface or volume samples for a patch | The refinement results behind them | Large | Poor candidate |
+| Refinement jobs themselves | The global snapshot, and the domain's inlets and outlet | Very large, and the service must run them to validate | Never |
+
+Sprint 24 starts with whichever row this table favours, not with patch meshing by default, and records the input and output sizes with every measurement.
 
 ## Request execution
 Build a dependency DAG on the service: client requests and edits → global snapshot → regional features, refined drainage domain and needed sub-basins → selected surface samples or underground bricks → mesh/collision. Cull with conservative bounds, then deduplicate requests by stable key. Prioritize visible screen error, interaction distance and deadlines. A patch's level decides whether it needs a refined domain or sub-basin. Refine what the camera faces first, and budget the total for the view as well as each job. Keep the parent render representation while children load. Compute halos only where needed for normals, meshing and shared feature influence. Cancel stale jobs using revision tokens, but do not discard edits. Run service generation in a worker pool, separate from the thread that answers requests. Any client generation runs in a Web Worker.
