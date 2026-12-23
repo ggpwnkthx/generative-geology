@@ -27,3 +27,30 @@ Three rules shape the prototype:
 3. Caves are fluid deposits whose fluid has drained, produced by the same system as other deposits.
 
 This is a research-informed implementation plan, not an implemented or benchmarked engine. Numbers marked provisional are starting points to test, not results. Sprints 01–10 are wave 1; the rest are re-estimated at the wave 1 checkpoint, once the kernel, planet-size and contract-freeze gates have been measured.
+
+## Running it locally
+
+The build began with [sprint 01](sprints/01-tooling-and-skeletons.md): a workspace holding the shared core, the Bun service skeleton, the Vite/Three.js viewer and the test harness. No planet is generated yet.
+
+```
+bun install
+bun run typecheck        # tsc, one project per package
+bun run lint             # eslint
+bun run numbers:check    # the four generated numbers tables and the sprint claims
+bun run build            # dist/service and dist/viewer
+bun run test             # bun test
+bun run demo             # start the service, run one job through the worker pool
+bun run dev:service      # http://127.0.0.1:8787/health
+bun run dev:viewer       # http://localhost:5173/
+```
+
+Requires Bun 1.5.0. With both dev servers running, the viewer proxies `/api` to the service and shows its health in the overlay.
+
+| Path | What it is |
+|---|---|
+| [src/core/](src/core/README.md) | The shared deterministic core. Imports nothing from Bun, the browser or the network |
+| [src/service/](src/service/README.md) | The authoritative Bun service |
+| [src/viewer/](src/viewer/README.md) | The browser viewer |
+| [tools/](tools/) | Numbers sync, the service build, the sprint demo |
+| [tests/](tests/README.md) | The test harness |
+| [docs/reference-hardware.md](docs/reference-hardware.md) | The machine the measurements are taken on |
