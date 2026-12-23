@@ -13,7 +13,8 @@ Edits are durable in a world's home region: ordered, transactional, retried safe
 | Home region | `src/service/persistence/` | Each world records a home region; edits are ordered and applied there alone |
 | Transactional edit write | `src/service/persistence/edits.ts` | The edit and the world head update happen in one transaction; new sequence numbers come only from the world head; the second database copy is waited for before confirming; the edit's schemaVersion is stored with it |
 | World head | `src/service/persistence/world-head.ts` | One record per world with current revision and latest editId, kept beside the edits and never removed by compaction |
-| Tombstones | `src/service/persistence/tombstones.ts` | A deleted world's tombstone is durable and outlives the 30-day retry window, so a resent edit or a stale client cannot reopen the world; a tombstoned world still counts against the cap until purged |
+| Tombstones | `src/service/persistence/tombstones.ts` | A deleted world's tombstone is durable and outlives the 30-day retry window, so a resent edit or a stale client cannot reopen the world; a tombstoned world still counts against the cap until it is purged |
+| Tombstone purge | `src/service/persistence/tombstones.ts`, scheduled job | A tombstone is purged 60 days after the deletion — the retry window plus 30 days — and not before; until then the world keeps counting against the cap. Purging removes the tombstone and the world's remaining records together, and never reopens the world |
 | Edit retry records | `src/service/persistence/retry.ts` | Saved in the same transaction as each edit: worldId, edit ID, outcome and revision; kept for the full 30-day retry window, separately from the edit log, so compaction does not remove them; no meshes stored |
 | Edit lookup order | `src/service/edits/` | The service looks up (worldId, edit ID) before checking the predecessor; a known ID returns the recorded outcome and is not applied again; a client that changes an edit's predecessor after a lost connection keeps the same ID; edits older than the retry window are not resent |
 | Out-of-order arrival | `src/service/edits/` | An early edit is held briefly, within a limit, until its predecessor arrives; otherwise a retryable "predecessor missing" answer is returned and not recorded as an outcome; if an edit is rejected, every edit chained after it is rejected too |
@@ -34,6 +35,7 @@ Edits are durable in a world's home region: ordered, transactional, retried safe
 - Compacted and replayed results match bit for bit, for random edit sequences and not only the happy path.
 - After a simulated change of epoch, no checkpoint hides a new edit or restores a lost one.
 - A tombstone outlives the retry window: an edit resent after a deletion is rejected and the world stays deleted.
+- A tombstone is purged only after the purge age, and a world deleted 59 days ago still counts against the cap.
 - An edit with an unknown schemaVersion is rejected and changes nothing.
 - Load time for a heavily dug area does not grow with total edit count.
 - An unconfirmed edit survives a sign-in redirect and a browser restart.

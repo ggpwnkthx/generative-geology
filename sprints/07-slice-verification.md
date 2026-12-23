@@ -16,10 +16,10 @@ Every milestone 3a exit item is a named, repeatable test on the slice, and the n
 | Domain join test | `tests/drainage/domain-join.test.ts` | The two domains and their sub-basins join without visible artificial ridges and give the same result in any order |
 | Seam tests | `tests/drainage/seams.test.ts` | No seam at the shoreline, at the seaward edge of the coastal domain, or where patches cross a tier cut-off |
 | Edit locality test | `tests/service/edit-keys.test.ts` | A dig changes the keys of only the products that read the changed bricks or fluid levels, including through their halo, against the revisions v0 index |
-| Tier cut-off derivation | `tests/terrain/tier-cutoffs.test.ts`, `docs/numbers.md` | The cut-off levels are recomputed from each tier's declared amplitude limit and the visible-error budget; the test fails if the table in `tiers.ts` disagrees with the derivation; the derived levels replace the provisional 6 and 8 if they differ |
+| Tier cut-off derivation | `tests/terrain/tier-cutoffs.test.ts`, `docs/numbers.md` | The cut-off levels are recomputed from each tier's declared amplitude limit and the visible-error budget; the test fails if the table in `tiers.ts` disagrees with the derivation; the derived levels replace the provisional 6 and 8 if they differ. The slice runs the `dev` profile, so what is derived and recorded here is the `dev` cut-off. The derivation rule — a patch's level alone fixes its tiers — is what the freeze fixes; the `release` levels are derived in sprint 14, once `release` amplitude limits exist |
 | Geology tests | `tests/geology/slice.test.ts` | The fault is at its present-day position; the two halves of the vein match; a tunnel joining cave and flooded cavity gives both one fluid level |
 | Numbers update | `docs/numbers.md` | Planet radius, drainage domain, sub-basin, coastal domains, tier cut-offs, formation cell, render patch, excavation brick and smallest cave passage confirmed or revised, each with the measured value, the reason and the source |
-| Freeze-readiness review | `docs/reviews/freeze-readiness-3a.md` | Lists every contract that is still unsettled, so sprint 10 knows what it is freezing |
+| Freeze-readiness review | `docs/reviews/freeze-readiness-3a.md` | Lists every contract that is still unsettled, so sprint 10 knows what it is freezing; states that the cut-off levels are profile parameters and that the frozen item is the derivation rule |
 
 ## Acceptance
 

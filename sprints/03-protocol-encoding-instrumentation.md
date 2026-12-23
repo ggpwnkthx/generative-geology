@@ -33,7 +33,7 @@ A product can be requested over HTTP, encoded canonically, hashed, drawn in the 
 - A dig gives new keys only to the products that read the changed bricks or fluid levels, using the revisions v0 index.
 - A `dev` world and a `release` world with the same seed have different planetIds and are never compared.
 - The overlay reports the latency split, and a camera path replays to the same positions every run.
-- The protocol layer behaves identically over HTTP/1.1 and HTTP/2; HTTP/3 arrives with the proxy in sprint 08 and must not change any protocol code.
+- The protocol layer behaves identically over HTTP/1.1 with and without the event stream open. Equivalence across HTTP versions is tested where an HTTP/2 and HTTP/3 hop exists, in sprints 08 and 09, and must not change any protocol code.
 
 ## Numbers
 
@@ -44,4 +44,5 @@ A product can be requested over HTTP, encoded canonically, hashed, drawn in the 
 - Real product content: the endpoints serve placeholder products until sprint 06.
 - Durable edits: transactions, world-head persistence, retry records, compaction and epochs (sprints 20 and 21). Revisions v0 is in-memory on purpose, so that the key algebra is exercised before it is frozen.
 - Authorization, limits and sessions (sprint 08).
+- HTTP/2 and HTTP/3 equivalence testing (sprints 08 and 09): there is no HTTP/2 hop to test against until the proxy exists.
 - Demand-driven selection and job scheduling (sprints 11 and 12).

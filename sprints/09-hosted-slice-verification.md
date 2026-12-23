@@ -12,7 +12,7 @@ Every milestone 3b exit item is a named test or a recorded check against the hos
 |---|---|---|
 | World isolation test | `tests/service/world-isolation.test.ts` | Two worlds with the same seed and the same edit revision but different edits never receive each other's products; the two key types carry distinct prefixes |
 | Access test | `tests/auth/access.test.ts` | Another user's world cannot be read, edited, exported, streamed, deleted or detected by ID |
-| Deletion test | `tests/auth/delete.test.ts` | A deleted world answers like an inaccessible one, still counts against the world cap until purged, and cannot be resurrected by a resent edit or a stale client |
+| Deletion test | `tests/auth/delete.test.ts` | A deleted world answers like an inaccessible one, still counts against the world cap, and cannot be resurrected by a resent edit or a stale client while the service is running. That the tombstone *outlives* the retry window needs the durable store and is sprint 21's test |
 | Browser-cache test | `tests/auth/browser-cache.test.ts` | A product fetched as one user is never served to another on the same browser profile: world-scoped responses carry `private, no-store`, and a warm-cache fetch as a second user gets nothing from the first user's cache |
 | Token test | `tests/auth/tokens.test.ts` | Altered state, nonce, issuer, audience and signature, and expired tokens, are all rejected |
 | Linking tests | `tests/auth/linking.test.ts` | Linking works with the strict session cookie and when the callback receives no cookie; merging needs both logins |
@@ -21,16 +21,16 @@ Every milestone 3b exit item is a named test or a recorded check against the hos
 | Dig ordering test | `tests/service/dig-ordering.test.ts` | Continuous digging with added delay and out-of-order arrival applies every edit once and in order; a lost answer is resent with the same ID and applies once; rejecting one edit also rejects those chained after it; an unconfirmed edit survives a sign-in redirect |
 | Idle stream test | `tests/service/idle-stream.test.ts` | An idle event stream stays open past both idle timeouts, and edits after the pause succeed |
 | Dex-down test | `tests/auth/dex-down.test.ts` | Stopping Dex leaves existing sessions working; only new sign-ins fail |
-| Transport test | `tests/service/transport.test.ts` | Traffic uses HTTP/3; with UDP blocked it falls back and behaves identically |
+| Transport test | `tests/service/transport.test.ts` | Traffic uses HTTP/3; with UDP blocked it falls back to HTTP/2, and the same product requests, edits and event stream behave identically over HTTP/3, HTTP/2 and HTTP/1.1 |
 | Security checklist | `docs/security-checklist.md` | Every item in `research/04-hosting-and-identity.md` that applies so far has a test or a documented check, and passes |
-| Cost record | `docs/cost-per-user-hour.md` | Measured cost per user-hour on the hosted setup |
-| Numbers update | `docs/numbers.md` | Reference connection, idle timeouts and per-user caps confirmed or revised; frame time, patch latency, edit latency, rebuilt-products radius and continuous digging estimated |
+| Cost record | `docs/cost-per-user-hour.md` | Measured cost per active user-hour, per idle-connected hour, per world creation and per month on the hosted setup, each against its ceiling in the numbers table, with the provider's price list beside it; a breach names which cap is wrong |
+| Numbers update | `docs/numbers.md` | Reference connection, idle timeouts, per-user caps and cost per user-hour confirmed or revised; frame time, patch latency, edit latency, maximum edit reach, rebuilt-products radius and continuous digging estimated |
 
 ## Acceptance
 
-All milestone 3b exit items pass: hosted service reproduces 3a hashes; HTTP/3 with UDP blocked; idle stream and post-pause edits; invitation gate; second-user isolation; same-seed world isolation; deleted world unreadable and unresurrectable; linking with the strict cookie; ordered single application of edits under delay, reordering and resend; chained rejection; Dex-down survival; applicable security checklist items; cost per user-hour recorded; 3b numbers confirmed or revised *(BUILD_PLAN 3b)*.
+All milestone 3b exit items pass: hosted service reproduces 3a hashes; HTTP/3 with UDP blocked; idle stream and post-pause edits; invitation gate; second-user isolation; same-seed world isolation; deleted world unreadable, undetectable and unresurrectable while the service runs; linking with the strict cookie; ordered single application of edits under delay, reordering and resend; chained rejection; Dex-down survival; applicable security checklist items; cost per user-hour recorded against the stated ceiling; 3b numbers confirmed or revised *(BUILD_PLAN 3b)*.
 
-What this sprint does **not** yet prove: that a confirmed edit survives a service crash, a database loss or a restart. That needs the durable store in sprint 21, and the acceptance above is worded to claim only what holds here — no edit is lost or duplicated in transit.
+What this sprint does **not** yet prove: that a confirmed edit survives a service crash, a database loss or a restart, and that a tombstone outlives the edit retry window. Both need the durable store in sprint 21, and the acceptance above is worded to claim only what holds here — no edit is lost or duplicated in transit, and no deleted world can be reopened while the service is running.
 
 ## Numbers
 

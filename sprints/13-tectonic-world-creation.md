@@ -22,7 +22,7 @@ A deterministic coarse simulation runs as a world-creation job on the service an
 | Snapshot | `src/core/tectonics/snapshot.ts` | Serialized global snapshot with `snapshotHash`; the same descriptor always gives the same hash |
 | Determinism tests | `tests/determinism/snapshot.test.ts` | `snapshotHash` matches across tested runtimes and worker counts; randomized step ordering inside a step does not change the result |
 | Plausibility metrics, tectonics | `tests/geology/plausibility.test.ts`, `docs/measurements/plausibility.md` | Plate count and angular-speed distribution, boundary-class fractions, crust area and age distribution, and elevation statistics by tectonic setting, each recorded against the calibration targets below |
-| Calibration targets | `docs/decisions/0006-calibration-targets.md` | States what the parameters aim at — the ranges a plausible planet should land in — so that "calibration" has a definition and a later retune has something to compare against |
+| Calibration targets | `docs/decisions/0006-calibration-targets.md` | States what the parameters aim at — the ranges a plausible planet should land in — so that "calibration" has a definition and a later retune has something to compare against. This settles the *Definition pending* plausibility-targets row in `docs/numbers.md`; the metrics are measured against it here and in sprint 14 |
 
 ## Acceptance
 

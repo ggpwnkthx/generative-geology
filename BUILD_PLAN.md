@@ -10,7 +10,9 @@
 > | Milestones | [sprints/](sprints/README.md) — each sprint's *Acceptance* carries the exit items | the sprint file is corrected; a sprint may reword an exit item but never weaken it, and an exit item no sprint covers is a gap in the sprint plan |
 > | Numbers | [docs/numbers.md](docs/numbers.md) — the only hand-edited copy | the numbers table and the derived-constraints table in this document and in `sprints/README.md` are generated from it and are corrected by regenerating them |
 >
-> The Milestones and Provisional numbers sections below are kept only as the record they were written from. The Decisions, Data and API, Determinism and persistence, and Main risks sections have no other home yet. They become `docs/contracts/*` at the contract freeze (sprint 10), after which this document can be reduced to Objective, Decisions, Scope and Risks, or retired.
+> The Milestones section below is the normative statement of each milestone's exit test. The sprint files carry the same items as *Acceptance* and may reword them but never weaken them, so an exit item that no sprint covers is a gap in the sprint plan. The Provisional numbers section is a generated snapshot of `docs/numbers.md` and is corrected by regenerating it, never by editing it here.
+>
+> The Decisions, Data and API, Determinism and persistence sections have no other home yet. They become `docs/contracts/*` at the contract freeze (sprint 10), after which this document can be reduced to Objective, Decisions, Scope and Risks, or retired. Main risks becomes `docs/risks.md` at the same point rather than a contract, because a risk has no version identifier and no conformance suite.
 
 ## Objective
 Build a Bun + TypeScript generation service and a Vite/Three.js browser viewer. A planet has a compact, versioned global tectonic history, but high-resolution surface and underground data are generated only for active consumers. Equal-area QSC cells identify surface regions, quadtree patches are render units, and sparse 3D bricks hold caves and excavations. Refer to research/ for algorithm choices and sources.
@@ -32,12 +34,12 @@ A globally coherent evolutionary history cannot generally be computed from just 
 | Event coordinates | Plate-attached (crust) coordinates plus plate rotation history, indexed by present-day position. Each feature belongs to the cell where it formed, so both sides of a later rift find the same feature. |
 | Vertical movement | Rock uplift is recorded at every step, separately from surface elevation, because caves rise with the rock. |
 | Erosion | Coarse erosion and deposition run inside the global time loop. Later stages refine them and never contradict them. |
-| Detail tiers | Global (~32 km), domain (~1.1 km), regional (~140 m), local (~1 m). A render patch's level alone decides which tiers it uses. |
+| Detail tiers | Global (~32 km), domain (~1.1 km), regional (~140 m), local (~1 m). A render patch's level alone decides which tiers it uses. The cut-off levels are profile parameters derived from that profile's declared amplitude limits; the derivation rule, not the levels, is what the contract freeze fixes. |
 | Ocean floor | Coastal domains include the shallow seabed beside them. Open seabed is the global model plus directional noise and needs no refinement jobs. |
 | Authoritative surface | One fixed-detail height function, independent of camera and LOD, plus the volume function where caves or digging open the ground. Collision, digging and saves use only these. |
 | Underground frame | Planet-fixed Cartesian brick lattice, so bricks have no cube-face seams. |
 | Brick lattice | One level in the prototype: 16 m bricks of 32^3 voxels at 0.5 m, with no coarser bricks. The ID keeps a reserved level field fixed at 0, so a later hierarchy is a new generatorVersion rather than a change of ID width. |
-| Parameter profiles | Each generatorVersion ships two named parameter sets, `release` and `dev`, in the same bundle. The profile is part of the descriptor and therefore of planetId, so a `dev` world is a different planet. `dev` worlds are disposable: labelled as such, never exported or shared, and not openable after the first release. |
+| Parameter profiles | Each generatorVersion ships two named parameter sets, `release` and `dev`, in the same bundle. The profile is part of the descriptor and therefore of planetId, so a `dev` world is a different planet. `dev` relaxes global spacing and domain area so that a domain still holds at least 16 global samples and a domain job still costs about 27,000 samples; the profiles table in `docs/numbers.md` states both profiles. Its amplitude limits, and therefore its tier cut-off levels, differ from `release`. `dev` worlds are disposable: labelled as such, never exported or shared, and not openable after the first release. |
 | Seed normalization | The core owns one pure normalization function. The service calls it once at world creation and stores the normalized bytes beside the original text. No generation path normalizes again. |
 | World deletion | Owner-only, with a tombstone that outlives the edit retry window, so a stale client cannot resurrect a deleted world by resending an edit. A tombstoned world still counts against the world cap until it is purged. |
 | Edit schema | Every edit carries a schemaVersion. The service validates it, rejects unknown versions, and preserves it in the log, checkpoints and exports. |
@@ -182,7 +184,7 @@ These run in the shared core. Only the service's results are authoritative. The 
 - Every request is authorized against the signed-in user and the world it names, including delete. Knowing an ID never grants access. This check comes before any cache lookup on the service. The event stream closes when its session ends.
 - Deleting a world leaves a tombstone that outlives the edit retry window. A tombstoned world answers like a world the user cannot access, still counts against the world cap until it is purged, and cannot be reopened by a resent edit or a stale client.
 - World-scoped responses carry `Cache-Control: private, no-store`, because the browser's own cache is consulted before any request reaches the service and would otherwise be able to serve one user's product to another on the same browser profile. Planet-scoped, unedited products may be cached privately for longer.
-- Limit queue length, request rate, concurrent jobs, world count and stored bytes per user. Generation is expensive, so anonymous requests never start it. Until release, only invited people can create an account, because anyone can open a GitHub or Discord one.
+- Limit queue length, request rate, concurrent jobs, world count, stored bytes and bytes sent per user. Generation is expensive, so anonymous requests never start it. Until release, only invited people can create an account, because anyone can open a GitHub or Discord one.
 - A shared or CDN cache for unedited planets is a later option, not a prototype feature.
 - Without sign-in configured, the service listens only on the local machine and refuses any other address.
 - If the connection drops, the client keeps showing validated cached data, pauses edits and reconnects. It does not generate replacements.
@@ -291,7 +293,7 @@ Run reductions in fixed order and sort with complete numeric tie-breaks, never l
 | Own math functions too slow | Kernel benchmark in milestone 1 | WebAssembly kernel; cache coordinate grids |
 | Service round trips make fast travel or digging feel slow | Added-delay traces in the slice and milestone 4 | Prefetch further, send coarser data first, then trial client generation |
 | Bun's experimental HTTP/3 has faults | Not used in hosting | The proxy speaks HTTP/3; Bun receives HTTP/1.1 |
-| Generation cost is abused or simply exceeds hosting budget | Cost per user-hour in the slice | Lower per-user limits; share caches of unedited planets |
+| Generation cost is abused or simply exceeds hosting budget | Cost per active user-hour, per idle hour and per world creation in the slice, each against its ceiling in the numbers table | Turn the per-user egress budget first, then the refinement and world caps; share caches of unedited planets |
 | Copying to other regions falls behind, so a disaster would lose more than seconds of edits | Alert on copy delay; failover drill before milestone 11 release | Pause editing for affected worlds until copying catches up |
 | Discord's sign-in responses do not suit Dex's generic connector | Real Discord sign-in early, alongside milestone 3a | Dex's generic OAuth 2 connector, or a small connector contributed to Dex |
 | Dex or its database fails | Stop Dex during milestone 3b | Existing sessions continue; only new sign-ins fail |
@@ -300,6 +302,8 @@ Run reductions in fixed order and sort with complete numeric tie-breaks, never l
 | Heightfield-to-brick joins crack | Tunnel mouth and cave entrance in the slice | Convert a wider ring of ground to bricks |
 | A browser cache serves one user's product to another on a shared browser profile | Cross-user warm-cache test in milestone 3b | `Cache-Control: private, no-store` on every world-scoped response |
 | A `dev`-profile world is mistaken for a release world | The profile is part of the descriptor and of planetId; the service labels dev worlds and refuses to export or share them | Delete the world; nothing else is affected, because a dev profile is a separate planet |
+| The `dev` profile's coarser spacing changes amplitude limits, tier cut-off levels and sub-basins per domain, so a figure measured on a `dev` world is read as a `release` figure | The profiles table in `docs/numbers.md`; cut-offs derived per profile in sprints 07 and 14; the sprint 12 jobs-per-view report states the parameters its projection assumes | State the profile on every measurement; re-measure the budget rows on `release` before the freeze |
+| Browser storage evicts unconfirmed edits, the one thing client storage is not allowed to lose | Request persistent storage and test eviction behaviour in each browser; measure queue depth against the dig rate at the 8-edit cap | Refuse to start a dig when the queue cannot be persisted, and warn the player; shorten the retry window for edits still unconfirmed |
 
 ## Suggested project layout
 ```
@@ -307,17 +311,20 @@ src/core/{math,random,encoding,partition,tectonics,drainage,geology,deposits}/
 src/core/terrain/{surface,volume,edits,meshing}/
 generators/<generatorVersion>/        # frozen bundles with hashes; never edited
 src/protocol/
-src/service/{http,auth,limits,jobs,cache,persistence,edits,workers}/
+src/service/{http,auth,limits,jobs,cache,persistence,edits,workers,metrics,regions,generators}/
 src/client/{selection,requests,cache,edits,generation-trial}/
 src/client/generators/                # bundle loader; harness and trial only, never the viewer
 src/viewer/
 deploy/{proxy,dex,database,regions}/
 tools/{lint,contracts,generators,numbers}/
 docs/{contracts,decisions,measurements,reviews,runbooks}/
-tests/{numerics,cross-runtime,partition,determinism,service,auth,regions,streaming,geology,drainage,deposits,persistence}/
+docs/{numbers.md,verify-before-implementing.md,reference-hardware.md,security-checklist.md,cost-per-user-hour.md,regions.md,risks.md}
+tests/{numerics,cross-runtime,partition,determinism,service,auth,regions,streaming,geology,drainage,deposits,persistence,contracts,terrain,traces,load,client-generation}/
 tests/fixtures/slice/
 research/
 SOURCES.md                            # reference versus port candidate, with licence status
 ```
+
+The layout is indicative; each sprint's deliverables are authoritative, and `docs/risks.md` appears when Main risks moves out of this document at the contract freeze.
 
 src/core has no dependency on Bun, browser or network APIs. `src/client/generation-trial` is the only client code allowed to call its generation functions for a product the viewer draws, and nothing may do so before the milestone 10 release. `src/client/generators` may load a bundle and run the startup self-test, but only for the cross-runtime harness and the trial; an import-graph test fails if the viewer, selection, cache, request or edit-queue code imports either directory.

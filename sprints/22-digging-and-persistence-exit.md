@@ -23,7 +23,7 @@ The slice is extended to full digging use and every milestone 9 exit item passes
 | Load-time test | `tests/persistence/load-time.test.ts` | Load time for a heavily dug area does not grow with total edit count |
 | Edited-world determinism test | `tests/determinism/edited-world.test.ts` | The same descriptor plus the same ordered edits gives the same edited world, whatever the request order, worker count or cache state |
 | Latency measurement | `docs/measurements/edit-latency.md` | Edit-to-updated-mesh p95 including the round trip, near the home region |
-| Numbers update | `docs/numbers.md` | Edit to updated mesh and continuous digging confirmed or revised |
+| Numbers update | `docs/numbers.md` | Edit to updated mesh, maximum edit reach, rebuilt-products radius and continuous digging confirmed or revised |
 
 ## Acceptance
 
