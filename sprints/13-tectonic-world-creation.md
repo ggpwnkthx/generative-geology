@@ -34,7 +34,8 @@ A deterministic coarse simulation runs as a world-creation job on the service an
 
 ## Numbers
 
-- Global samples and history as decided in sprint 05; world-creation time and snapshot size are confirmed in sprint 14 once drainage is in the loop.
+- None estimated or confirmed here. Global samples and history are as decided in sprint 05; world creation and snapshot size are confirmed in sprint 14.
+- States the plausibility targets, which the numbers table holds as *Definition pending* until this sprint's decision record.
 
 ## Out of scope
 

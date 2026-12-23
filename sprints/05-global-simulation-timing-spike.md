@@ -30,11 +30,8 @@ The spike needs a realistic workload, not believable geology. Its code is discar
 
 ## Numbers
 
-- History: 250 million years in 125 steps of 2 million years — estimated here.
-- Global samples: 500,000, or 250,000 — decided here.
-- World creation ≤ 10 min — estimated here.
-- Global snapshot ≤ 200 MB — estimated here.
-- Drainage refinement p95 ≤ 500 ms per job — inner loops estimated here, the whole job in sprint 16.
+- Estimates: `History`, `Global samples`, `World creation`, `Global snapshot`, `Drainage refinement`.
+- Only the inner loops of the drainage-refinement job are timed here; the whole job is estimated in sprint 16.
 
 ## Out of scope
 

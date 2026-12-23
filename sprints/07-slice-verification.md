@@ -27,8 +27,9 @@ All milestone 3a exit items pass: cross-runtime hashes; cache-independent patch 
 
 ## Numbers
 
-- Confirms or revises: planet radius, drainage domain, sub-basin, coastal domains (estimate), tier cut-offs (derived here from amplitude limits), formation cell, render patch, excavation brick, smallest cave passage.
-- Estimates: frame time, drainage refinement latency.
+- Confirms: `Planet radius`, `Drainage domain`, `Sub-basin`, `Formation cell`, `Render patch`, `Excavation brick`, `Smallest cave passage`, `Tier cut-offs`.
+- Estimates: `Coastal domains`, `Frame time`, `Drainage refinement`.
+- The tier cut-offs confirmed here are the `dev` values, derived from `dev` amplitude limits; the `release` levels are derived in sprint 14.
 
 ## Out of scope
 

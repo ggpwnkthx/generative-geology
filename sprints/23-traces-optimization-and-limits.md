@@ -31,7 +31,8 @@ Every number in the table, as revised, is met on the reference setup — reached
 
 ## Numbers
 
-- Confirms: per-user caps, resident generated data (≤ 1.5 GB on the client, ≤ 4 GB per active world on the service), and every other row still open.
+- Confirms: `Per-user caps`, `Resident generated data`, `Per-user egress budget`, `Cost per active user-hour, marginal`, `Cost per user-hour at the caps`, `Cost per idle-connected hour`, `Fixed infrastructure`.
+- Any row still open at this point is confirmed here, and its *Confirmed in* column is set to 23; a blanket claim over rows confirmed earlier is not a claim the sync check accepts.
 
 ## Out of scope
 

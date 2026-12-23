@@ -32,9 +32,9 @@ The service schedules generation by visible error under bounded concurrency, the
 
 ## Numbers
 
-- Confirms: frame time (p99 ≤ 16.7 ms, no frame over 50 ms, ≤ 4 ms of main-thread streaming work), patch request to drawable (p95 ≤ 200 ms generated, ≤ 120 ms from service cache, ≤ 20 ms from client memory), download while travelling (p95 ≤ 20 Mbit/s).
-- Estimates: new view with nothing cached, resident generated data.
-- Decides: whether the per-user refinement cap and the whole-view target can both stand (see the cap decision record).
+- Confirms: `Frame time`, `Patch request to drawable`, `Download while travelling`.
+- Estimates: `New view, nothing cached`, `Resident generated data`.
+- Decides whether the per-user refinement cap and the whole-view target can both stand (see the cap decision record).
 
 ## Out of scope
 

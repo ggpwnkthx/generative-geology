@@ -40,7 +40,7 @@ Edits are durable in a world's home region: ordered, transactional, retried safe
 
 ## Numbers
 
-- Confirms: edit retry window (30 days), continuous digging (about 100 ms of digging per edit, at most 8 edits awaiting an answer).
+- Confirms: `Edit retry window`, `Tombstone purge age`.
 
 ## Out of scope
 

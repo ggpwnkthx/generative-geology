@@ -35,7 +35,7 @@ Planet-generating code has a math kernel built only from operations whose result
 
 ## Numbers
 
-- Confirms the list of runtimes tested: Bun on x64 and ARM64, current desktop Chrome, Firefox and Safari.
+- Confirms: `Runtimes tested`.
 
 ## Out of scope
 

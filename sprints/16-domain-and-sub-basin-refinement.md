@@ -30,7 +30,8 @@ A drainage domain refines to about 1.1 km and splits into sub-basins, and only t
 
 ## Numbers
 
-- Estimates per-job refinement latency here, against the inner-loop cost measured in sprint 05; the whole-view figure is confirmed in sprint 17.
+- Estimates: `Drainage refinement`.
+- The estimate is the whole job, against the inner-loop cost measured in sprint 05; the whole-view figure is confirmed in sprint 17.
 
 ## Out of scope
 

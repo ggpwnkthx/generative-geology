@@ -31,7 +31,7 @@ All milestone 9 exit items pass *(BUILD_PLAN 9)*: restart and eviction durabilit
 
 ## Numbers
 
-- Confirms: edit to updated mesh (p95 ≤ 200 ms when playing near the home region), rebuilt-products radius, continuous digging rate.
+- Confirms: `Edit to updated mesh`, `Maximum edit reach`, `Rebuilt-products radius`, `Continuous digging`.
 - The ≤ 500 ms figure at 200 ms away from the home region needs a real distant region and is confirmed in sprint 26.
 
 ## Out of scope

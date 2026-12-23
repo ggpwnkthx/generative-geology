@@ -34,7 +34,7 @@ A second region on a different continent serves the same planets with identical 
 
 ## Numbers
 
-- Confirms: write lease (30 s, renewed every 10 s), copy delay to another region (p95 ≤ 5 s, alert at 10 s).
+- Confirms: `Write lease`, `Copy delay to another region`.
 
 ## Out of scope
 

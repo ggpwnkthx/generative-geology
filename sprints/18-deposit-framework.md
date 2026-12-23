@@ -28,7 +28,7 @@ Minerals, fluids and cavities all come from one descriptor, evaluated in stratig
 
 ## Numbers
 
-- None. Brick and passage sizes were fixed on the slice in sprint 07.
+- None estimated or confirmed here. Brick and passage sizes were fixed on the slice in sprint 07.
 
 ## Out of scope
 

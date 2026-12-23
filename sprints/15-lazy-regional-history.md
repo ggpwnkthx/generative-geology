@@ -28,7 +28,8 @@ A region asks which events touch it, builds deterministic descriptors for basins
 
 ## Numbers
 
-- Confirms the formation cell level as used in anger (QSC level 7 in the event's crust frame), which was set on the slice in sprint 07.
+- Re-checks: `Formation cell`.
+- The level is used in anger here; it was set on the slice in sprint 07.
 
 ## Out of scope
 

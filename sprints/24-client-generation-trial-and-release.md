@@ -35,7 +35,7 @@ Client generation is tried one product type at a time and enabled only where it 
 
 ## Numbers
 
-- None new. Enabling a product type must not move any confirmed number; if it does, the type goes back to service-only.
+- None estimated or confirmed here. Enabling a product type must not move any confirmed number; if it does, the type goes back to service-only.
 
 ## Out of scope
 

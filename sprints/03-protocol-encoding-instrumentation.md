@@ -37,7 +37,7 @@ A product can be requested over HTTP, encoded canonically, hashed, drawn in the 
 
 ## Numbers
 
-- Establishes the measurement method for every latency row; no row is confirmed here.
+- None estimated or confirmed here. This sprint establishes the measurement method for every latency row.
 
 ## Out of scope
 

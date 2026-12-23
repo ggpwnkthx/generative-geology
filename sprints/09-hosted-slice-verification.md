@@ -34,8 +34,9 @@ What this sprint does **not** yet prove: that a confirmed edit survives a servic
 
 ## Numbers
 
-- Confirms: reference connection (50 ms, 50 Mbit/s, 1% packet loss, UDP blocked), idle timeouts.
-- Estimates: frame time, patch request to drawable, edit to updated mesh, continuous digging, per-user caps.
+- Confirms: `Reference connection`, `Idle timeouts`.
+- Estimates: `Frame time`, `Patch request to drawable`, `Edit to updated mesh`, `Maximum edit reach`, `Rebuilt-products radius`, `Continuous digging`, `Per-user caps`, `Per-user egress budget`, `Cost per active user-hour, marginal`, `Cost per user-hour at the caps`, `Cost per idle-connected hour`, `Cost per world creation`, `Fixed infrastructure`.
+- The cost rows are estimated here by replacing the price assumptions in `docs/numbers.md` with the provider's real price list and the measured workload; the ceilings stay as the project owner set them, and a breach is reported, not absorbed.
 
 ## Out of scope
 

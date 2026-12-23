@@ -32,7 +32,7 @@ The projection, numeric, encoding, cache-key, ID and revision contracts stop mov
 
 ## Numbers
 
-- None. This sprint freezes rules, not values; the values it freezes were confirmed in sprints 04, 07 and 09, and the numbers table is regenerated from `docs/numbers.md`.
+- None estimated or confirmed here. This sprint freezes rules, not values; the values it freezes were settled in sprints 05, 07 and 09, and the numbers table is regenerated from `docs/numbers.md`.
 
 ## Out of scope
 

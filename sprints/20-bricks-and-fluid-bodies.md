@@ -30,8 +30,7 @@ Digging works on real ground: bricks take over from the heightfield around excav
 
 ## Numbers
 
-- Brick size and voxel size as confirmed on the slice: 32³ voxels at 0.5 m, 16 m per side, one lattice level.
-- Rebuilt-products radius around the player, estimated in sprint 09, is applied here and confirmed in sprint 22.
+- None estimated or confirmed here. This sprint applies the brick and voxel sizes confirmed in sprint 07 and the rebuilt-products radius estimated in sprint 09; the radius and the maximum edit reach are confirmed in sprint 22.
 
 ## Out of scope
 

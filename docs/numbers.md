@@ -1,6 +1,6 @@
 # Numbers
 
-The only hand-edited copy of the numbers table. The tables in [BUILD_PLAN.md](../BUILD_PLAN.md) and [sprints/README.md](../sprints/README.md) are generated from this file by `tools/numbers/sync.ts` and CI fails when a generated copy is stale. Edit here, then regenerate.
+The only hand-edited copy of the numbers table. The tables in [BUILD_PLAN.md](../BUILD_PLAN.md) and [sprints/README.md](../sprints/README.md) — the numbers table and the derived-constraints table, each between its own markers — are generated from this file by `tools/numbers/sync.ts`, and CI fails when a generated copy is stale. Edit here, then regenerate. The profiles table and the source notes below are hand-edited here only and are not generated anywhere.
 
 A number may change; leaving one undefined may not. Every confirmed or revised row records its measured value, the reason, and the trace or test it came from.
 
@@ -21,37 +21,69 @@ A number may change; leaving one undefined may not. Every confirmed or revised r
 | Quantity | Provisional value | Estimated in | Confirmed in | Measured value | Reason | Source |
 |---|---|---|---|---|---|---|
 | Planet radius | 6,371 km | — | 07 | | | |
-| History | 250 My, 125 steps of 2 My | 05 | 14 | | | |
-| Cave-level substeps | Up to 4 per step | — | 19 | | | |
-| Global samples | 500,000 (250,000 fallback); `dev` profile 60,000 | 05 | 14 | | | |
-| Drainage domain | ~32 samples, ~27,000 refined samples | — | 07 | | | |
-| Sub-basin | ~1,000 km², ~52,000 refined samples | — | 07 | | | |
-| Coastal domains | Seabed to ~200 m depth, 1–2 global samples beyond shore | 07 | 14 | | | |
-| Tier cut-offs | Domain from patch level 6, sub-basin from level 8; derived from each tier's amplitude limit | — | 07 | | | |
-| Formation cell | QSC level 7 in the event's crust frame | — | 07 | | | |
-| Render patch | 64 × 64 quads, finest level 17 | — | 07 | | | |
-| Excavation brick | 32³ voxels at 0.5 m; one lattice level | — | 07 | | | |
-| Smallest cave passage | 2 m (4 voxels) | — | 07 | | | |
-| Runtimes tested | Bun x64 and ARM64; desktop Chrome, Firefox, Safari | 01 | 02 | | | |
-| Reference connection | 50 ms, 50 Mbit/s; 1% loss; UDP blocked | — | 09 | | | |
-| Frame time | p99 ≤ 16.7 ms, no frame > 50 ms, ≤ 4 ms streaming work | 07 | 12 | | | |
-| Patch request to drawable | p95 ≤ 200 ms generated, ≤ 120 ms service cache, ≤ 20 ms client memory | 09 | 12 | | | |
-| Drainage refinement | p95 ≤ 500 ms per domain and per sub-basin | 05 (inner loops), 16 (job) | 17 | | | |
-| New view, nothing cached | Coarse p95 ≤ 1 s, fully refined p95 ≤ 5 s | 12 | 17 | | | |
-| Edit to updated mesh | p95 ≤ 200 ms near home region, ≤ 500 ms at 200 ms away | 09 | 22, and a real distant region in 26 | | | |
-| Rebuilt-products radius | Radius around the player whose products return with the edit response | 09 | 22 | | | |
-| Continuous digging | ~100 ms per edit, ≤ 8 edits awaiting an answer | 09 | 22 | | | |
+| History | 250 million years in 125 steps of 2 million years | 05 | 14 | | | |
+| Cave-level substeps | Up to 4 pauses within each 2-million-year step | — | 19 | | | |
+| Global samples | 500,000 (~32 km spacing), or 250,000 (~45 km) if world creation is too slow; `dev` profile at 60,000 | 05 | 14 | | | |
+| Drainage domain | ~32 global samples (~32,000 km²), refined at ~1.1 km: ~27,000 samples | — | 07 | | | |
+| Sub-basin | ~1,000 km², refined at ~140 m: ~52,000 samples | — | 07 | | | |
+| Coastal domains | Seabed out to ~200 m depth, at least 1 and at most 2 global samples beyond the shore | 07 | 14 | | | |
+| Tier cut-offs | Domain from patch level 6, sub-basin from level 8 at `release`; the levels are profile parameters derived from each profile's declared amplitude limits | — | 07 (`dev`), 14 (`release`) | | | |
+| Formation cell | QSC level 7 (~72 km) in the event's crust frame | — | 07, re-checked in 15 | | | |
+| Render patch | 64 × 64 quads; finest level 17 (~70 m patch, ~1.1 m quads) | — | 07 | | | |
+| Excavation brick | 32³ voxels at 0.5 m (16 m per side); one lattice level | — | 07 | | | |
+| Smallest cave passage | 2 m wide (4 voxels); smaller voids are recorded as rock porosity | — | 07, re-checked in 19 | | | |
+| Runtimes tested | Bun on x64 and ARM64; current desktop Chrome, Firefox and Safari | 01 | 02 | | | |
+| Reference connection | 50 ms round trip, 50 Mbit/s; also tested with 1% packet loss and with UDP blocked | — | 09 | | | |
+| Frame time | p99 ≤ 16.7 ms and no frame over 50 ms, with ≤ 4 ms of main-thread streaming work | 07 (slice), 09 (hosted) | 12 | | | |
+| Patch request to drawable | p95 ≤ 200 ms generated, ≤ 120 ms from service cache, ≤ 20 ms from client memory; measured with regional data ready — a first visit to a sub-basin needs its refinement job first, and parent terrain is shown meanwhile | 09 | 12 | | | |
+| Drainage refinement | p95 ≤ 500 ms per domain and ≤ 500 ms per sub-basin; a first visit may need both; parent terrain shown meanwhile | 05 (inner loops), 07 (slice), 16 (job) | 17 | | | |
+| New view, nothing cached | Complete coarse view p95 ≤ 1 s; everything in view fully refined p95 ≤ 5 s, however many domains and sub-basins it needs; surroundings follow in the background | 12 | 17 | | | |
+| Edit to updated mesh | p95 ≤ 200 ms including the round trip when playing near the home region; ≤ 500 ms when 200 ms away from it, with the rebuilt products returned in the edit response | 09 | 22, and a real distant region in 26 | | | |
+| Maximum edit reach | At most 8 bricks (a 32 m cube) per operation; a larger reach is split into several edits | 09 | 22 | | | |
+| Rebuilt-products radius | 48 m around the player: the 32 m maximum reach plus one 16 m brick of halo | 09 | 22 | | | |
+| Continuous digging | About 100 ms of digging per edit; at most 8 edits awaiting an answer | 09 | 22 | | | |
 | Edit retry window | 30 days | — | 21 | | | |
-| Idle timeouts | Service 180 s, proxy 60 s, keep-alive 20 s | — | 09 | | | |
-| Per-user caps | 8 refinement jobs, 1 world creation, 5 worlds | 09 | 23 | | | |
-| Copy delay to another region | p95 ≤ 5 s, alert at 10 s | — | 25 | | | |
+| Tombstone purge age | 60 days (the 30-day retry window plus 30 days), then purged by a scheduled job; until then the world counts against the cap | — | 21 | | | |
+| Idle timeouts | Service 180 s, proxy to service 60 s; event stream exempt, with a keep-alive message every 20 s | — | 09 | | | |
+| Per-user caps | 8 refinement jobs at once, 1 world creation at a time, 5 worlds | 09 | 23 | | | |
+| Per-user egress budget | 2 GB per hour sustained, bursts to 9 GB; the first knob the cost ceiling turns, ahead of the refinement cap | 09 | 23 | | | |
+| Cost per active user-hour, marginal | Target ≤ $0.10; ceiling $0.20, measured as a rolling weekly p95 over sessions in which the service generated or transferred something | 09 | 23 | | | |
+| Cost per user-hour at the caps | ≤ $0.75; a breach means the caps are wrong, not that the estimate was | 09 | 23 | | | |
+| Cost per idle-connected hour | ≤ $0.02 marginal | 09 | 23 | | | |
+| Cost per world creation | ≤ $0.10 per world, all-in | 09 | 14 | | | |
+| Fixed infrastructure | ≤ $400 per month for the prototype | 09 | 23 | | | |
+| Copy delay to another region | p95 ≤ 5 s; alert at 10 s | — | 25 | | | |
 | Write lease | 30 s, renewed every 10 s | — | 25 | | | |
 | Download while travelling | p95 ≤ 20 Mbit/s | — | 12 | | | |
-| World creation | ≤ 10 min with progress and cancel | 05 | 14 | | | |
+| World creation | ≤ 10 min, with progress and cancel | 05 | 14 | | | |
 | Global snapshot | ≤ 200 MB | 05 | 14 | | | |
-| Mass-balance tolerance | Eroded versus deposited plus exported volume, per step and cumulative | — | 14 | | | |
-| Plausibility targets | Hypsometry, land/ocean fraction, plate count and speeds, boundary classes, drainage density, closed-basin fraction, elevation by setting | — | 14 | | | |
-| Resident generated data | ≤ 1.5 GB client, ≤ 4 GB per active world on the service | 12 | 23 | | | |
+| Mass-balance tolerance | Definition pending: to be set from the measurement noise of the coarse erosion budget; owner sprint 14 | — | 14 | | | |
+| Plausibility targets | Definition pending: calibration ranges to be stated in decision record 0006; owner sprint 13 | — | 14 | | | |
+| Resident generated data | ≤ 1.5 GB on the client; ≤ 4 GB per active world on the service | 12 | 23 | | | |
+
+## Profiles
+
+Every row of the table above states the `release` value. `dev` is a coarser planet, not a cheaper run of the same one: at 60,000 global samples it cannot hold both invariants below at the release spacing, so it relaxes spacing and domain area instead.
+
+Two invariants hold in every profile:
+
+- **At least 16 global samples per domain**, the floor for outlining a domain's divides. This is why the 250,000-sample fallback keeps the domain area rather than the sample count.
+- **A domain job of about 27,000 samples and a sub-basin job of about 52,000 samples**, so the per-job budget and the sprint 05 micro-spike mean the same thing in every profile.
+
+| Quantity | `release` (500,000) | `release` fallback (250,000) | `dev` (60,000) |
+|---|---|---|---|
+| Global spacing | ~32 km | ~45 km | ~92 km |
+| Global samples per domain | ~32 | ~16 | ~16 |
+| Domain area | ~32,000 km² | ~32,000 km² | ~136,000 km² |
+| Domain-tier spacing | ~1.1 km | ~1.1 km | ~2.2 km |
+| Domain job samples | ~27,000 | ~27,000 | ~28,000 |
+| Sub-basin area | ~1,000 km² | ~1,000 km² | ~1,000 km² |
+| Sub-basin spacing | ~140 m | ~140 m | ~140 m |
+| Sub-basin job samples | ~52,000 | ~52,000 | ~52,000 |
+| Sub-basins per domain | ~32 | ~32 | ~136 |
+| Tier cut-offs | level 6 / level 8, provisional | derived by the same rule | derived from `dev` amplitude limits in sprint 07 |
+
+Consequences of the `dev` column: `dev` amplitude limits differ from `release`, so its tier cut-off levels differ; its domains hold about 136 sub-basins rather than 32, so jobs-per-view figures measured on a `dev` world do not carry over to `release`; and no budget row in the table above is measured on a `dev` world.
 
 ## Derived constraints
 
@@ -61,12 +93,24 @@ Rows that constrain each other. Neither is checkable alone, so both are stated h
 |---|---|---|
 | A view needing more than ~80 refinement jobs cannot meet the 5 s fully refined target: 8 concurrent jobs at 500 ms each finish about 16 jobs per second | Per-user caps, drainage refinement, new view | 12 |
 | The 500 ms distant-edit target leaves about 250 ms for rebuild, serialization and transfer, because forwarding costs about 25 ms plus 100 ms each way | Edit to updated mesh, rebuilt-products radius | 22, 26 |
-| A domain job of ~27,000 samples in 500 ms is about 18 µs per sample, which is the tightest per-sample budget in the plan | Drainage domain, drainage refinement | 05 |
+| A domain job of ~27,000 samples in 500 ms is about 18 µs per sample, which is the tightest per-sample budget in the plan; the 500 ms covers routing and accumulation over the domain's own samples, interpolation of the global model into them, and the detail noise evaluated for them, so the sprint 05 micro-spike must time all three | Drainage domain, drainage refinement | 05 |
+
+## Source notes
+
+Figures taken from external work, recorded here rather than in the generated documents. They are inputs to an estimate, never measurements of this project.
+
+The tectonics paper (Cortial, Peytavie, Galin and Guérin; see [SOURCES.md](../SOURCES.md)) reports about 1.9 s per step at 500,000 samples, plus about 21 s each time it generates ocean crust and rifts plates, which it does every 20 to 120 million years. For 125 steps that is about 5 to 8 minutes, before adding drainage. Its figures for 250,000 samples give about 3 to 4 minutes. That is the authors' implementation; TypeScript speed is unknown until measured, and sprint 05 measures it.
+
+The cost rows are a model, not a measurement: they multiply the plan's own workload figures by an assumed price list, and the hosting provider and region are still an open choice (research note 04). Assumed prices: $0.035 per vCPU-hour on ARM64 general-purpose hardware, $0.005 per GB-hour of resident memory, $0.10 per GB-month of disk, $0.05 per GB of egress (range $0.01–0.09), and $300 per month fixed for a managed PostgreSQL with a synchronous standby, Dex's database, the proxy and backups. On those prices, marginal cost per hour is about $0.01 idle, $0.09 in typical play (about one core, 2 Mbit/s), $0.21 in heavy travel (about two cores, 5.5 Mbit/s), and $0.61 for a player held at the caps (8 refinement jobs, 20 Mbit/s) — of which $0.45 is egress. At $0.01 per GB the at-the-caps figure falls to about $0.25; at $0.09 per GB it rises to about $1.00. World creation is about $0.05 of compute per world at 8 cores for 10 minutes, plus a 200 MB snapshot. Sprint 09 replaces the model with a measurement and a real price list. Egress is the largest single driver at the caps, which is why the per-user egress budget exists and why it is the first knob a cost ceiling turns.
 
 ## Rules
 
 - A row may be revised by the sprint that owns it, with the measured value, the reason and the source recorded here.
-- A row may not be left undefined. If a sprint cannot settle one, it records the open question and the sprint that will.
+- A row may not be left undefined. A row whose value cannot yet be stated is marked *Definition pending* and names the open question, the owner and the sprint that must settle it. Mass-balance tolerance and plausibility targets are in that state today.
+- A cost ceiling is a budget decision owned by the project owner. A sprint measures against it and reports a breach; it does not change it. An estimate that disagrees with the ceiling is a reason to change the caps or the plan, not to move the ceiling.
 - Values marked provisional are starting points to test, not results.
 - Sizes and sample counts are generator parameters, so changing one creates a different planet. The `dev` profile is a separate planet for the same reason and is never compared against `release` hashes.
-- History, global samples, tier cut-offs and the sizes of domains, sub-basins, formation cells, patches and bricks must be settled before the contract freeze in sprint 10.
+- A domain must contain at least 16 global samples to outline its divides; the profiles table derives each profile's domain area from that invariant.
+- Tier cut-off levels are profile parameters derived from declared amplitude limits. The contract freeze fixes the derivation rule — a patch's level alone fixes its tiers — not the levels.
+- History, global samples, domain and sub-basin sizes, formation cell, patch and brick sizes must be settled before the contract freeze in sprint 10. Cut-off levels follow from the amplitude limits of each profile and are confirmed with them: sprint 07 for `dev`, sprint 14 for `release`.
+- Every sprint's *Numbers* section may claim only rows whose *Estimated in* or *Confirmed in* column includes that sprint, and every row's columns may name only sprints whose *Numbers* section claims it. A sprint claims a row only by naming it, with the exact quantity name from the table in backticks, on a line beginning `Estimates:`, `Confirms:` or `Re-checks:`; any other line in the section, including one that attributes a row to another sprint, claims nothing. `tools/numbers/sync.ts` parses those lines and checks both directions, and CI fails on a mismatch. A row marked *Definition pending* is exempt until it is settled; its owner and settling sprint are named in the value instead.

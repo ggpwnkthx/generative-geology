@@ -38,8 +38,8 @@ The global time loop also runs sea level, precipitation, coarse drainage, erosio
 
 ## Numbers
 
-- Confirms: history, global samples, coastal domains, world creation ≤ 10 min with progress and cancel, global snapshot ≤ 200 MB.
-- Confirms: mass-balance tolerance (stated here as a number) and the plausibility targets.
+- Confirms: `History`, `Global samples`, `Coastal domains`, `World creation`, `Global snapshot`, `Tier cut-offs`, `Mass-balance tolerance`, `Plausibility targets`, `Cost per world creation`.
+- The mass-balance tolerance is stated here as a number, the plausibility targets in decision record 0006, and the tier cut-offs as the `release` levels.
 
 ## Out of scope
 

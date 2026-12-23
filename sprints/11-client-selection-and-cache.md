@@ -32,7 +32,7 @@ The client decides for itself what to request: it traverses from six roots, asks
 
 ## Numbers
 
-- None confirmed; the frame-time and patch-latency rows are estimated on the slice and confirmed in sprint 12.
+- None estimated or confirmed here; the frame-time and patch-latency rows are estimated in sprints 07 and 09 and confirmed in sprint 12.
 
 ## Out of scope
 

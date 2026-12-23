@@ -32,7 +32,7 @@ The sphere is partitioned into equal-area cells, six quadtrees and a planet-fixe
 
 ## Numbers
 
-- Provides the candidate values for planet radius, formation cell level, render patch size and finest level, brick size and voxel size. They are confirmed on the slice in sprint 07.
+- None estimated or confirmed here. This sprint produces the candidate values for planet radius, formation cell level, render patch size and finest level, brick size and voxel size, which sprint 07 confirms on the slice.
 
 ## Out of scope
 

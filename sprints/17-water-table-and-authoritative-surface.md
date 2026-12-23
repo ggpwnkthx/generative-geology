@@ -30,7 +30,7 @@ Refined terrain reaches the shoreline and the seabed without a seam, local detai
 
 ## Numbers
 
-- Confirms: drainage refinement p95 per domain and per sub-basin; new view with nothing cached (coarse p95 ≤ 1 s, fully refined p95 ≤ 5 s).
+- Confirms: `Drainage refinement`, `New view, nothing cached`.
 
 ## Out of scope
 

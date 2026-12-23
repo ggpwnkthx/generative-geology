@@ -26,7 +26,8 @@ All milestone 11 exit items pass *(BUILD_PLAN 11)*: identical unedited hashes fr
 
 ## Numbers
 
-- Confirms: edit to updated mesh p95 ≤ 500 ms when 200 ms away from the home region, with the rebuilt products returned in the edit response; copy delay under failure; stated edit-loss bounds.
+- Confirms: `Edit to updated mesh`.
+- Records copy delay under failure and the stated edit-loss bounds as drill results; the copy-delay row stays confirmed in sprint 25.
 - Records where the distant-edit target breaks, at 250 ms, so the limit is known rather than discovered by players.
 
 ## Out of scope

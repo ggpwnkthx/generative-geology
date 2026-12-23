@@ -38,9 +38,7 @@ The same slice runs on an internet-hosted service behind a proxy that speaks HTT
 
 ## Numbers
 
-- Idle timeouts (service 180 s, proxy 60 s, keep-alive 20 s) implemented here and confirmed in sprint 09.
-- Per-user caps implemented here; estimated in 09, confirmed under load in 23.
-- Rebuilt-products radius around the player estimated in 09.
+- None estimated or confirmed here. Idle timeouts and per-user caps are implemented here; they are estimated in sprint 09 and confirmed in sprints 09 and 23.
 
 ## Out of scope
 

@@ -8,7 +8,7 @@
 > |---|---|---|
 > | Objective, Decisions, Scope, Performance contract, Data and API, Determinism and persistence, Main risks | this document | the sprint file is corrected |
 > | Milestones | [sprints/](sprints/README.md) — each sprint's *Acceptance* carries the exit items | the sprint file is corrected; a sprint may reword an exit item but never weaken it, and an exit item no sprint covers is a gap in the sprint plan |
-> | Numbers | [docs/numbers.md](docs/numbers.md) — the only hand-edited copy | the tables in this document and in `sprints/README.md` are generated from it and are corrected by regenerating them |
+> | Numbers | [docs/numbers.md](docs/numbers.md) — the only hand-edited copy | the numbers table and the derived-constraints table in this document and in `sprints/README.md` are generated from it and are corrected by regenerating them |
 >
 > The Milestones and Provisional numbers sections below are kept only as the record they were written from. The Decisions, Data and API, Determinism and persistence, and Main risks sections have no other home yet. They become `docs/contracts/*` at the contract freeze (sprint 10), after which this document can be reduced to Objective, Decisions, Scope and Risks, or retired.
 
@@ -61,53 +61,64 @@ Validation means the service does the same work anyway. Client generation can re
 Included: static oceans at a fixed present-day sea level over a simple ocean floor, a simple precipitation model that drives drainage, flooded and drained solution caves, lava tubes, and sign-in with private worlds. Deferred: simultaneous players, sharing worlds, moving a world's home region automatically, weather, waves, flowing-water simulation, rerouting rivers after digging, detailed ocean-floor landforms, and caves with other origins such as sea caves.
 
 ## Provisional numbers
-These make the plan testable. Sizes and sample counts are generator parameters, so changing one creates a different planet; the `dev` profile is a separate planet for the same reason (see Decisions). Milestone 1 records reference hardware for both service and client. History, global samples, tier cut-offs and the sizes of domains, sub-basins, formation cells, patches and bricks must be settled before the contract freeze. Changing a number is allowed; leaving it undefined is not.
+These make the plan testable. Sizes and sample counts are generator parameters, so changing one creates a different planet; the `dev` profile is a separate planet for the same reason, at a coarser spacing and a larger domain area, because 60,000 global samples cannot hold both release invariants at once (see Decisions, and the profiles table in [docs/numbers.md](docs/numbers.md)). Milestone 1 records reference hardware for both service and client. History, global samples and the sizes of domains, sub-basins, formation cells, patches and bricks must be settled before the contract freeze; tier cut-off levels are profile parameters, so what freezes is the rule that derives them from declared amplitude limits. Changing a number is allowed; leaving it undefined is not.
 
-**This table is a generated snapshot.** The only hand-edited copy is [docs/numbers.md](docs/numbers.md), which adds the sprint that estimates each row, the sprint that confirms it, the measured value, the reason and the source trace. `tools/numbers/sync.ts` (sprint 01) regenerates the table below and the one in `sprints/README.md`, and CI fails when a generated copy is stale. Do not edit the table here; edit `docs/numbers.md` and regenerate. The "Confirmed in" column still names milestones, which is how the values were first assigned.
+**These tables are generated snapshots.** The only hand-edited copy is [docs/numbers.md](docs/numbers.md), which adds the measured value, the reason and the source trace to each row and holds the profiles table and the source notes. `tools/numbers/sync.ts` (sprint 01) regenerates the two tables below and the two in `sprints/README.md`, and CI fails when a generated copy is stale. Do not edit them here; edit `docs/numbers.md` and regenerate. Both tables name sprints, not milestones. The same tool checks the sprint files in both directions: a row whose columns name a sprint that does not claim it, or a sprint whose *Numbers* section claims a row it does not own, fails CI.
 
 <!-- numbers-table:begin generated from docs/numbers.md; do not edit -->
-| Quantity | Provisional value | Confirmed in |
-|---|---|---|
-| Planet radius | 6,371 km | 3a |
-| History | 250 million years in 125 steps of 2 million years | 2 |
-| Cave-level substeps | Up to 4 pauses within each 2-million-year step | 8 |
-| Global samples | 500,000 (~32 km spacing), or 250,000 (~45 km) if world creation is too slow; `dev` profile at 60,000 | 2 |
-| Drainage domain | About 32 global samples (~32,000 km²), refined at ~1.1 km: about 27,000 samples | 3a |
-| Sub-basin | About 1,000 km², refined at ~140 m: about 52,000 samples | 3a |
-| Coastal domains | Include seabed out to about 200 m depth, at least 1 and at most 2 global samples beyond the shore | 3a estimate, 5 |
-| Tier cut-offs | Domain detail from patch level 6; sub-basin detail from level 8; derived from each tier's amplitude limit | 3a |
-| Formation cell | QSC level 7 (~72 km) in the event's crust frame | 3a |
-| Render patch | 64 x 64 quads; finest level 17 (~70 m patch, ~1.1 m quads) | 3a |
-| Excavation brick | 32^3 voxels at 0.5 m (16 m per side); one lattice level | 3a |
-| Smallest cave passage | 2 m wide (4 voxels); smaller voids are recorded as rock porosity | 3a |
-| Runtimes tested | Bun on x64 and ARM64; current desktop Chrome, Firefox and Safari | 1 |
-| Reference connection | 50 ms round trip, 50 Mbit/s; also tested with 1% packet loss and with UDP blocked | 3b |
-| Frame time | p99 <= 16.7 ms and no frame over 50 ms, with <= 4 ms of main-thread streaming work | 3a estimate, 4 |
-| Patch request to drawable, regional data ready | p95 <= 200 ms generated, <= 120 ms from service cache, <= 20 ms from client memory | 3b estimate, 4 |
-| Drainage refinement on the service | p95 <= 500 ms per domain and <= 500 ms per sub-basin; a first visit may need both; parent terrain shown meanwhile | 3a estimate, 7 |
-| New view on the service, nothing cached | Complete coarse view p95 <= 1 s; everything in view fully refined p95 <= 5 s, however many domains and sub-basins it needs; surroundings follow in the background | 4 estimate, 7 |
-| Edit to updated mesh | p95 <= 200 ms, including the round trip, when playing near the home region; <= 500 ms when 200 ms away from it, with the rebuilt products returned in the edit response | 3b estimate, 9; real distant region in 11 |
-| Rebuilt-products radius | Radius around the player whose products return with the edit response | 3b estimate, 9 |
-| Continuous digging | About 100 ms of digging per edit; at most 8 edits awaiting an answer | 3b estimate, 9 |
-| Edit retry window | 30 days | 9 |
-| Idle timeouts | Service 180 s, proxy to service 60 s; event stream exempt, with a keep-alive message every 20 s | 3b |
-| Per-user caps | 8 refinement jobs at once, 1 world creation at a time, 5 worlds | 3b estimate, 10 |
-| Delay before an edit is copied to another region | p95 <= 5 s; alert at 10 s | 11 |
-| Write lease for a home region | 30 s, renewed every 10 s | 11 |
-| Download while travelling | p95 <= 20 Mbit/s | 4 |
-| World creation on the service | <= 10 min, with progress and cancel | 2 estimate, 5 |
-| Global snapshot | <= 200 MB | 2 estimate, 5 |
-| Mass-balance tolerance | Eroded versus deposited plus exported volume, per step and cumulative | 5 |
-| Plausibility targets | Hypsometry, land and ocean fraction, plate count and speeds, boundary classes, drainage density, closed-basin fraction, elevation by tectonic setting | 5 |
-| Resident generated data | <= 1.5 GB on the client; <= 4 GB per active world on the service | 4 estimate, 10 |
+| Quantity | Provisional value | Estimated in | Confirmed in |
+|---|---|---|---|
+| Planet radius | 6,371 km | — | 07 |
+| History | 250 million years in 125 steps of 2 million years | 05 | 14 |
+| Cave-level substeps | Up to 4 pauses within each 2-million-year step | — | 19 |
+| Global samples | 500,000 (~32 km spacing), or 250,000 (~45 km) if world creation is too slow; `dev` profile at 60,000 | 05 | 14 |
+| Drainage domain | ~32 global samples (~32,000 km²), refined at ~1.1 km: ~27,000 samples | — | 07 |
+| Sub-basin | ~1,000 km², refined at ~140 m: ~52,000 samples | — | 07 |
+| Coastal domains | Seabed out to ~200 m depth, at least 1 and at most 2 global samples beyond the shore | 07 | 14 |
+| Tier cut-offs | Domain from patch level 6, sub-basin from level 8 at `release`; the levels are profile parameters derived from each profile's declared amplitude limits | — | 07 (`dev`), 14 (`release`) |
+| Formation cell | QSC level 7 (~72 km) in the event's crust frame | — | 07, re-checked in 15 |
+| Render patch | 64 × 64 quads; finest level 17 (~70 m patch, ~1.1 m quads) | — | 07 |
+| Excavation brick | 32³ voxels at 0.5 m (16 m per side); one lattice level | — | 07 |
+| Smallest cave passage | 2 m wide (4 voxels); smaller voids are recorded as rock porosity | — | 07, re-checked in 19 |
+| Runtimes tested | Bun on x64 and ARM64; current desktop Chrome, Firefox and Safari | 01 | 02 |
+| Reference connection | 50 ms round trip, 50 Mbit/s; also tested with 1% packet loss and with UDP blocked | — | 09 |
+| Frame time | p99 ≤ 16.7 ms and no frame over 50 ms, with ≤ 4 ms of main-thread streaming work | 07 (slice), 09 (hosted) | 12 |
+| Patch request to drawable | p95 ≤ 200 ms generated, ≤ 120 ms from service cache, ≤ 20 ms from client memory; measured with regional data ready — a first visit to a sub-basin needs its refinement job first, and parent terrain is shown meanwhile | 09 | 12 |
+| Drainage refinement | p95 ≤ 500 ms per domain and ≤ 500 ms per sub-basin; a first visit may need both; parent terrain shown meanwhile | 05 (inner loops), 07 (slice), 16 (job) | 17 |
+| New view, nothing cached | Complete coarse view p95 ≤ 1 s; everything in view fully refined p95 ≤ 5 s, however many domains and sub-basins it needs; surroundings follow in the background | 12 | 17 |
+| Edit to updated mesh | p95 ≤ 200 ms including the round trip when playing near the home region; ≤ 500 ms when 200 ms away from it, with the rebuilt products returned in the edit response | 09 | 22, and a real distant region in 26 |
+| Maximum edit reach | At most 8 bricks (a 32 m cube) per operation; a larger reach is split into several edits | 09 | 22 |
+| Rebuilt-products radius | 48 m around the player: the 32 m maximum reach plus one 16 m brick of halo | 09 | 22 |
+| Continuous digging | About 100 ms of digging per edit; at most 8 edits awaiting an answer | 09 | 22 |
+| Edit retry window | 30 days | — | 21 |
+| Tombstone purge age | 60 days (the 30-day retry window plus 30 days), then purged by a scheduled job; until then the world counts against the cap | — | 21 |
+| Idle timeouts | Service 180 s, proxy to service 60 s; event stream exempt, with a keep-alive message every 20 s | — | 09 |
+| Per-user caps | 8 refinement jobs at once, 1 world creation at a time, 5 worlds | 09 | 23 |
+| Per-user egress budget | 2 GB per hour sustained, bursts to 9 GB; the first knob the cost ceiling turns, ahead of the refinement cap | 09 | 23 |
+| Cost per active user-hour, marginal | Target ≤ $0.10; ceiling $0.20, measured as a rolling weekly p95 over sessions in which the service generated or transferred something | 09 | 23 |
+| Cost per user-hour at the caps | ≤ $0.75; a breach means the caps are wrong, not that the estimate was | 09 | 23 |
+| Cost per idle-connected hour | ≤ $0.02 marginal | 09 | 23 |
+| Cost per world creation | ≤ $0.10 per world, all-in | 09 | 14 |
+| Fixed infrastructure | ≤ $400 per month for the prototype | 09 | 23 |
+| Copy delay to another region | p95 ≤ 5 s; alert at 10 s | — | 25 |
+| Write lease | 30 s, renewed every 10 s | — | 25 |
+| Download while travelling | p95 ≤ 20 Mbit/s | — | 12 |
+| World creation | ≤ 10 min, with progress and cancel | 05 | 14 |
+| Global snapshot | ≤ 200 MB | 05 | 14 |
+| Mass-balance tolerance | Definition pending: to be set from the measurement noise of the coarse erosion budget; owner sprint 14 | — | 14 |
+| Plausibility targets | Definition pending: calibration ranges to be stated in decision record 0006; owner sprint 13 | — | 14 |
+| Resident generated data | ≤ 1.5 GB on the client; ≤ 4 GB per active world on the service | 12 | 23 |
 <!-- numbers-table:end -->
 
-The tectonics paper reports about 1.9 s per step at 500,000 samples, plus about 21 s each time it generates ocean crust and rifts plates, which it does every 20 to 120 million years. For 125 steps that is about 5 to 8 minutes, before adding drainage. Its figures for 250,000 samples give about 3 to 4 minutes. That is the authors' implementation; TypeScript speed is unknown until measured.
+**Derived constraints.** Rows that constrain each other, so neither is checkable alone. A breach of one is a decision recorded in the sprint that owns it — raise the refinement cap, cut per-job cost, widen the visible-error limit for distant terrain, or state a wider rebuilt-products radius — not a tuning exercise.
 
-**Derived constraints.** Two rows above constrain each other, and neither is checkable alone:
-
-- *Refinement cap against the whole-view target.* At 8 concurrent refinement jobs and 500 ms per job, the service finishes about 16 jobs per second, so a view needing more than about 80 jobs cannot meet the 5 s fully refined target. Sprint 12 records jobs per view together with the implied time at the cap; a breach is a decision — raise the refinement cap, cut per-job cost, or widen the visible-error limit for distant terrain — not a tuning exercise.
-- *Distant edit budget.* The 500 ms target at 200 ms from the home region is mostly forwarding: about 25 ms from client to nearby region and 100 ms each way between regions, leaving about 250 ms for rebuild, serialization and transfer. The radius of "rebuilt products near the player" is therefore a stated number, and sprint 26 measures at 200 ms and at 250 ms to find where the target breaks.
+<!-- derived-constraints:begin generated from docs/numbers.md; do not edit -->
+| Constraint | Follows from | Decided in |
+| --- | --- | --- |
+| A view needing more than ~80 refinement jobs cannot meet the 5 s fully refined target: 8 concurrent jobs at 500 ms each finish about 16 jobs per second | Per-user caps, drainage refinement, new view | 12 |
+| The 500 ms distant-edit target leaves about 250 ms for rebuild, serialization and transfer, because forwarding costs about 25 ms plus 100 ms each way | Edit to updated mesh, rebuilt-products radius | 22, 26 |
+| A domain job of ~27,000 samples in 500 ms is about 18 µs per sample, which is the tightest per-sample budget in the plan; the 500 ms covers routing and accumulation over the domain's own samples, interpolation of the global model into them, and the detail noise evaluated for them, so the sprint 05 micro-spike must time all three | Drainage domain, drainage refinement | 05 |
+<!-- derived-constraints:end -->
 
 ## Performance contract
 - Demand comes from camera, physics, edits, shadows and explicit prefetch. Visibility alone is insufficient. Generate only selected LODs and dependency halos; suppress obsolete requests.

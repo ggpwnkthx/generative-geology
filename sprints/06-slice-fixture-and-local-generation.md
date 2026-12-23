@@ -31,7 +31,7 @@ One small hand-written region runs end to end on a local service without sign-in
 
 ## Numbers
 
-- None confirmed here; the 3a rows are confirmed in sprint 07 against this slice.
+- None estimated or confirmed here; the 3a rows are confirmed in sprint 07 against this slice.
 
 ## Out of scope
 

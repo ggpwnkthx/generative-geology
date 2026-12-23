@@ -33,7 +33,8 @@ Solution caves, flooded cavities, lakes, lava tubes and collapse features are ge
 
 ## Numbers
 
-- Confirms: cave-level substeps (up to 4 pauses within each 2-million-year step), smallest cave passage (2 m, 4 voxels; smaller voids recorded as rock porosity).
+- Confirms: `Cave-level substeps`.
+- Re-checks: `Smallest cave passage`, with real cavity networks rather than the slice's hand-written ones.
 
 ## Out of scope
 
