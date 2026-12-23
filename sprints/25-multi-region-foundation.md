@@ -18,6 +18,8 @@ A second region on a different continent serves the same planets with identical 
 | Snapshot copy | `src/service/regions/snapshots.ts` | Global snapshots are copied between regions and `snapshotHash` is checked; snapshots are copied to save time, not because they cannot be regenerated |
 | Edit replication | `src/service/regions/replication.ts` | Users, linked logins, world records, descriptors, world heads, world tombstones, edits, edit retry records, checkpoints, changed fluid levels and fluid bodies are copied as one stream in transaction order, so a checkpoint never arrives before the edits it contains |
 | Session copy | `src/service/regions/sessions.ts` | Sessions are copied to every region so players can keep viewing if the primary database is lost |
+| Session revocation | `src/service/regions/sessions.ts` | A sign-out or expiry reaches every region within the bound stated in research note 04: revocation is pushed, or an open event stream re-checks the session at least every 30 seconds, so a 60-second session cache cannot leave a stream open indefinitely |
+| Data-location and privacy review | `docs/regions.md` | Records which fields are replicated to which region, the legal basis for each, and what is deliberately not copied; no second region holds real users' data before this is on record |
 | Minimum-revision rule | `src/service/regions/` | A product request names the minimum world revision it needs; a region that has not received it waits briefly, then asks the home region, and never answers with older data as if it were current |
 | Edit forwarding | `src/service/regions/forward.ts` | Edits are forwarded to the home region, which alone assigns sequence numbers; it rebuilds the affected products and returns them with the edit response; the forwarding region caches them |
 | Player area notice | `src/client/`, `src/service/regions/` | The nearby region tells the home region which area the player is in, so the home region keeps the surrounding bricks ready |
@@ -31,6 +33,8 @@ A second region on a different continent serves the same planets with identical 
 - Edits made while connected to a distant region appear in order and are never duplicated or lost in normal operation *(BUILD_PLAN 11)*.
 - A region that does not hold the write lease refuses edits for that world.
 - A region running the wrong generator version or failing its golden hashes serves nothing.
+- A sign-out closes open event streams in every region within the stated bound.
+- No real user data is stored in a second region before the data-location review is on record.
 
 ## Numbers
 

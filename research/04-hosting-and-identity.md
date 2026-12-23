@@ -46,6 +46,7 @@ A second local test put Caddy 2.11.9 in front of Bun 1.5.0 and exaggerated the n
 - Open only one event stream per page. HTTP/1.1 browsers allow few connections per site.
 - QUIC early data (0-RTT) can be replayed by an attacker. Leave it off, or permit it only for product GETs. Caddy enables it by default; the server option 0rtt off disables it: https://caddyserver.com/docs/caddyfile/options
 - Accept requests at the Bun service only from the proxy, and trust forwarded-address headers only from it.
+- Bound how long a sign-out takes to reach an open event stream in another region. Either push session revocations to every region, or re-check the session on the stream at a stated interval; with the 60-second session cache in research note 05, a stream re-check every 30 seconds is the fallback. The checklist item below is written with that bound rather than as an open-ended promise.
 
 ## Identity
 OpenID Connect answers "who is this user?". OAuth 2 is the authorization framework beneath it. Neither knows who owns a world: that remains the service's own check.
@@ -199,7 +200,7 @@ Check every item that applies before the first invited user signs in at mileston
 - [ ] Dex connector IDs and issuer address match the recorded launch values on every deployment
 - [ ] Dex's management interface and database are private
 - [ ] Cross-site POSTs are rejected; scripts cannot read the session cookie
-- [ ] Sign-out and expiry close open event streams
+- [ ] Sign-out and expiry close open event streams: immediately in the home region, and within the stated bound in every other region
 - [ ] Login redirects return only to addresses within the application
 - [ ] Oversized edits, imports and request floods meet limits before generation starts, and per-user caps on jobs and worlds hold
 - [ ] Unconfirmed edits kept in a browser are never sent for a different user

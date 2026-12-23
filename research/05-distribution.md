@@ -45,7 +45,7 @@ If two regions accepted edits to one world, they could assign the same sequence 
 
 ## Routing and sessions
 - Use one hostname, with latency-based DNS or a global load balancer directing players to a healthy region. One hostname keeps the session cookie valid everywhere.
-- Store sessions in the primary database and copy them to every region. A region normally checks the primary and may cache the answer for up to 60 seconds, so sign-out can take that long to reach every region.
+- Store sessions in the primary database and copy them to every region. A region normally checks the primary and may cache the answer for up to 60 seconds, so sign-out can take that long to reach every region. Open event streams are the exception that must not be left open-ended: a revocation is pushed, or the stream re-checks the session at least every 30 seconds, so the delay is bounded by design rather than by the cache.
 - If the primary cannot be reached, a region accepts its own copy of a session for viewing only, until the session's normal expiry. A sign-out made in the meantime reaches that region only when contact returns.
 - Dex keeps one issuer address for all regions.
 - Event streams are not resumed across connections. Each new connection starts with the current world revision, the edited-product index for the player's area and job states, so moving to another region cannot skip a change.
@@ -70,4 +70,4 @@ If two regions accepted edits to one world, they could assign the same sequence 
 ## What to build now
 Milestones 1 to 10 use one region but include everything that would be hard to add later: identical hashes, revisions with an epoch in every edited product's key and every checkpoint, a home region and a world head for each world, unique edit IDs, stateless generation workers, and a single check, made before every edit, of whether this region may accept it. With one region, that check always passes. Milestone 3a proves the main assumption by running two independent instances on different processors. Milestone 11 adds real regions.
 
-Before storing users' data in several countries, check the privacy and data-location rules that apply. Replicate only what a region needs.
+Before storing users' data in several countries, check the privacy and data-location rules that apply. Replicate only what a region needs. This is a deliverable of sprint 25, not a background assumption: the review records which fields cross which borders and on what basis, and no second region holds real users' data before it is on record.
