@@ -1,0 +1,27 @@
+# Verify before implementing
+
+Dated external claims that the plan relies on. Several postdate what can be checked from the plan alone, and the plan pins versions as decisions — a stale pin becomes a wrong decision silently. Re-check each item before the sprint that depends on it, and record the date and the result here.
+
+| Claim | Where it is used | Checked on | Result | Checked by |
+|---|---|---|---|---|
+| RFC 10017 (August 2026) ranks the backend-for-frontend pattern as the most secure of its three browser architectures | research note 04, identity | | | |
+| Dex 2.46.1 is current; its generic OpenID Connect connector accepts `scopes: ["identify"]` and `userNameKey: sub` for Discord, and rejects sign-in without PKCE | research note 04, sprint 08 | | | |
+| Discord publishes an OpenID Connect discovery document and `sub` is the stable Discord user ID | research note 04, sprint 08 | | | |
+| Dex's GitHub connector is stable; its SAML connector is unmaintained and likely vulnerable | research note 04 | | | |
+| Bun's HTTP/3 is experimental; the release that introduced it advised against production use | research note 04, sprint 08 | | | |
+| Bun's default idle timeout is 10 s and Caddy reuses a connection for 2 minutes, which is why the service uses 180 s and the proxy 60 s | research note 04, sprint 08 | | | |
+| Caddy 2.11.9 enables HTTP/3 and 0-RTT by default; `0rtt off` disables early data | research note 04, sprint 08 | | | |
+| WebTransport reached all major browsers in March 2026 (Safari 26.4) | research note 04 | | | |
+| `Math.sqrt` is exactly specified from ES2025; earlier engines are implementation-approximated | research note 03, numeric policy | | | |
+| Engine check: Bun 1.5.0 and Node 24.22.3 agree on arithmetic with `Math.sqrt` and on a project-owned sine, agree on `Math.pow`, and differ on `sin`, `cos`, `tan`, `atan`, `atan2`, `exp`, `log`, `sinh`, `cbrt`, `hypot` | research note 03 | Reproduced on x64 with `research/engine-check.mjs`; ARM64 and Firefox still untested | Matches the note | — |
+| PROJ's QSC figures: level 5 cell areas equal to 0.02%, round trip under 1 µm, shared edge to 0.01 mm, grid-line turn of about 25° across a face diagonal, face scale 6/π | research note 01, sprint 04 | | | |
+| Tectonics paper timings: about 1.9 s per step at 500,000 samples, 13.1 s ocean-crust generation, 7.7 s rifting, 0.19 s per step at 60,000 | BUILD_PLAN numbers, sprint 05 | | | |
+| Uplift rate of 0.6 mm per year in subduction zones, giving 1.2 km of rise per 2-million-year step | research note 02 | | | |
+| etcd v3.6 majority behaviour for a three-member lease store | research note 05, sprint 25 | | | |
+| PostgreSQL synchronous replication waits for the standby before confirming a commit | research note 05, sprint 21 | | | |
+
+## Rules
+
+- A claim is verified when someone has checked the primary source and recorded the date and result here. Reading a secondary summary is not verification.
+- A claim that cannot be verified before its sprint is a risk, not a blocker: record it as unverified and give the sprint a fallback.
+- The engine check is the one claim that can be re-run locally at any time: `node research/engine-check.mjs` and `bun research/engine-check.mjs`, then compare the printed hashes.

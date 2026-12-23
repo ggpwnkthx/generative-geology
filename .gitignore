@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+.pnp/
+*.tsbuildinfo
+
+# Build output
+dist/
+build/
+*.log
+
+# Frozen bundles: the released bundle and its hashes are committed, the build
+# intermediates are not.
+generators/*/build/
+generators/*/tmp/
+
+# Throwaway spikes (sprint 05 removes them; this is a safety net)
+spikes/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local databases and caches
+*.sqlite
+*.sqlite-journal
+*.db
+.cache/
+coverage/
+
+# Editor and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
