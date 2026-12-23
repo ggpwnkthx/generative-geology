@@ -139,7 +139,7 @@ Sprints 01–10 are wave 1. Their cost is bounded and their gates are the ones t
 
 <!-- derived-constraints:begin generated from docs/numbers.md; do not edit -->
 | Constraint | Follows from | Decided in |
-| --- | --- | --- |
+|---|---|---|
 | A view needing more than ~80 refinement jobs cannot meet the 5 s fully refined target: 8 concurrent jobs at 500 ms each finish about 16 jobs per second | Per-user caps, drainage refinement, new view | 12 |
 | The 500 ms distant-edit target leaves about 250 ms for rebuild, serialization and transfer, because forwarding costs about 25 ms plus 100 ms each way | Edit to updated mesh, rebuilt-products radius | 22, 26 |
 | A domain job of ~27,000 samples in 500 ms is about 18 µs per sample, which is the tightest per-sample budget in the plan; the 500 ms covers routing and accumulation over the domain's own samples, interpolation of the global model into them, and the detail noise evaluated for them, so the sprint 05 micro-spike must time all three | Drainage domain, drainage refinement | 05 |
