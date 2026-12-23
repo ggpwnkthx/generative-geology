@@ -89,11 +89,75 @@ jobs:
           path: out
       - run: bun .github/scripts/compare-engine-check.ts out/engine-check-*/engine-check.json
 
-  # Sprint 01's workspace jobs. Skipped until package.json exists, so the workflow is meaningful
-  # from the first commit and picks these up the moment the workspace lands.
+  # tests/cross-runtime/harness.ts on the same four legs. It imports the core, so it needs no
+  # install: Node strips the types natively. Sprint 02 adds the math-kernel vectors and the
+  # browsers to this harness.
+  cross-runtime:
+    name: cross-runtime (${{ matrix.arch }}, ${{ matrix.runtime }})
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x64, runner: ubuntu-24.04, runtime: node}
+          - {arch: x64, runner: ubuntu-24.04, runtime: bun}
+          - {arch: arm64, runner: ubuntu-24.04-arm, runtime: node}
+          - {arch: arm64, runner: ubuntu-24.04-arm, runtime: bun}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        if: matrix.runtime == 'node'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+
+      - name: Set up Bun
+        if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+
+      - name: Run the harness
+        run: |
+          mkdir -p out
+          if [ "${{ matrix.runtime }}" = "node" ]; then
+            node tests/cross-runtime/harness.ts > out/cross-runtime.json
+          else
+            bun tests/cross-runtime/harness.ts > out/cross-runtime.json
+          fi
+          cat out/cross-runtime.json
+
+      - name: Upload hashes
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-runtime-${{ matrix.arch }}-${{ matrix.runtime }}
+          path: out/cross-runtime.json
+          retention-days: 30
+
+  # Fails when a row disagrees across runtimes, when a leg is missing, or when the harness grows a
+  # row nobody has classified.
+  cross-runtime-compare:
+    name: cross-runtime (compare)
+    needs: cross-runtime
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cross-runtime-*
+          path: out
+      - run: bun tests/cross-runtime/compare.ts out/cross-runtime-*/cross-runtime.json
+
+  # Sprint 01's workspace: the four gates from the definition of done, plus the numbers check and
+  # the sprint demo, on both architectures.
   workspace:
     name: workspace (${{ matrix.arch }})
-    if: ${{ hashFiles('package.json') != '' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -107,8 +171,14 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.5.0'
+      # tests/cross-runtime/cross-runtime.test.ts runs the harness under Node as well as Bun.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
+      - run: bun run numbers:check
       - run: bun run build
       - run: bun run test
+      - run: bun run demo
