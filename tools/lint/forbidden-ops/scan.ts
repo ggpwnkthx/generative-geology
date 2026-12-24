@@ -92,13 +92,13 @@ const POWER_OPERATORS: readonly ts.SyntaxKind[] = [
 ];
 
 /** Property names that make a result depend on the host's locale or on text normalization. */
-const FORBIDDEN_PROPERTY_NAMES: readonly string[] = ['localeCompare', 'toLocaleString', 'normalize'];
+export const FORBIDDEN_PROPERTY_NAMES: readonly string[] = ['localeCompare', 'toLocaleString', 'normalize'];
 
 /** The `Object` members whose result order is the engine's. */
-const ORDERED_OBJECT_MEMBERS: readonly string[] = ['keys', 'values', 'entries'];
+export const ORDERED_OBJECT_MEMBERS: readonly string[] = ['keys', 'values', 'entries'];
 
 /** The core sorters that turn an unordered collection into a total order. */
-const TOTAL_ORDER_SORTERS: readonly string[] = ['sortNumbers', 'sortByKeys'];
+export const TOTAL_ORDER_SORTERS: readonly string[] = ['sortNumbers', 'sortByKeys'];
 
 /** The one file allowed to normalize text. */
 const SEED_OWNER = 'src/core/seed.ts';

@@ -40,8 +40,11 @@ export {
   ALLOWED_MATH_MEMBERS,
   EXPLICITLY_REJECTED_MATH_MEMBERS,
   FORBIDDEN_ENVIRONMENT_NAMES,
+  FORBIDDEN_PROPERTY_NAMES,
   isSeedOwner,
+  ORDERED_OBJECT_MEMBERS,
   scanForbiddenOperations,
+  TOTAL_ORDER_SORTERS,
   type Finding,
   type FindingKind,
 } from './scan.ts';
