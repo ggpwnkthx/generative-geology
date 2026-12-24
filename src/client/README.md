@@ -30,7 +30,9 @@ wrong terrain. A world-scoped key names one revision and is immutable for it, so
 servable from the cache.
 
 When the client learns that a product's revision changed — from an edit response or a revision
-event — it drops that product from the cache under every key it was held under.
+event — it drops that product from the cache under every key but its current one. The two can arrive
+out of order, so the newest revision the client has heard of stands. A stream's snapshot is taken as
+it is, and so is a stale-key answer, unless the client has learned something newer since it asked.
 
 ## What it measures
 

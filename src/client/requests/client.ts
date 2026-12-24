@@ -24,6 +24,7 @@ import {
   identityText,
   INITIAL_REVISION,
   isRevision,
+  newerRevision,
   parseEditResponse,
   parseProductKey,
   parseServerTiming,
@@ -215,6 +216,12 @@ export class ProductClient {
     return formatProductKey(worldKey(this.#worldId, ref, revision));
   }
 
+  /** True when a key is the one the client would ask for its product under now. */
+  #isCurrent(key: string): boolean {
+    const parsed = parseProductKey(key);
+    return parsed !== null && this.keyFor(parsed.ref) === key;
+  }
+
   /** True once the client holds the edited-product index a stream snapshot delivered. */
   get indexLoaded(): boolean {
     return this.#indexLoaded;
@@ -236,18 +243,24 @@ export class ProductClient {
   /**
    * Applies the index changes an edit or a revision event carried.
    *
-   * A product whose revision changed is dropped from the cache under every key it was held under:
-   * the planet key is no longer the right key for it, and the older world key is no longer the
-   * revision the client wants to draw.
+   * Answers and events travel on their own, so a change can arrive after a newer one for the same
+   * product. The newer one stands: going back would draw the terrain without the later edit.
+   *
+   * Either way the product is dropped from the cache under every key but its current one: the
+   * planet key is no longer the right key for it, and an older world key is no longer the revision
+   * the client wants to draw. That holds for a change that brings no news as well. The client may
+   * have learned of it from a snapshot or a stale key, and those drop nothing.
    */
   applyIndexChanges(changes: readonly IndexChange[]): void {
     for (const change of changes) {
       if (change.kind === 'product') {
         const text = identityText(change.identity);
-        this.#revisions.set(text, change.revision);
-        this.#cache.deleteMatching(key => key.includes(`:${text}:`));
+        this.#revisions.set(text, latest(this.#revisions.get(text), change.revision));
+        this.#cache.deleteMatching(key => key.includes(`:${text}:`) && !this.#isCurrent(key));
       } else {
-        this.#bricks.set(brickText(change.brick), {brick: change.brick, revision: change.revision});
+        const text = brickText(change.brick);
+        const revision = latest(this.#bricks.get(text)?.revision, change.revision);
+        this.#bricks.set(text, {brick: change.brick, revision});
       }
     }
   }
@@ -309,7 +322,7 @@ export class ProductClient {
 
       if (response.status === 409) {
         const body = (await response.json()) as {currentKey?: unknown; productRevision?: unknown};
-        this.#learnFromStaleKey(ref, body.productRevision);
+        this.#learnFromStaleKey(ref, key, body.productRevision);
         const currentKey = typeof body.currentKey === 'string' ? parseProductKey(body.currentKey) : null;
         if (currentKey === null || attempt > 0) {
           throw new Error(`the service refused the key for ${refText(ref)} twice`);
@@ -317,7 +330,7 @@ export class ProductClient {
         if (refText(currentKey.ref) !== refText(ref)) {
           throw new Error(`the service offered ${refText(currentKey.ref)} instead of ${refText(ref)}`);
         }
-        key = body.currentKey as string;
+        key = this.keyFor(ref);
         continue;
       }
       if (!response.ok) throw new Error(`the service answered ${response.status} for ${key}`);
@@ -358,7 +371,8 @@ export class ProductClient {
    * Posts an edit and learns from the answer.
    *
    * The rebuilt products are verified and cached, so the client does not ask again for what the
-   * edit already returned.
+   * edit already returned. One that a newer edit has replaced in the meantime is not kept: nothing
+   * would ask for it.
    */
   async postEdit(request: Omit<EditRequest, 'protocolVersion' | 'worldId'>): Promise<EditResponse> {
     const body = JSON.stringify({protocolVersion: PROTOCOL_VERSION, worldId: this.#worldId, ...request});
@@ -372,7 +386,7 @@ export class ProductClient {
     const parsed = parseEditResponse(await response.json());
     if (!parsed.ok) throw new Error(`the service answered an edit unreadably: ${parsed.error}`);
 
-    this.#worldRevision = parsed.value.worldRevision;
+    this.#worldRevision = newerRevision(this.#worldRevision, parsed.value.worldRevision);
     this.applyIndexChanges(parsed.value.indexChanges);
     for (const product of parsed.value.rebuiltProducts) {
       const bytes = decodeBase64(product.bytes);
@@ -380,8 +394,8 @@ export class ProductClient {
       if (contentHash(bytes) !== product.contentHash) {
         throw new Error(`rebuilt product ${product.key} does not hash to what the service reported`);
       }
-      this.#cache.set(product.key, bytes);
       this.#bytesReceived += bytes.length;
+      if (this.#isCurrent(product.key)) this.#cache.set(product.key, bytes);
     }
     return parsed.value;
   }
@@ -421,7 +435,7 @@ export class ProductClient {
         this.#jobs = [...message.jobs];
         break;
       case 'revision':
-        this.#worldRevision = message.worldRevision;
+        this.#worldRevision = newerRevision(this.#worldRevision, message.worldRevision);
         this.applyIndexChanges(message.changes);
         break;
       case 'job':
@@ -490,15 +504,28 @@ export class ProductClient {
     return timing;
   }
 
-  #learnFromStaleKey(ref: ProductRef, productRevision: unknown): void {
+  /**
+   * Takes in the revision the service gave when it refused a key.
+   *
+   * It puts right what the client believed when it asked, even if that means going back. If the
+   * client has learned something else since, the answer may be the older news of the two.
+   */
+  #learnFromStaleKey(ref: ProductRef, asked: string, productRevision: unknown): void {
     const identity = identityText(identityOf(ref));
+    const asBefore = this.keyFor(ref) === asked;
     if (productRevision === null) {
       // The product is unedited after all: the planet key is the right one.
-      this.#revisions.delete(identity);
+      if (asBefore) this.#revisions.delete(identity);
       return;
     }
-    if (isRevision(productRevision)) this.#revisions.set(identity, productRevision);
+    if (!isRevision(productRevision)) return;
+    this.#revisions.set(identity, asBefore ? productRevision : latest(this.#revisions.get(identity), productRevision));
   }
+}
+
+/** The newer of the revision already known, if there is one, and one just heard of. */
+function latest(known: Revision | undefined, heard: Revision): Revision {
+  return known === undefined ? heard : newerRevision(known, heard);
 }
 
 /** The canonical text of a brick, matching the service's. */

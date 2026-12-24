@@ -5,6 +5,7 @@ import {
   formatProductKey,
   HEADERS,
   identityOf,
+  parseProductKey,
   planetKey,
   PROTOCOL_VERSION,
   worldKey,
@@ -45,12 +46,16 @@ async function connected(service: Service): Promise<{client: ProductClient; worl
 
 const PATCH: ProductRef = {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']};
 
-function dig(worldId: string, editId: string): EditRequest {
+function dig(
+  worldId: string,
+  editId: string,
+  predecessor: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 0}},
+): EditRequest {
   return {
     protocolVersion: PROTOCOL_VERSION,
     worldId,
     editId,
-    predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
+    predecessor,
     schemaVersion: 1,
     operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
   };
@@ -130,6 +135,31 @@ describe('fetching products', () => {
     // The planet key is no longer the right key for this product, so it is gone from the cache.
     expect(client.stats().cachedProducts).toBe(0);
     expect(client.keyFor(PATCH)).toBe(formatProductKey(worldKey(world.worldId, PATCH, {epoch: 0, sequence: 1})));
+    stream.close();
+  });
+
+  test.each([
+    ['the edit the client last heard of', 2],
+    ['an edit before that one', 1],
+  ])('news of %s drops the older copies and keeps the current one', async (_label, sequence) => {
+    const service = start();
+    const {client, world} = await connected(service);
+    await client.getProduct(PATCH);
+    await service.worlds.submit(dig(world.worldId, 'edit-1'));
+    await service.worlds.submit(dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}));
+
+    // The stream opens after both, so its snapshot is the first the client hears of either. The
+    // client now holds the patch twice: from before the edits, and as they left it.
+    const stream = client.openEvents();
+    while (!client.indexLoaded) await Bun.sleep(1);
+    const dug = await client.getProduct(PATCH);
+    expect(client.stats().cachedProducts).toBe(2);
+
+    client.applyIndexChanges([{kind: 'product', identity: identityOf(PATCH), revision: {epoch: 0, sequence}}]);
+    expect(client.stats().cachedProducts).toBe(1);
+    const again = await client.getProduct(PATCH);
+    expect(again.key).toBe(dug.key);
+    expect(again.source).toBe('client-cache');
     stream.close();
   });
 
@@ -218,6 +248,113 @@ describe('fetching products', () => {
     expect(result.source).toBe('client-cache');
     expect(result.contentHash).toBe(rebuilt!.contentHash);
     expect(client.stats().bytesSent).toBeGreaterThan(0);
+  });
+
+  test('an answer that arrives after a newer one does not take the client back', async () => {
+    const service = start();
+    const world = await createWorld(service);
+    let release = (): void => {};
+    const overtaken = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    // The first edit's answer is held back until the second's has been handled.
+    const delayed = async (...[input, init]: Parameters<typeof fetch>): Promise<Response> => {
+      const response = await fetch(input, init);
+      const sent = typeof init?.body === 'string' ? (JSON.parse(init.body) as {editId?: string}) : {};
+      if (sent.editId === 'edit-1') await overtaken;
+      return response;
+    };
+    const client = new ProductClient({
+      baseUrl: service.url,
+      worldId: world.worldId,
+      fetch: delayed as unknown as typeof fetch,
+    });
+    await client.connect();
+
+    // The first dig reaches the bricks around its own; the second changes one of those again.
+    const shared = {level: 0, i: 1, j: 0, k: 0};
+    const first = client.postEdit({
+      editId: 'edit-1',
+      predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
+      schemaVersion: 1,
+      operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+    });
+    while (service.worlds.head(world.worldId).latestEditId !== 'edit-1') await Bun.sleep(1);
+    const second = await client.postEdit({
+      editId: 'edit-2',
+      predecessor: {kind: 'edit', editId: 'edit-1'},
+      schemaVersion: 1,
+      operation: {kind: 'dig', brick: shared, reach: 0},
+    });
+    release();
+    const late = await first;
+    expect(late.worldRevision).toEqual({epoch: 0, sequence: 1});
+
+    // Both digs reach this patch, so the client must go on drawing the one that holds them both.
+    const between: ProductRef = {...PATCH, id: {face: 0, level: 2, x: 0, y: 0}};
+    const drawn = await client.getProduct(between);
+    expect(drawn.key).toBe(formatProductKey(worldKey(world.worldId, between, {epoch: 0, sequence: 2})));
+    expect(drawn.source).toBe('client-cache');
+    expect(client.worldRevision).toEqual({epoch: 0, sequence: 2});
+    const brick = client.editedBricks.find(entry => entry.brick.i === 1 && entry.brick.j === 0 && entry.brick.k === 0);
+    expect(brick).toEqual({brick: shared, revision: {epoch: 0, sequence: 2}});
+
+    // The late answer still counts for what only its own dig changed.
+    expect(client.revisionFor({type: 'brick', id: {level: 0, i: -1, j: 0, k: 0}})).toEqual({epoch: 0, sequence: 1});
+    // And nothing is kept under a key the client would never ask for again.
+    const current = [...second.rebuiltProducts, ...late.rebuiltProducts].filter(
+      product => product.key === client.keyFor(parseProductKey(product.key)!.ref),
+    );
+    expect(client.stats().cachedProducts).toBe(current.length);
+
+    // The stream is a connection of its own, so its notice of the first edit can be later still.
+    client.applyEvent({
+      type: 'revision',
+      protocolVersion: PROTOCOL_VERSION,
+      worldId: world.worldId,
+      worldRevision: late.worldRevision,
+      changes: late.indexChanges,
+    });
+    expect(client.worldRevision).toEqual({epoch: 0, sequence: 2});
+    expect(client.keyFor(between)).toBe(drawn.key);
+  });
+
+  test.each([
+    ['older', 1, 2],
+    ['newer', 2, 1],
+  ])('a stale-key answer %s than what the client heard meanwhile leaves it with the newer', async (_label, named, heard) => {
+    const service = start();
+    const world = await createWorld(service);
+    let release = (): void => {};
+    const overtaken = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    let refusals = 0;
+    // The refusal of a stale key is held back until the client has heard of the other edit.
+    const delayed = async (...[input, init]: Parameters<typeof fetch>): Promise<Response> => {
+      const response = await fetch(input, init);
+      if (response.status === 409 && refusals++ === 0) await overtaken;
+      return response;
+    };
+    const client = new ProductClient({
+      baseUrl: service.url,
+      worldId: world.worldId,
+      fetch: delayed as unknown as typeof fetch,
+    });
+    await client.connect();
+    const edits = [dig(world.worldId, 'edit-1'), dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'})];
+
+    // The client asks for the patch as unedited, and is refused with the revision of the last edit.
+    for (const edit of edits.slice(0, named)) await service.worlds.submit(edit);
+    const asked = client.getProduct(PATCH);
+    while (refusals === 0) await Bun.sleep(1);
+    for (const edit of edits.slice(named)) await service.worlds.submit(edit);
+    client.applyIndexChanges([{kind: 'product', identity: identityOf(PATCH), revision: {epoch: 0, sequence: heard}}]);
+    release();
+
+    const newest = {epoch: 0, sequence: 2};
+    expect((await asked).key).toBe(formatProductKey(worldKey(world.worldId, PATCH, newest)));
+    expect(client.revisionFor(identityOf(PATCH))).toEqual(newest);
   });
 
   test('an aborted fetch rejects and leaves nothing half-cached', async () => {
