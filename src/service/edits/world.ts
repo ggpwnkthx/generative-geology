@@ -61,6 +61,7 @@ function unchanged(state: WorldState, outcome: EditOutcome, duplicate = false): 
     worldRevision: state.head.revision,
     indexChanges: [],
     touchedBricks: [],
+    edited: {world: state.world, digLog: state.digLog, fluids: state.fluids},
     duplicate,
   };
 }
@@ -253,9 +254,9 @@ export class WorldStore {
         }
         touched.push(brick);
       }
-      state.digLog.push({revision, operation, bricks: changed});
+      state.digLog = [...state.digLog, {revision, operation, bricks: changed}];
     } else {
-      state.fluids.set(operation.body, {
+      state.fluids = new Map(state.fluids).set(operation.body, {
         body: operation.body,
         level: operation.level,
         bricks: [...operation.bricks],
@@ -278,7 +279,14 @@ export class WorldStore {
     for (const listener of this.#listeners) {
       listener({worldId: state.world.worldId, revision, changes: indexChanges});
     }
-    return {outcome, worldRevision: revision, indexChanges, touchedBricks: touched, duplicate: false};
+    return {
+      outcome,
+      worldRevision: revision,
+      indexChanges,
+      touchedBricks: touched,
+      edited: {world: state.world, digLog: state.digLog, fluids: state.fluids},
+      duplicate: false,
+    };
   }
 
   #reject(state: WorldState, request: EditRequest, reason: string): SubmitResult {

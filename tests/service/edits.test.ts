@@ -194,6 +194,60 @@ describe('applying an edit', () => {
   });
 });
 
+describe('edits that overlap', () => {
+  const cavity = [{level: 0, i: 0, j: 0, k: 0}];
+  const cases: [string, EditRequest['operation'], EditRequest['operation']][] = [
+    [
+      'digs',
+      {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 0},
+      {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}, reach: 0},
+    ],
+    [
+      'levels of one fluid body',
+      {kind: 'fluid.level', body: 'body-1', level: 4, bricks: cavity},
+      {kind: 'fluid.level', body: 'body-1', level: -8, bricks: cavity},
+    ],
+  ];
+
+  test.each(cases)('%s: what is rebuilt for the earlier one holds nothing of the later', async (_label, earlier, later) => {
+    const service = start(5_000);
+    const edit = (worldId: string, sequence: 1 | 2): EditRequest => ({
+      protocolVersion: PROTOCOL_VERSION,
+      worldId,
+      editId: `edit-${sequence}`,
+      predecessor:
+        sequence === 1 ? {kind: 'revision', revision: {epoch: 0, sequence: 0}} : {kind: 'edit', editId: 'edit-1'},
+      schemaVersion: 1,
+      operation: sequence === 1 ? earlier : later,
+    });
+
+    // The later edit is already waiting when the earlier one arrives, so both are in the world
+    // before a single product has been rebuilt: as much as two edits can overlap.
+    const world = await createWorld(service);
+    const waiting = service.worlds.submit(edit(world.worldId, 2));
+    const {body} = await postEdit(service, edit(world.worldId, 1));
+    expect(body.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 1}});
+    // It changed what the earlier edit rebuilds, or there would be nothing here to get wrong.
+    expect((await waiting).indexChanges).toContainEqual({
+      kind: 'product',
+      identity: {type: 'brick', id: {level: 0, i: 0, j: 0, k: 0}},
+      revision: {epoch: 0, sequence: 2},
+    });
+
+    // The earlier edit alone, in another world on the same planet, says what each key must hold.
+    const quiet = await createWorld(service);
+    await service.worlds.submit(edit(quiet.worldId, 1));
+    expect(body.rebuiltProducts.length).toBeGreaterThan(0);
+    for (const product of body.rebuiltProducts) {
+      const key = product.key.replace(world.worldId, quiet.worldId);
+      const response = await fetch(`${service.url}/products?key=${encodeURIComponent(key)}`, {
+        headers: {[HEADERS.worldId]: quiet.worldId},
+      });
+      expect({key, hash: product.contentHash}).toEqual({key, hash: response.headers.get(HEADERS.productHash)!});
+    }
+  });
+});
+
 describe('the retry record', () => {
   test('a retried edit returns the recorded outcome and is not applied twice', async () => {
     const service = start();

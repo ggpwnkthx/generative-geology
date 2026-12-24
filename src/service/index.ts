@@ -44,6 +44,7 @@ export type {
   AppliedEdit,
   BrickEdits,
   DigRecord,
+  EditedState,
   FluidBody,
   ProductEdits,
   RecordedOutcome,

@@ -102,7 +102,9 @@ export async function handleEditPost(request: Request, context: ServiceContext):
   for (const {change} of near) {
     const ref = refOf(change.identity, REBUILT_CHANNELS[change.identity.type]);
     try {
-      const product = await context.products.fetch(state, ref, change.revision, request.signal);
+      // From the edits as this one left them, not from the live state: others may have applied
+      // since, and what they changed belongs under newer keys.
+      const product = await context.products.fetch(result.edited, ref, change.revision, request.signal);
       if (seen.has(product.key)) continue;
       seen.add(product.key);
       rebuilt.push({key: product.key, contentHash: product.contentHash, bytes: encodeBase64(product.bytes)});
