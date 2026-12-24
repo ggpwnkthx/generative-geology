@@ -1,5 +1,6 @@
 // The viewer's own parts: what the overlay says, who may use the debug modes, and what a tile is.
 import {describe, expect, test} from 'bun:test';
+import {ProductTimings} from '@planet/client';
 import {DEV_PARAMETERS, DEV_SEED, type PatchProduct} from '@planet/core';
 import {generatePlaceholderProduct} from '@planet/service';
 import {buildDebugGroup, type DebugTile} from '../../src/viewer/debug/scene.ts';
@@ -42,8 +43,30 @@ function stats(overrides: Partial<OverlayStats> = {}): OverlayStats {
       gpuP95Ms: 1.6,
       gpuMaxMs: 2,
     },
-    cold: {count: 4, p50Ms: 12, p95Ms: 20, maxMs: 25},
-    warm: {count: 2, p50Ms: 3, p95Ms: 5, maxMs: 6},
+    cold: {
+      count: 4,
+      p50Ms: 12,
+      p95Ms: 20,
+      maxMs: 25,
+      split: {
+        queue: {p50Ms: 1.1, p95Ms: 2.2},
+        generation: {p50Ms: 7.3, p95Ms: 11.4},
+        transfer: {p50Ms: 2.5, p95Ms: 4.6},
+        upload: {p50Ms: 0.7, p95Ms: 1.8},
+      },
+    },
+    warm: {
+      count: 2,
+      p50Ms: 3,
+      p95Ms: 5,
+      maxMs: 6,
+      split: {
+        queue: {p50Ms: 0.1, p95Ms: 0.2},
+        generation: {p50Ms: 0.3, p95Ms: 0.4},
+        transfer: {p50Ms: 1.5, p95Ms: 2.6},
+        upload: {p50Ms: 0.8, p95Ms: 0.9},
+      },
+    },
     queueDepth: 2,
     workersBusy: 1,
     bytesResident: 2048,
@@ -77,12 +100,22 @@ describe('the stats overlay', () => {
     expect(text).toContain('512 B sent');
   });
 
+  test('splits cold and warm latency into queue, generation, transfer and upload', () => {
+    const lines = formatOverlay(stats()).split('\n');
+    expect(lines).toContain(
+      'cold     queue 1.1/2.2 ms · generation 7.3/11.4 ms · transfer 2.5/4.6 ms · upload 0.7/1.8 ms (p50/p95)',
+    );
+    expect(lines).toContain(
+      'warm     queue 0.1/0.2 ms · generation 0.3/0.4 ms · transfer 1.5/2.6 ms · upload 0.8/0.9 ms (p50/p95)',
+    );
+  });
+
   test('says what it could not measure instead of inventing it', () => {
     const text = formatOverlay(
       stats({
         frame: {...stats().frame, gpuP50Ms: null, gpuP95Ms: null, gpuMaxMs: null},
-        cold: {count: 0, p50Ms: 0, p95Ms: 0, maxMs: 0},
-        warm: {count: 0, p50Ms: 0, p95Ms: 0, maxMs: 0},
+        cold: new ProductTimings().cold(),
+        warm: new ProductTimings().warm(),
         profile: null,
         planetId: null,
       }),
@@ -90,6 +123,8 @@ describe('the stats overlay', () => {
     expect(text).toContain('gpu unavailable');
     expect(text).toContain('cold none yet');
     expect(text).toContain('warm none yet');
+    expect(text.split('\n')).toContain('cold     none yet');
+    expect(text.split('\n')).toContain('warm     none yet');
     expect(text).toContain('unknown profile');
     expect(text).toContain('not connected');
   });

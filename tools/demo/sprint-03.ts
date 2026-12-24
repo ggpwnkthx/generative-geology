@@ -156,8 +156,17 @@ try {
     bytesReceived: stats.bytesReceived,
   };
   console.log('      the overlay says:');
-  for (const line of formatOverlay(overlay).split('\n')) console.log(`        ${line}`);
+  const overlayLines = formatOverlay(overlay).split('\n');
+  for (const line of overlayLines) console.log(`        ${line}`);
   check(overlay.cold.count === 1 && overlay.warm.count === 1, 'the overlay separates cold and warm latency');
+  for (const label of ['cold', 'warm']) {
+    const line = overlayLines.find(candidate => candidate.startsWith(`${label} `)) ?? '';
+    check(
+      ['queue', 'generation', 'transfer', 'upload'].every(part => line.includes(`${part} `)),
+      `the overlay splits ${label} latency into queue, generation, transfer and upload`,
+    );
+  }
+  check(overlay.cold.split.generation.p50Ms > 0, "the split counts the service's own generation time");
 
   console.log('');
   console.log('4. edits');

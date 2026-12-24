@@ -3,6 +3,7 @@ import {afterEach, describe, expect, test} from 'bun:test';
 import {contentHash, decodeProduct, DEV_PARAMETERS, DEV_SEED, encodeProduct} from '@planet/core';
 import {
   formatProductKey,
+  formatServerTiming,
   HEADERS,
   identityOf,
   parseProductKey,
@@ -163,19 +164,40 @@ describe('fetching products', () => {
     stream.close();
   });
 
-  test('the timing is split into queue, generation and transfer', async () => {
+  test('the timing is split into queue, generation, transfer and upload', async () => {
     const service = start();
-    const {client} = await connected(service);
+    const world = await createWorld(service);
+    // The service's figures are replaced by known ones and its answer is slowed down, so every part
+    // has a value of its own: one that was lost, or taken for another, would show.
+    const measured = async (...[input, init]: Parameters<typeof fetch>): Promise<Response> => {
+      const response = await fetch(input, init);
+      if (!response.headers.has(HEADERS.serverTiming)) return response;
+      await Bun.sleep(20);
+      const headers = new Headers(response.headers);
+      headers.set(HEADERS.serverTiming, formatServerTiming({queueMs: 1.5, generationMs: 4.25, transferMs: 0}));
+      return new Response(response.body, {status: response.status, headers});
+    };
+    const client = new ProductClient({
+      baseUrl: service.url,
+      worldId: world.worldId,
+      fetch: measured as unknown as typeof fetch,
+    });
+    await client.connect();
+    const asked = performance.now();
     const result = await client.getProduct(PATCH);
+    const waited = performance.now() - asked;
 
-    expect(result.timing.queueMs).toBeGreaterThanOrEqual(0);
-    expect(result.timing.generationMs).toBeGreaterThanOrEqual(0);
-    expect(result.timing.transferMs).toBeGreaterThanOrEqual(0);
+    expect(result.timing.queueMs).toBe(1.5);
+    expect(result.timing.generationMs).toBe(4.25);
+    // The rest of the round trip, which the sleep alone puts well above this.
+    expect(result.timing.transferMs).toBeGreaterThan(10);
     expect(result.timing.uploadMs).toBe(0);
     expect(result.timing.totalMs).toBeCloseTo(
       result.timing.queueMs + result.timing.generationMs + result.timing.transferMs,
       6,
     );
+    // The parts share one wait. A transfer that held the service's time as well would exceed it.
+    expect(result.timing.totalMs).toBeLessThanOrEqual(waited);
 
     // An upload measured later belongs to the fetch that preceded it: one fetch, one timing.
     expect(client.recordUpload(result.key, 2.5)).toBe(true);
@@ -183,7 +205,15 @@ describe('fetching products', () => {
     expect(recorded.uploadMs).toBe(2.5);
     expect(recorded.totalMs).toBeCloseTo(result.timing.totalMs + 2.5, 6);
     expect(client.timings.length).toBe(1);
-    expect(client.stats().cold.count).toBe(1);
+
+    // Every part reaches the summary the overlay is given.
+    const {cold, warm} = client.stats();
+    expect(cold.count).toBe(1);
+    expect(cold.split.queue.p50Ms).toBe(1.5);
+    expect(cold.split.generation.p50Ms).toBe(4.25);
+    expect(cold.split.transfer.p50Ms).toBe(result.timing.transferMs);
+    expect(cold.split.upload.p50Ms).toBe(2.5);
+    expect(warm.count).toBe(0);
   });
 
   test('a stale key is asked again with the key the service says is current', async () => {

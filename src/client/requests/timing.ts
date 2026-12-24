@@ -14,11 +14,11 @@ export type ProductTiming = {
   /** The product key that was fetched. */
   readonly key: string;
   readonly source: TimingSource;
-  /** From the request leaving the client to a worker starting the job. */
+  /** The job's wait for a worker, as the service reports it. */
   readonly queueMs: number;
   /** The service's own generation time. */
   readonly generationMs: number;
-  /** From the request leaving the client to the last byte arriving. */
+  /** The rest of the round trip: the network both ways, and verifying and decoding the bytes. */
   readonly transferMs: number;
   /** From the decoded product to the GPU upload finishing; zero when nothing was uploaded. */
   readonly uploadMs: number;
@@ -26,12 +26,28 @@ export type ProductTiming = {
   readonly totalMs: number;
 };
 
-/** A percentile summary of a set of timings. */
-export type TimingSummary = {
-  readonly count: number;
+/** The parts a fetch is split into, as the performance contract names and orders them. */
+export const TIMING_PARTS = ['queue', 'generation', 'transfer', 'upload'] as const;
+
+export type TimingPart = (typeof TIMING_PARTS)[number];
+
+/** The median and the 95th percentile of one measurement. */
+export type Percentiles = {
   readonly p50Ms: number;
   readonly p95Ms: number;
+};
+
+/** A percentile summary of a set of timings: the whole fetch, and each part of it. */
+export type TimingSummary = Percentiles & {
+  readonly count: number;
   readonly maxMs: number;
+  /**
+   * Percentiles of each part, taken over that part alone.
+   *
+   * They need not add up to the total's: the fetch that waited longest in the queue is rarely the
+   * one that took longest to upload.
+   */
+  readonly split: Readonly<Record<TimingPart, Percentiles>>;
 };
 
 /** The clock every client measurement uses. */
@@ -45,7 +61,7 @@ export function now(): number {
  * Nearest rank rather than an interpolated value: a percentile of a latency trace is a real
  * observation, and reporting one that no request had would make a target look met when it was not.
  */
-export function percentile(ascending: readonly number[], fraction: number): number {
+export function percentile(ascending: ArrayLike<number>, fraction: number): number {
   if (ascending.length === 0) return 0;
   if (fraction <= 0) return ascending[0]!;
   if (fraction >= 1) return ascending[ascending.length - 1]!;
@@ -53,14 +69,26 @@ export function percentile(ascending: readonly number[], fraction: number): numb
   return ascending[rank < 0 ? 0 : rank >= ascending.length ? ascending.length - 1 : rank]!;
 }
 
+function percentilesOf(ascending: ArrayLike<number>): Percentiles {
+  return {p50Ms: percentile(ascending, 0.5), p95Ms: percentile(ascending, 0.95)};
+}
+
 function summarize(timings: readonly ProductTiming[]): TimingSummary {
-  if (timings.length === 0) return {count: 0, p50Ms: 0, p95Ms: 0, maxMs: 0};
-  const totals = timings.map(timing => timing.totalMs).sort((a, b) => a - b);
+  // The overlay asks for this every frame. A typed array sorts by value without a comparator, and
+  // with a full log that takes the browser about a third of the time.
+  const ascending = (measure: (timing: ProductTiming) => number): Float64Array =>
+    new Float64Array(timings.map(measure)).sort();
+  const totals = ascending(timing => timing.totalMs);
   return {
     count: totals.length,
-    p50Ms: percentile(totals, 0.5),
-    p95Ms: percentile(totals, 0.95),
-    maxMs: totals[totals.length - 1]!,
+    ...percentilesOf(totals),
+    maxMs: percentile(totals, 1),
+    split: {
+      queue: percentilesOf(ascending(timing => timing.queueMs)),
+      generation: percentilesOf(ascending(timing => timing.generationMs)),
+      transfer: percentilesOf(ascending(timing => timing.transferMs)),
+      upload: percentilesOf(ascending(timing => timing.uploadMs)),
+    },
   };
 }
 

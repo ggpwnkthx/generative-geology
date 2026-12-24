@@ -39,4 +39,5 @@ it is, and so is a stale-key answer, unless the client has learned something new
 Every fetch is split into queue, generation, transfer and upload. The first two come from the
 service's `Server-Timing` header, the third is the rest of the round trip, and the fourth is
 reported by whoever draws: `recordUpload` amends the timing the fetch already recorded, so one fetch
-stays one sample. `ProductTimings` reduces them to the cold and warm p50/p95 the overlay shows.
+stays one sample. `ProductTimings` reduces them to the cold and warm p50/p95 the overlay shows, for
+the whole fetch and for each of the four parts.
