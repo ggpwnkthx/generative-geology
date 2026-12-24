@@ -110,6 +110,9 @@ export function tileGeometry(product: PatchProduct, placement: TilePlacement): T
     }
   }
 
+  // Two triangles per quad, wound counter-clockwise as seen from +z — the side the surface faces,
+  // which is where the camera is. The other winding faces away, and a renderer that culls back
+  // faces then draws only the facets that happen to tilt towards the viewer.
   const quads = product.quads * product.quads;
   const indices = new Uint32Array(quads * 6);
   let at = 0;
@@ -118,11 +121,11 @@ export function tileGeometry(product: PatchProduct, placement: TilePlacement): T
       const top = row * samples + column;
       const bottom = top + samples;
       indices[at++] = top;
-      indices[at++] = bottom;
-      indices[at++] = top + 1;
       indices[at++] = top + 1;
       indices[at++] = bottom;
+      indices[at++] = top + 1;
       indices[at++] = bottom + 1;
+      indices[at++] = bottom;
     }
   }
 
