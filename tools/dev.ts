@@ -3,7 +3,8 @@
 //
 // It prints the state of the repository (branch, sprint status, the startup self-test on this
 // machine), starts both dev servers with their output prefixed so the two can be told apart,
-// waits until the service answers /health, and prints the URLs to open. Ctrl-C stops both.
+// waits until the service answers /health, and prints the URL to open and the requests to try.
+// Ctrl-C stops both.
 //
 // The two servers are the ones the README documents separately, `bun run dev:service` and
 // `bun run dev:viewer`. This runs them together and adds nothing to either: the service still
@@ -297,13 +298,24 @@ if (health === null) {
   await shutdown(1);
 } else {
   console.log('ready');
-  console.log(`  viewer   ${viewerUrl ?? DEFAULT_VIEWER_URL}   (the overlay shows the service's health)`);
-  console.log(`  service  ${HEALTH_URL}   ${describeHealth(health)}`);
   console.log(
-    `  job      curl -X POST http://${HOST}:${PORT}/jobs -H 'content-type: application/json' ` +
-      `-d '{"kind":"placeholder.checksum","samples":1000}'`,
+    `  viewer   ${viewerUrl ?? DEFAULT_VIEWER_URL}   ` +
+      '(it creates a dev world, draws what the service sends, and reports what that cost)',
   );
+  console.log(`  service  ${HEALTH_URL}   ${describeHealth(health)}`);
+  // The three requests worth trying first, which are the ones the protocol has served since
+  // sprint 03: a world, one of its products by key, and the stream that carries its revisions.
+  console.log(
+    `  world    curl -X POST http://${HOST}:${PORT}/worlds -H 'content-type: application/json' ` +
+      `-d '{"protocolVersion":"1","seed":"a seed","profile":"dev"}'`,
+  );
+  console.log(
+    `  product  curl -G http://${HOST}:${PORT}/products ` +
+      `--data-urlencode 'key=p:<planetId>:patch:0.2.0.0:height+material' -H 'x-world-id: <worldId>'`,
+  );
+  console.log(`  events   curl -N 'http://${HOST}:${PORT}/events?worldId=<worldId>'`);
+  console.log('           the world line answers with the worldId and planetId the other two take');
   console.log('');
-  console.log('also: bun run demo · bun run demo:02 · bun run test · bun run numbers:check');
+  console.log('also: bun run demo · bun run demo:02 · bun run demo:03 · bun run test · bun run numbers:check');
   console.log('Ctrl-C stops both.');
 }
