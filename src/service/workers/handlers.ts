@@ -1,12 +1,18 @@
-import {normalizeSeed} from '@planet/core';
+import {normalizeSeed, selfTest, type SelfTestResult} from '@planet/core';
 import type {JobOutcome, JobRequest, PlaceholderChecksumJob, PlaceholderChecksumValue} from './protocol.ts';
 
 /**
  * Runs one job to completion. This function is the body of a worker: it is pure with respect to
  * the service — it reads no clock, no environment and no shared state — so the same job gives the
  * same outcome in a worker and in-process.
+ *
+ * Nothing is generated before the startup self-test has passed (BUILD_PLAN.md, "Startup
+ * self-test"). A runtime whose kernel vectors hash differently, or whose byte order is wrong,
+ * answers every job with that failure instead of producing a planet nobody could reproduce. The
+ * result is a parameter so a test can prove the refusal without breaking the machine it runs on.
  */
-export function runJob(job: JobRequest): JobOutcome {
+export function runJob(job: JobRequest, ready: SelfTestResult = selfTest()): JobOutcome {
+  if (!ready.ok) return {ok: false, error: `startup self-test failed: ${ready.reason}`};
   switch (job.kind) {
     case 'placeholder.checksum':
       return placeholderChecksum(job);

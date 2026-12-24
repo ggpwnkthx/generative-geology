@@ -11,20 +11,27 @@ Rules, enforced rather than agreed:
   lib, so such a name does not typecheck; `tests/contracts/core-platform.test.ts` parses every
   file and fails on one that slips through.
 - **One seed owner.** `seed.ts` is the only module that may call `String.prototype.normalize`.
-  `tests/contracts/seed-normalization.test.ts` fails if another one does.
+  `tests/contracts/seed-normalization.test.ts` fails if another one does, and so does the
+  forbidden-operation lint rule.
+- **Only allowed arithmetic.** The numeric policy's `Math` allowlist and its order and environment
+  sources are enforced by `tools/lint/forbidden-ops` over all of `src/core` and every generator
+  bundle source. The self-test is `tests/numerics/lint-rule.test.ts`.
 - **Erasable TypeScript only.** Relative imports carry their `.ts` extension and type-only syntax
-  stays erasable, so the same files run under Bun and under Node's native type stripping.
+  stays erasable, so the same files run under Bun, under Node's native type stripping and through
+  Vite.
 
 ## Layout
 
 Directories appear as their first sprint lands. The planned layout is in BUILD_PLAN.md,
-"Suggested project layout": `math/` and `random/` (sprint 02), `encoding/` (03), `partition/`
-(04), `tectonics/` (13), `drainage/` (14), `geology/` (15), `deposits/` (18),
-`terrain/{surface,volume,edits,meshing}/` (17, 20, 21).
+"Suggested project layout": `encoding/` (03), `partition/` (04), `tectonics/` (13), `drainage/`
+(14), `geology/` (15), `deposits/` (18), `terrain/{surface,volume,edits,meshing}/` (17, 20, 21).
 
 ## Today
 
-| File | What it holds |
+| Path | What it holds |
 |---|---|
 | `seed.ts` | The fixed development seed and `normalizeSeed`, which rejects unpaired surrogates and returns NFC bytes |
+| `math/` | The deterministic math kernel: `sin`, `cos`, `tan`, `atan`, `atan2`, `exp`, `log`, `pow`, `cbrt`, `length`, `length3`, the fixed-order reductions and the total-order sort. [README](math/README.md) states the accuracy of each one |
+| `random/` | Indexed randomness — a pure function of (seed, generatorVersion, feature kind, owner ID, index) — over a pure 128-bit hash |
+| `selftest.ts` | The startup self-test: the short vector set hashed against a golden hash, plus a byte-order probe |
 | `index.ts` | The package entry point |

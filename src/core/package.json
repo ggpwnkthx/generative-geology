@@ -8,6 +8,7 @@
     ".": "./index.ts",
     "./seed": "./seed.ts",
     "./math": "./math/index.ts",
-    "./random": "./random/index.ts"
+    "./random": "./random/index.ts",
+    "./selftest": "./selftest.ts"
   }
 }
