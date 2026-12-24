@@ -24,7 +24,7 @@ import {
 } from '@planet/protocol';
 import {brickKey, bricksChangedByDig} from './dependencies.ts';
 import {indexChangesFor} from './index.ts';
-import type {SubmitResult, World, WorldState} from './state.ts';
+import type {PendingEdit, SubmitResult, World, WorldState} from './state.ts';
 
 /** How long an edit whose predecessor has not arrived is held before it is answered. */
 export const DEFAULT_HOLD_MS = 250;
@@ -53,6 +53,17 @@ export type WorldChange = {
 };
 
 type Decision = {kind: 'apply'} | {kind: 'reject'; reason: string} | {kind: 'hold'};
+
+/** What a request that applied nothing gets. */
+function unchanged(state: WorldState, outcome: EditOutcome, duplicate = false): SubmitResult {
+  return {
+    outcome,
+    worldRevision: state.head.revision,
+    indexChanges: [],
+    touchedBricks: [],
+    duplicate,
+  };
+}
 
 export class WorldStore {
   readonly #states = new Map<string, WorldState>();
@@ -149,39 +160,29 @@ export class WorldStore {
    * A known edit id returns its recorded outcome and applies nothing. An edit whose predecessor is
    * the head applies. An edit whose predecessor was applied but is no longer the head, or was
    * itself rejected, is rejected and recorded. An edit whose predecessor has not arrived is held
-   * for `holdMs`; if the predecessor arrives in that time the edit applies, and otherwise it is
-   * answered with a retryable outcome that is not recorded.
+   * for `holdMs`; if the predecessor is decided in that time the edit is decided with it, and
+   * otherwise it is answered with a retryable outcome that is not recorded.
    */
   submit(request: EditRequest): Promise<SubmitResult> {
     const state = this.state(request.worldId);
-
-    // The retry record comes first: a retry must return what the first attempt decided.
-    const recorded = state.outcomes.get(request.editId);
-    if (recorded !== undefined) {
-      return Promise.resolve({
-        outcome: recorded.outcome,
-        worldRevision: state.head.revision,
-        indexChanges: [],
-        touchedBricks: [],
-        duplicate: true,
-      });
-    }
-
-    const decision = this.#classify(state, request);
-    if (decision.kind === 'apply') {
-      const result = this.#apply(state, request);
+    const result = this.#decide(state, request);
+    if (result !== null) {
       this.#drain(state);
       return Promise.resolve(result);
     }
-    if (decision.kind === 'reject') return Promise.resolve(this.#reject(state, request, decision.reason));
 
     return new Promise<SubmitResult>(resolve => {
-      const timer = setTimeout(() => {
-        const index = state.pending.findIndex(entry => entry.request.editId === request.editId);
-        if (index >= 0) state.pending.splice(index, 1);
-        resolve(this.#retry(state, 'predecessor missing'));
-      }, this.#holdMs);
-      state.pending.push({request, resolve, timer});
+      const entry: PendingEdit = {
+        request,
+        resolve,
+        timer: setTimeout(() => {
+          // This copy, not just any with its edit id: a client that resent the edit has several.
+          const index = state.pending.indexOf(entry);
+          if (index >= 0) state.pending.splice(index, 1);
+          resolve(this.#retry(state, 'predecessor missing'));
+        }, this.#holdMs),
+      };
+      state.pending.push(entry);
     });
   }
 
@@ -193,6 +194,24 @@ export class WorldStore {
         entry.resolve(this.#retry(state, 'the service is stopping'));
       }
     }
+  }
+
+  /**
+   * Decides an edit, or returns null when it has to wait for its predecessor.
+   *
+   * The retry record comes first, for a held edit as much as for a new request. A client that
+   * resends an edit while the first copy is held has two copies waiting; once one is decided, the
+   * other must return that outcome rather than be judged again, against a world it is already in.
+   */
+  #decide(state: WorldState, request: EditRequest): SubmitResult | null {
+    const recorded = state.outcomes.get(request.editId);
+    if (recorded !== undefined) return unchanged(state, recorded.outcome, true);
+
+    const decision = this.#classify(state, request);
+    if (decision.kind === 'hold') return null;
+    return decision.kind === 'apply'
+      ? this.#apply(state, request)
+      : this.#reject(state, request, decision.reason);
   }
 
   #classify(state: WorldState, request: EditRequest): Decision {
@@ -267,28 +286,16 @@ export class WorldStore {
     // A rejection is recorded, so a retry of it returns the same answer and a chain after it is
     // rejected too.
     state.outcomes.set(request.editId, {outcome, schemaVersion: request.schemaVersion});
-    return {
-      outcome,
-      worldRevision: state.head.revision,
-      indexChanges: [],
-      touchedBricks: [],
-      duplicate: false,
-    };
+    return unchanged(state, outcome);
   }
 
   #retry(state: WorldState, reason: string): SubmitResult {
     // Nothing is recorded: the client may send the same edit again with the same id.
-    return {
-      outcome: {status: 'retry', reason},
-      worldRevision: state.head.revision,
-      indexChanges: [],
-      touchedBricks: [],
-      duplicate: false,
-    };
+    return unchanged(state, {status: 'retry', reason});
   }
 
   /**
-   * Applies or rejects every held edit whose predecessor has now arrived.
+   * Answers every held edit that can now be decided.
    *
    * Held edits are examined in arrival order, and an edit that still has to wait is left alone
    * rather than blocking the ones behind it: an edit can only apply when its predecessor is the
@@ -300,19 +307,15 @@ export class WorldStore {
       progressed = false;
       for (let index = 0; index < state.pending.length; ) {
         const entry = state.pending[index]!;
-        const decision = this.#classify(state, entry.request);
-        if (decision.kind === 'hold') {
+        const result = this.#decide(state, entry.request);
+        if (result === null) {
           index++;
           continue;
         }
         state.pending.splice(index, 1);
         clearTimeout(entry.timer);
         progressed = true;
-        entry.resolve(
-          decision.kind === 'apply'
-            ? this.#apply(state, entry.request)
-            : this.#reject(state, entry.request, decision.reason),
-        );
+        entry.resolve(result);
       }
     }
   }
