@@ -7,6 +7,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    # Mondays at 04:17 UTC. The schedule exists for the Safari leg: it needs a macOS runner and has
+    # no headless mode, so it runs weekly and on demand rather than on every push.
+    - cron: '17 4 * * 1'
 
 permissions:
   contents: read
@@ -90,8 +94,8 @@ jobs:
       - run: bun .github/scripts/compare-engine-check.ts out/engine-check-*/engine-check.json
 
   # tests/cross-runtime/harness.ts on the same four legs. It imports the core, so it needs no
-  # install: Node strips the types natively. Sprint 02 adds the math-kernel vectors and the
-  # browsers to this harness.
+  # install: Node strips the types natively. Sprint 02 added the math-kernel vectors to it; the
+  # browser legs are the job below.
   cross-runtime:
     name: cross-runtime (${{ matrix.arch }}, ${{ matrix.runtime }})
     timeout-minutes: 10
@@ -136,11 +140,77 @@ jobs:
           path: out/cross-runtime.json
           retention-days: 30
 
+  # The same rows in a browser. The bundle is built from the core's own source by
+  # tests/cross-runtime/browser.ts, so a difference here is a difference in the engine. WebKit is
+  # the engine Safari is built on and the closest a Linux runner gets to it; it is not Safari.
+  cross-runtime-browsers:
+    name: cross-runtime browser (${{ matrix.browser }})
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - name: Install the browser
+        run: bunx playwright install --with-deps ${{ matrix.browser }}
+      - name: Run the harness in the browser
+        run: bun tests/cross-runtime/browser.ts --browsers ${{ matrix.browser }} --arch x64 --out out
+      - name: Upload hashes
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-runtime-x64-${{ matrix.browser }}
+          path: out/cross-runtime-x64-${{ matrix.browser }}/cross-runtime.json
+          retention-days: 30
+
+  # Real Safari, through safaridriver. Safari exists only on macOS, Playwright cannot drive it,
+  # and it has no headless mode, so this leg runs on the weekly schedule and on demand rather than
+  # on every push. compare.ts compares its report whenever it is present and never requires it, so
+  # a scheduled run adds a leg and an ordinary push is unaffected.
+  cross-runtime-safari:
+    name: cross-runtime browser (safari)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 20
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      # The driver is started and used in one step: a background process does not reliably survive
+      # into the next step, and the harness needs it while it runs.
+      - name: Run the harness in Safari
+        run: |
+          arch=$(uname -m)
+          if [ "$arch" = "x86_64" ]; then arch=x64; fi
+          echo "arch=$arch" >> "$GITHUB_ENV"
+          sudo safaridriver --enable
+          safaridriver -p 4445 &
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null http://127.0.0.1:4445/status; then break; fi
+            sleep 1
+          done
+          bun tests/cross-runtime/safari.ts --arch "$arch" --out out
+      - name: Upload hashes
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-runtime-${{ env.arch }}-safari
+          path: out/cross-runtime-${{ env.arch }}-safari/cross-runtime.json
+          retention-days: 30
+
   # Fails when a row disagrees across runtimes, when a leg is missing, or when the harness grows a
-  # row nobody has classified.
+  # row nobody has classified. --browsers makes the three browser legs required rather than
+  # compared-only, so a browser job that did not run cannot read as a pass. Safari is compared when
+  # a scheduled run produced it, and never required.
   cross-runtime-compare:
     name: cross-runtime (compare)
-    needs: cross-runtime
+    needs: [cross-runtime, cross-runtime-browsers]
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
@@ -152,7 +222,7 @@ jobs:
         with:
           pattern: cross-runtime-*
           path: out
-      - run: bun tests/cross-runtime/compare.ts out/cross-runtime-*/cross-runtime.json
+      - run: bun tests/cross-runtime/compare.ts --browsers out/cross-runtime-*/cross-runtime.json
 
   # Sprint 01's workspace: the four gates from the definition of done, plus the numbers check and
   # the sprint demo, on both architectures.
