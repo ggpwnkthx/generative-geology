@@ -1,12 +1,21 @@
-// Run with "bun engine-check.ts" and "node engine-check.ts", then compare the printed hashes.
-// Node 24 strips the types natively, so the same TypeScript file runs on both engines; Node is
-// here as the V8 representative (Bun is JavaScriptCore), which is what makes the disagreement on
-// the forbidden operations visible.
-// The first table is the one research note 03 records; its keys and hashes are unchanged.
-// The "edge" table widens the check to the rest of the allowed operation set and to extreme
-// arguments. Results that are NaN are mapped to a sentinel before hashing and counted, because
-// NaN bit patterns are outside the hashed contract — the canonical encoder rejects NaN — while a
-// change in how often NaN appears still shows up in the reported count.
+// The engine check: which operations agree across engines, and which do not.
+//
+// Run with "bun tests/cross-runtime/engine-check.ts" and "node tests/cross-runtime/engine-check.ts",
+// then compare the printed hashes. Node 24 strips the types natively, so the same TypeScript file
+// runs on both engines; Node is here as the V8 representative (Bun is JavaScriptCore), which is
+// what makes the disagreement on the forbidden operations visible.
+//
+// This script began as research/engine-check.ts and was promoted into the suite in sprint 02. It is
+// the evidence behind the numeric policy: the allowed operations agree bit for bit, the forbidden
+// ones do not, and the rows below are what the cross-runtime harness and the lint rule's allowlist
+// were derived from. It is deliberately independent of src/core: it measures the engines, not the
+// kernel, so it keeps its own project-owned sine.
+//
+// The first table is the one research note 03 records; its keys and hashes are unchanged. The
+// "edge" table widens the check to the rest of the allowed operation set and to extreme arguments.
+// Results that are NaN are mapped to a sentinel before hashing and counted, because NaN bit
+// patterns are outside the hashed contract — the canonical encoder rejects NaN — while a change in
+// how often NaN appears still shows up in the reported count.
 //
 // Type annotations here are deliberately erasable only, so Node can strip them without a build
 // step. No enums, namespaces or parameter properties.

@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # research/engine-check.ts on every tested runtime and architecture. Each leg writes its hashes
+  # tests/cross-runtime/engine-check.ts on every tested runtime and architecture. Each leg writes its hashes
   # as an artifact; the compare job below decides whether they agree. Hashes are deliberately not
   # hard-coded here: a change in the kernel must show up as a mismatch, not as a red build against
   # a stale expectation.
@@ -58,9 +58,9 @@ jobs:
         run: |
           mkdir -p out
           if [ "${{ matrix.runtime }}" = "node" ]; then
-            node research/engine-check.ts > out/engine-check.json
+            node tests/cross-runtime/engine-check.ts > out/engine-check.json
           else
-            bun research/engine-check.ts > out/engine-check.json
+            bun tests/cross-runtime/engine-check.ts > out/engine-check.json
           fi
           cat out/engine-check.json
 

@@ -5,7 +5,7 @@
 // persistence") must agree bit for bit. The forbidden Math.* rows are informational: they are
 // expected to differ between engines, and that is why they are forbidden.
 //
-// An unrecognized row is a failure, so a row added to research/engine-check.ts cannot join the
+// An unrecognized row is a failure, so a row added to tests/cross-runtime/engine-check.ts cannot join the
 // comparison until someone decides deliberately whether it must match. This mirrors the
 // fail-closed Math allowlist the lint rule enforces in sprint 02.
 //

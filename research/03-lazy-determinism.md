@@ -57,7 +57,7 @@ The allowed operations are listed once, under "Numeric policy" in [BUILD_PLAN.md
 
 `Math.sqrt` is allowed on the strength of a specification clause plus the cross-runtime hash harness, not on assumption: the clause is recorded in the numeric contract and the engines verified by hash are listed with the vectors. "Only since ES2025" is the note's reading of the specification history and should be re-checked against the current text before the golden tests are designed around it.
 
-**Engine check.** The same script, [engine-check.ts](engine-check.ts), was run on x64 with one million inputs per function. It compared Bun 1.5 (JavaScriptCore, the engine in Safari) with Node 22 (V8, the engine in Chrome), and was later repeated with Bun 1.5.0 and Node 24.22.3:
+**Engine check.** The same script, [engine-check.ts](../tests/cross-runtime/engine-check.ts), was run on x64 with one million inputs per function. It compared Bun 1.5 (JavaScriptCore, the engine in Safari) with Node 22 (V8, the engine in Chrome), and was later repeated with Bun 1.5.0 and Node 24.22.3:
 
 | Operation | Node 22 and Bun 1.5 | Node 24.22.3 and Bun 1.5.0 |
 |---|---|---|
