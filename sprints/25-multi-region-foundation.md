@@ -1,6 +1,6 @@
 # Sprint 25 — Multi-region foundation
 
-**Milestone:** 11 · **Depends on:** 24 (the lease store may be stood up earlier) · **Unblocks:** 26
+**Milestone:** 11 · **Depends on:** 24 (the lease store may be stood up earlier) · **Unblocks:** 26 · **Status:** not started
 
 ## Goal
 

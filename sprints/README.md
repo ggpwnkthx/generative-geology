@@ -8,9 +8,11 @@ Ownership is split three ways: `BUILD_PLAN.md` owns decisions, contracts, perfor
 
 | Section | Meaning |
 |---|---|
+| **Status** | In the header of each sprint file, and in the index below: *not started*, *in progress*, or *complete* with the closing date. |
 | **Goal** | One sentence: the state the world is in when the sprint ends. |
 | **Deliverables** | Concrete artifacts — packages, endpoints, fixtures, tests, decision records — with the path they live at. |
 | **Acceptance** | The checks that close the sprint. Items marked *(BUILD_PLAN …)* are milestone exit tests, reworded but not weakened. |
+| **Completion record** | Added when the sprint closes: the commits and the run that closed it, the evidence for each deliverable and acceptance item, and what is carried forward. It records what was checked; it does not relax anything above it. |
 | **Numbers** | Rows of the provisional numbers table this sprint estimates, confirms or re-checks. A claim is a line beginning `Estimates:`, `Confirms:` or `Re-checks:` that names rows with their exact quantity names in backticks; any other line claims nothing. `tools/numbers/sync.ts` checks these claims against `docs/numbers.md` in both directions. |
 | **Out of scope** | Work that is deliberately deferred, and to which sprint. |
 
@@ -18,34 +20,34 @@ Every sprint keeps the cross-cutting rules below. Nothing in a sprint file overr
 
 ## Index
 
-| # | Sprint | Milestone | Depends on | Ends with |
-|---|---|---|---|---|
-| 01 | [Tooling, workspaces and skeletons](01-tooling-and-skeletons.md) | 1 | — | Repo builds, tests and lints on x64 and ARM64; reference hardware recorded |
-| 02 | [Deterministic math kernel and hash harness](02-deterministic-math-kernel.md) | 1 | 01 | Kernel hashes match on every tested runtime; TypeScript-vs-WebAssembly decided |
-| 03 | [Protocol, canonical encoding, instrumentation](03-protocol-encoding-instrumentation.md) | 1 | 01, 02 | A product can be requested, hashed, drawn and timed end to end |
-| 04 | [Partition, IDs and coordinate contract](04-partition-and-ids.md) | 2 | 02 | QSC, quadtrees, brick lattice and stable IDs pass their tests |
-| 05 | [Global simulation timing spike](05-global-simulation-timing-spike.md) | 2 | 02, 04 | Sample count and history length decided from measurements |
-| 06 | [Slice fixture and local generation path](06-slice-fixture-and-local-generation.md) | 3a | 03, 04 | The hand-written slice generates, draws, saves and reloads locally |
-| 07 | [Slice verification (3a exit)](07-slice-verification.md) | 3a | 06 | Every 3a exit item passes; 3a numbers confirmed |
-| 08 | [Hosted service, transport and identity](08-hosted-service-and-identity.md) | 3b | 03 | Proxy with HTTP/3, Dex sign-in, invitations, caps, authorization |
-| 09 | [Hosted slice verification (3b exit)](09-hosted-slice-verification.md) | 3b | 07, 08 | Every 3b exit item passes; applicable security checklist green |
-| 10 | [Contract freeze and practice bundle](10-contract-freeze.md) | freeze | 07, 09 | Contracts frozen with conformance tests; practice bundle loads and matches golden hashes |
-| 11 | [Demand-driven selection on the client](11-client-selection-and-cache.md) | 4 | 10 | Client requests what the view needs, with parent fallback and an edited-product index |
-| 12 | [Service scheduling, budget, network faults](12-service-scheduling-and-faults.md) | 4 | 11 | Jobs per view measured; delay, loss, blocked UDP and dropped connections handled |
-| 13 | [Tectonic world-creation core](13-tectonic-world-creation.md) | 5 | 05, 10 | Plates, crust, boundaries and the event log produce a stable snapshot |
-| 14 | [Coarse climate, drainage, domains, river levels](14-coarse-drainage-and-domains.md) | 5 | 13 | Global snapshot with domains and river-level histories passes its exit tests |
-| 15 | [Lazy regional history](15-lazy-regional-history.md) | 6 | 13 | Regional descriptors come out order-independent and continuous across boundaries |
-| 16 | [Domain and sub-basin refinement](16-domain-and-sub-basin-refinement.md) | 7 | 14, 15 | Both refinement jobs run within budget and join without ridges |
-| 17 | [Water table, coast, local detail, authoritative surface](17-water-table-and-authoritative-surface.md) | 7 | 16 | Shoreline and seabed joins clean; collision height identical at every distance |
-| 18 | [Deposit framework: stratigraphy, materials, assays](18-deposit-framework.md) | 8 | 15, 17 | One deposit descriptor drives minerals, fluids and cavities |
-| 19 | [Caves, fluids and cave-level substeps](19-caves-and-fluids.md) | 8 | 14, 17, 18 | Research note 02 scenarios pass; expert review recorded |
-| 20 | [Bricks, heightfield handoff, fluid bodies](20-bricks-and-fluid-bodies.md) | 9 | 17, 19 | Digging is crack-free and fluid bodies settle to one level |
-| 21 | [Durable edits, compaction, browser queue](21-durable-edits-and-compaction.md) | 9 | 09, 20 | Edits survive restarts, retries and compaction; export and import work |
-| 22 | [Digging and persistence exit](22-digging-and-persistence-exit.md) | 9 | 20, 21 | Every milestone 9 exit item passes |
-| 23 | [Traces, profiling, optimization, limits](23-traces-optimization-and-limits.md) | 10 | 22 | Every number in the table is met; full security checklist and backup restore pass |
-| 24 | [Client generation trial and first release](24-client-generation-trial-and-release.md) | 10 | 23 | First permanent generator bundle; accounts open beyond invited users |
-| 25 | [Multi-region foundation](25-multi-region-foundation.md) | 11 | 24 | Second region serving identical hashes; leases, replication and routing in place |
-| 26 | [Region failure drills (11 exit)](26-region-failure-drills.md) | 11 | 25 | Region loss, cut-off and altered-generator drills pass |
+| # | Sprint | Milestone | Depends on | Ends with | Status |
+|---|---|---|---|---|---|
+| 01 | [Tooling, workspaces and skeletons](01-tooling-and-skeletons.md) | 1 | — | Repo builds, tests and lints on x64 and ARM64; reference hardware recorded | complete, 2026-12-23 |
+| 02 | [Deterministic math kernel and hash harness](02-deterministic-math-kernel.md) | 1 | 01 | Kernel hashes match on every tested runtime; TypeScript-vs-WebAssembly decided | not started |
+| 03 | [Protocol, canonical encoding, instrumentation](03-protocol-encoding-instrumentation.md) | 1 | 01, 02 | A product can be requested, hashed, drawn and timed end to end | not started |
+| 04 | [Partition, IDs and coordinate contract](04-partition-and-ids.md) | 2 | 02 | QSC, quadtrees, brick lattice and stable IDs pass their tests | not started |
+| 05 | [Global simulation timing spike](05-global-simulation-timing-spike.md) | 2 | 02, 04 | Sample count and history length decided from measurements | not started |
+| 06 | [Slice fixture and local generation path](06-slice-fixture-and-local-generation.md) | 3a | 03, 04 | The hand-written slice generates, draws, saves and reloads locally | not started |
+| 07 | [Slice verification (3a exit)](07-slice-verification.md) | 3a | 06 | Every 3a exit item passes; 3a numbers confirmed | not started |
+| 08 | [Hosted service, transport and identity](08-hosted-service-and-identity.md) | 3b | 03 | Proxy with HTTP/3, Dex sign-in, invitations, caps, authorization | not started |
+| 09 | [Hosted slice verification (3b exit)](09-hosted-slice-verification.md) | 3b | 07, 08 | Every 3b exit item passes; applicable security checklist green | not started |
+| 10 | [Contract freeze and practice bundle](10-contract-freeze.md) | freeze | 07, 09 | Contracts frozen with conformance tests; practice bundle loads and matches golden hashes | not started |
+| 11 | [Demand-driven selection on the client](11-client-selection-and-cache.md) | 4 | 10 | Client requests what the view needs, with parent fallback and an edited-product index | not started |
+| 12 | [Service scheduling, budget, network faults](12-service-scheduling-and-faults.md) | 4 | 11 | Jobs per view measured; delay, loss, blocked UDP and dropped connections handled | not started |
+| 13 | [Tectonic world-creation core](13-tectonic-world-creation.md) | 5 | 05, 10 | Plates, crust, boundaries and the event log produce a stable snapshot | not started |
+| 14 | [Coarse climate, drainage, domains, river levels](14-coarse-drainage-and-domains.md) | 5 | 13 | Global snapshot with domains and river-level histories passes its exit tests | not started |
+| 15 | [Lazy regional history](15-lazy-regional-history.md) | 6 | 13 | Regional descriptors come out order-independent and continuous across boundaries | not started |
+| 16 | [Domain and sub-basin refinement](16-domain-and-sub-basin-refinement.md) | 7 | 14, 15 | Both refinement jobs run within budget and join without ridges | not started |
+| 17 | [Water table, coast, local detail, authoritative surface](17-water-table-and-authoritative-surface.md) | 7 | 16 | Shoreline and seabed joins clean; collision height identical at every distance | not started |
+| 18 | [Deposit framework: stratigraphy, materials, assays](18-deposit-framework.md) | 8 | 15, 17 | One deposit descriptor drives minerals, fluids and cavities | not started |
+| 19 | [Caves, fluids and cave-level substeps](19-caves-and-fluids.md) | 8 | 14, 17, 18 | Research note 02 scenarios pass; expert review recorded | not started |
+| 20 | [Bricks, heightfield handoff, fluid bodies](20-bricks-and-fluid-bodies.md) | 9 | 17, 19 | Digging is crack-free and fluid bodies settle to one level | not started |
+| 21 | [Durable edits, compaction, browser queue](21-durable-edits-and-compaction.md) | 9 | 09, 20 | Edits survive restarts, retries and compaction; export and import work | not started |
+| 22 | [Digging and persistence exit](22-digging-and-persistence-exit.md) | 9 | 20, 21 | Every milestone 9 exit item passes | not started |
+| 23 | [Traces, profiling, optimization, limits](23-traces-optimization-and-limits.md) | 10 | 22 | Every number in the table is met; full security checklist and backup restore pass | not started |
+| 24 | [Client generation trial and first release](24-client-generation-trial-and-release.md) | 10 | 23 | First permanent generator bundle; accounts open beyond invited users | not started |
+| 25 | [Multi-region foundation](25-multi-region-foundation.md) | 11 | 24 | Second region serving identical hashes; leases, replication and routing in place | not started |
+| 26 | [Region failure drills (11 exit)](26-region-failure-drills.md) | 11 | 25 | Region loss, cut-off and altered-generator drills pass | not started |
 
 ## Gates
 

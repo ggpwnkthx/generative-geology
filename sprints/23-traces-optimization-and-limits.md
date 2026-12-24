@@ -1,6 +1,6 @@
 # Sprint 23 — Traces, profiling, optimization and limits
 
-**Milestone:** 10 · **Depends on:** 22 · **Unblocks:** 24
+**Milestone:** 10 · **Depends on:** 22 · **Unblocks:** 24 · **Status:** not started
 
 ## Goal
 

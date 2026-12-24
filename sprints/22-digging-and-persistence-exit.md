@@ -1,6 +1,6 @@
 # Sprint 22 — Digging and persistence exit
 
-**Milestone:** 9 · **Depends on:** 20, 21 · **Unblocks:** 23
+**Milestone:** 9 · **Depends on:** 20, 21 · **Unblocks:** 23 · **Status:** not started
 
 ## Goal
 

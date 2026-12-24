@@ -1,6 +1,6 @@
 # Sprint 02 — Deterministic math kernel, indexed randomness and hash harness
 
-**Milestone:** 1 · **Depends on:** 01 · **Unblocks:** 03, 04 · **Gate:** G1 (numerics)
+**Milestone:** 1 · **Depends on:** 01 · **Unblocks:** 03, 04 · **Gate:** G1 (numerics) · **Status:** not started
 
 ## Goal
 

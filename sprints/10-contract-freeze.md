@@ -1,6 +1,6 @@
 # Sprint 10 — Contract freeze and practice generator bundle
 
-**Milestone:** freeze gate · **Depends on:** 07, 09 · **Unblocks:** 11, 13 · **Gate:** G3 (contract freeze)
+**Milestone:** freeze gate · **Depends on:** 07, 09 · **Unblocks:** 11, 13 · **Gate:** G3 (contract freeze) · **Status:** not started
 
 ## Goal
 

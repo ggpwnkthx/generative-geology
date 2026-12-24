@@ -1,6 +1,6 @@
 # Sprint 07 — Slice verification (milestone 3a exit)
 
-**Milestone:** 3a · **Depends on:** 06 · **Unblocks:** 09, 10
+**Milestone:** 3a · **Depends on:** 06 · **Unblocks:** 09, 10 · **Status:** not started
 
 ## Goal
 

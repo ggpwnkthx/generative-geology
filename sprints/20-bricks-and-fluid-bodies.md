@@ -1,6 +1,6 @@
 # Sprint 20 — Bricks, heightfield handoff and fluid bodies
 
-**Milestone:** 9 · **Depends on:** 17, 19 · **Unblocks:** 21, 22
+**Milestone:** 9 · **Depends on:** 17, 19 · **Unblocks:** 21, 22 · **Status:** not started
 
 ## Goal
 

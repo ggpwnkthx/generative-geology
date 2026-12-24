@@ -1,6 +1,6 @@
 # Sprint 14 — Coarse climate, drainage, domains and river-level histories
 
-**Milestone:** 5 · **Depends on:** 13 · **Unblocks:** 16, 19
+**Milestone:** 5 · **Depends on:** 13 · **Unblocks:** 16, 19 · **Status:** not started
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Sprint 24 — Client generation trial and first release
 
-**Milestone:** 10 · **Depends on:** 23 · **Unblocks:** 25 · **Gate:** G4 (first release)
+**Milestone:** 10 · **Depends on:** 23 · **Unblocks:** 25 · **Gate:** G4 (first release) · **Status:** not started
 
 ## Goal
 

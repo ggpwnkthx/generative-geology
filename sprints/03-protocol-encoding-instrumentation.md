@@ -1,6 +1,6 @@
 # Sprint 03 — Protocol, canonical encoding and instrumentation
 
-**Milestone:** 1 · **Depends on:** 01, 02 · **Unblocks:** 06, 08
+**Milestone:** 1 · **Depends on:** 01, 02 · **Unblocks:** 06, 08 · **Status:** not started
 
 ## Goal
 

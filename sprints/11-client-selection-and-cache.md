@@ -1,6 +1,6 @@
 # Sprint 11 — Demand-driven selection on the client
 
-**Milestone:** 4 · **Depends on:** 10 · **Unblocks:** 12
+**Milestone:** 4 · **Depends on:** 10 · **Unblocks:** 12 · **Status:** not started
 
 ## Goal
 

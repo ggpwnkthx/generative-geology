@@ -1,6 +1,6 @@
 # Sprint 09 — Hosted slice verification (milestone 3b exit)
 
-**Milestone:** 3b · **Depends on:** 07, 08 · **Unblocks:** 10, 21
+**Milestone:** 3b · **Depends on:** 07, 08 · **Unblocks:** 10, 21 · **Status:** not started
 
 ## Goal
 

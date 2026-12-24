@@ -1,6 +1,6 @@
 # Sprint 06 — Slice fixture and local generation path
 
-**Milestone:** 3a · **Depends on:** 03, 04 · **Unblocks:** 07
+**Milestone:** 3a · **Depends on:** 03, 04 · **Unblocks:** 07 · **Status:** not started
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Sprint 13 — Tectonic world-creation core
 
-**Milestone:** 5 · **Depends on:** 05, 10 · **Unblocks:** 14, 15
+**Milestone:** 5 · **Depends on:** 05, 10 · **Unblocks:** 14, 15 · **Status:** not started
 
 ## Goal
 

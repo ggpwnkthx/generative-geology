@@ -1,6 +1,6 @@
 # Sprint 12 — Service scheduling, whole-view budget and network faults
 
-**Milestone:** 4 · **Depends on:** 11 · **Unblocks:** 23
+**Milestone:** 4 · **Depends on:** 11 · **Unblocks:** 23 · **Status:** not started
 
 ## Goal
 

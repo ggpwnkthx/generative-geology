@@ -1,6 +1,6 @@
 # Sprint 15 — Lazy regional history
 
-**Milestone:** 6 · **Depends on:** 13 · **Runs alongside:** 14 · **Unblocks:** 16, 18
+**Milestone:** 6 · **Depends on:** 13 · **Runs alongside:** 14 · **Unblocks:** 16, 18 · **Status:** not started
 
 ## Goal
 

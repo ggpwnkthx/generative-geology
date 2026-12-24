@@ -1,6 +1,6 @@
 # Sprint 26 — Region failure drills (milestone 11 exit)
 
-**Milestone:** 11 · **Depends on:** 25 · **Unblocks:** nothing
+**Milestone:** 11 · **Depends on:** 25 · **Unblocks:** nothing · **Status:** not started
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Sprint 04 — Partition, IDs and coordinate contract
 
-**Milestone:** 2 · **Depends on:** 02 · **Unblocks:** 05, 06
+**Milestone:** 2 · **Depends on:** 02 · **Unblocks:** 05, 06 · **Status:** not started
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Sprint 18 — Deposit framework: stratigraphy, materials and assays
 
-**Milestone:** 8 · **Depends on:** 15, 17 · **Unblocks:** 19
+**Milestone:** 8 · **Depends on:** 15, 17 · **Unblocks:** 19 · **Status:** not started
 
 ## Goal
 

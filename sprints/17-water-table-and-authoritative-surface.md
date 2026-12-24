@@ -1,6 +1,6 @@
 # Sprint 17 — Water table, coast and seabed, local detail and the authoritative surface
 
-**Milestone:** 7 · **Depends on:** 16 · **Unblocks:** 18, 20
+**Milestone:** 7 · **Depends on:** 16 · **Unblocks:** 18, 20 · **Status:** not started
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Sprint 21 — Durable edits, compaction and the browser queue
 
-**Milestone:** 9 · **Depends on:** 09, 20 · **Unblocks:** 22
+**Milestone:** 9 · **Depends on:** 09, 20 · **Unblocks:** 22 · **Status:** not started
 
 ## Goal
 

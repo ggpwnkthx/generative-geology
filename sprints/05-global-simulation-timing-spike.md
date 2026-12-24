@@ -1,6 +1,6 @@
 # Sprint 05 — Global simulation timing spike and planet-size decision
 
-**Milestone:** 2 · **Depends on:** 02, 04 · **Unblocks:** 13 · **Gate:** G2 (planet size)
+**Milestone:** 2 · **Depends on:** 02, 04 · **Unblocks:** 13 · **Gate:** G2 (planet size) · **Status:** not started
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Sprint 08 — Hosted service, transport and identity
 
-**Milestone:** 3b · **Depends on:** 03 · **Runs alongside:** 06, 07 · **Unblocks:** 09, 21
+**Milestone:** 3b · **Depends on:** 03 · **Runs alongside:** 06, 07 · **Unblocks:** 09, 21 · **Status:** not started
 
 ## Goal
 

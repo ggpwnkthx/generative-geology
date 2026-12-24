@@ -1,6 +1,6 @@
 # Sprint 16 — Domain and sub-basin refinement
 
-**Milestone:** 7 · **Depends on:** 14, 15 · **Unblocks:** 17
+**Milestone:** 7 · **Depends on:** 14, 15 · **Unblocks:** 17 · **Status:** not started
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Sprint 19 — Caves, fluids and cave-level substeps
 
-**Milestone:** 8 · **Depends on:** 14, 17, 18 · **Unblocks:** 20
+**Milestone:** 8 · **Depends on:** 14, 17, 18 · **Unblocks:** 20 · **Status:** not started
 
 ## Goal
 
