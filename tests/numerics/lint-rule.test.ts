@@ -34,6 +34,7 @@ const FORBIDDEN: readonly (Fixture & {message: RegExp})[] = [
     message: new RegExp(`Math\\.${name} is not on the numeric-policy allowlist`),
   })),
   {name: 'the ** operator', source: `export const value = x ** 2;\n`, message: /\*\* operator/},
+  {name: 'the **= operator', source: `let value = 2;\nvalue **= x;\n`, message: /\*\*= operator/},
   {name: 'Math element access', source: `export const value = Math['sin'](x);\n`, message: /Math\[\.\.\.\]/},
   {name: 'Math as a value', source: `export const m = Math;\n`, message: /Math may only be used/},
   {name: 'for…in', source: `for (const key in shape) use(key);\n`, message: /for…in/},

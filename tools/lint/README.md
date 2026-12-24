@@ -14,7 +14,7 @@ generator bundle source — and it is fail closed:
   `SQRT1_2`, `SQRT2`. Every other `Math` member is rejected, including members no list names
   (`log2`, `log10`, `expm1`, `log1p`, `asinh`, `acosh`, `atanh`, `f16round`, `sumPrecise`) and any
   member a later ECMAScript edition adds. Using `Math` as a value, or through `Math[…]`, is
-  rejected as well, and so is the `**` operator.
+  rejected as well, and so are the `**` and `**=` operators.
 - **Order sources.** `for…in`; `Object.keys`, `values` and `entries` unless the call is a direct
   argument of `sortNumbers` or `sortByKeys`; iterating a `Map` or `Set` — with `for…of`, `forEach`
   or a spread — unless it is sorted by one of those sorters; `sort()` without a comparator;

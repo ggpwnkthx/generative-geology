@@ -85,6 +85,12 @@ export const FORBIDDEN_ENVIRONMENT_NAMES: readonly string[] = [
   'globalThis',
 ];
 
+/** The two spellings of the power operator. */
+const POWER_OPERATORS: readonly ts.SyntaxKind[] = [
+  ts.SyntaxKind.AsteriskAsteriskToken,
+  ts.SyntaxKind.AsteriskAsteriskEqualsToken,
+];
+
 /** Property names that make a result depend on the host's locale or on text normalization. */
 const FORBIDDEN_PROPERTY_NAMES: readonly string[] = ['localeCompare', 'toLocaleString', 'normalize'];
 
@@ -209,8 +215,9 @@ export function scanForbiddenOperations(source: string, file: string): Finding[]
   const visit = (node: ts.Node): void => {
     if (ts.isForInStatement(node)) {
       report(node, 'order', 'for…in enumerates in an engine-defined order; iterate a total order instead');
-    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AsteriskAsteriskToken) {
-      report(node, 'math', 'the ** operator is implementation-approximated; use pow from the kernel');
+    } else if (ts.isBinaryExpression(node) && POWER_OPERATORS.includes(node.operatorToken.kind)) {
+      const operator = node.operatorToken.getText(sourceFile);
+      report(node, 'math', `the ${operator} operator is implementation-approximated; use pow from the kernel`);
     } else if (ts.isIdentifier(node) && !isNamePosition(node)) {
       const parent = node.parent;
       if (node.text === 'Math') {
