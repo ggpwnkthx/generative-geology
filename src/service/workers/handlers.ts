@@ -1,5 +1,12 @@
-import {normalizeSeed, selfTest, type SelfTestResult} from '@planet/core';
-import type {JobOutcome, JobRequest, PlaceholderChecksumJob, PlaceholderChecksumValue} from './protocol.ts';
+import {contentHash, normalizeSeed, selfTest, type SelfTestResult} from '@planet/core';
+import {placeholderProductBytes} from '../products/placeholder.ts';
+import type {
+  JobOutcome,
+  JobRequest,
+  PlaceholderChecksumJob,
+  PlaceholderChecksumValue,
+  ProductJob,
+} from './protocol.ts';
 
 /**
  * Runs one job to completion. This function is the body of a worker: it is pure with respect to
@@ -16,6 +23,8 @@ export function runJob(job: JobRequest, ready: SelfTestResult = selfTest()): Job
   switch (job.kind) {
     case 'placeholder.checksum':
       return placeholderChecksum(job);
+    case 'product':
+      return generateProduct(job);
   }
 }
 
@@ -32,6 +41,32 @@ function placeholderChecksum(job: PlaceholderChecksumJob): JobOutcome {
     checksum: foldSeed(bytes, job.samples),
   };
   return {ok: true, kind: job.kind, value};
+}
+
+/**
+ * Generates one product and returns its canonical bytes with the hash that names them.
+ *
+ * The worker measures its own generation time, which is the number the performance contract calls
+ * generation; the queue wait before it is measured by the pool.
+ */
+function generateProduct(job: ProductJob): JobOutcome {
+  const started = performance.now();
+  try {
+    const bytes = placeholderProductBytes({
+      ref: job.ref,
+      seed: job.seed,
+      generatorVersion: job.generatorVersion,
+      parameters: job.parameters,
+      edits: job.edits,
+    });
+    return {
+      ok: true,
+      kind: 'product',
+      value: {bytes, contentHash: contentHash(bytes), generationMs: performance.now() - started},
+    };
+  } catch (error) {
+    return {ok: false, error: (error as Error).message};
+  }
 }
 
 /**

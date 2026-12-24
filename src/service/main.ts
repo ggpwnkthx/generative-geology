@@ -6,6 +6,10 @@ const service = startService(config);
 
 console.log(`service listening on ${service.url} with ${config.workers} workers`);
 console.log(`  GET  ${service.url}/health`);
+console.log(`  POST ${service.url}/worlds`);
+console.log(`  GET  ${service.url}/products?key=…`);
+console.log(`  POST ${service.url}/edits`);
+console.log(`  GET  ${service.url}/events?worldId=…`);
 console.log(`  POST ${service.url}/jobs`);
 
 let stopping = false;

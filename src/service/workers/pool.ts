@@ -9,8 +9,46 @@ export class QueueFullError extends Error {
   }
 }
 
-type Queued = {jobId: string; job: JobRequest; resolve: (outcome: JobOutcome) => void};
-type Running = {worker: Worker; resolve: (outcome: JobOutcome) => void};
+/**
+ * Thrown when a caller's interest in a job is aborted.
+ *
+ * BUILD_PLAN.md, "Service protocol": aborting a request cancels its interest, and the job stops
+ * only when no request needs it. A queued job leaves the queue; a job a worker has already started
+ * cannot be stopped mid-flight in this sprint, so its result is dropped instead. Cancelling work
+ * inside a worker is sprint 12's.
+ */
+export class CancelledError extends Error {
+  constructor(message = 'the job was cancelled') {
+    super(message);
+    this.name = 'CancelledError';
+  }
+}
+
+export type RunOptions = {
+  /** Aborts this caller's interest in the job. */
+  readonly signal?: AbortSignal;
+  /** Called when a worker starts the job, which is where the queue wait ends. */
+  readonly onStart?: () => void;
+};
+
+type Queued = {
+  jobId: string;
+  job: JobRequest;
+  resolve: (outcome: JobOutcome) => void;
+  reject: (error: Error) => void;
+  onStart: (() => void) | undefined;
+  signal: AbortSignal | undefined;
+  onAbort: (() => void) | undefined;
+};
+
+type Running = {
+  worker: Worker;
+  resolve: (outcome: JobOutcome) => void;
+  reject: (error: Error) => void;
+  cancelled: boolean;
+  signal: AbortSignal | undefined;
+  onAbort: (() => void) | undefined;
+};
 
 /**
  * A fixed set of workers with a bounded queue in front of them. A job runs on whichever worker is
@@ -46,17 +84,39 @@ export class WorkerPool {
     return this.#running.size;
   }
 
-  /** Resolves with the job's outcome, or rejects with `QueueFullError` when the queue is full. */
-  run(job: JobRequest): Promise<JobOutcome> {
+  /**
+   * Runs a job.
+   *
+   * Resolves with the job's outcome, or rejects with `QueueFullError` when the queue is full and
+   * with `CancelledError` when the caller's signal aborts.
+   */
+  run(job: JobRequest, options: RunOptions = {}): Promise<JobOutcome> {
     if (this.#closed) return Promise.reject(new Error('worker pool is closed'));
+    const {signal} = options;
+    if (signal?.aborted === true) return Promise.reject(new CancelledError());
     if (this.#idle.length === 0 && this.#queue.length >= this.maxQueue) {
       return Promise.reject(
         new QueueFullError(`queue is full: ${this.size} workers busy, ${this.maxQueue} waiting`),
       );
     }
-    return new Promise<JobOutcome>(resolve => {
+    return new Promise<JobOutcome>((resolve, reject) => {
       const jobId = `job-${++this.#nextJobId}`;
-      this.#queue.push({jobId, job, resolve});
+      const item: Queued = {jobId, job, resolve, reject, onStart: options.onStart, signal, onAbort: undefined};
+      if (signal !== undefined) {
+        const onAbort = (): void => {
+          const index = this.#queue.indexOf(item);
+          if (index >= 0) {
+            this.#queue.splice(index, 1);
+            reject(new CancelledError());
+            return;
+          }
+          const running = this.#running.get(jobId);
+          if (running !== undefined) running.cancelled = true;
+        };
+        item.onAbort = onAbort;
+        signal.addEventListener('abort', onAbort, {once: true});
+      }
+      this.#queue.push(item);
       this.#dispatch();
     });
   }
@@ -66,22 +126,45 @@ export class WorkerPool {
     if (this.#closed) return;
     this.#closed = true;
     const workers = new Set<Worker>(this.#idle);
-    for (const {worker, resolve} of this.#running.values()) {
-      workers.add(worker);
-      resolve({ok: false, error: 'worker pool closed'});
+    for (const running of this.#running.values()) {
+      workers.add(running.worker);
+      this.#detach(running);
+      running.resolve({ok: false, error: 'worker pool closed'});
     }
-    for (const {resolve} of this.#queue) resolve({ok: false, error: 'worker pool closed'});
+    for (const item of this.#queue) {
+      this.#detach(item);
+      item.resolve({ok: false, error: 'worker pool closed'});
+    }
     this.#idle.length = 0;
     this.#queue.length = 0;
     this.#running.clear();
     await Promise.all([...workers].map(worker => worker.terminate()));
   }
 
+  #detach(entry: {signal: AbortSignal | undefined; onAbort: (() => void) | undefined}): void {
+    if (entry.signal !== undefined && entry.onAbort !== undefined) {
+      entry.signal.removeEventListener('abort', entry.onAbort);
+    }
+  }
+
   #dispatch(): void {
     while (this.#idle.length > 0 && this.#queue.length > 0) {
-      const worker = this.#idle.pop()!;
       const item = this.#queue.shift()!;
-      this.#running.set(item.jobId, {worker, resolve: item.resolve});
+      if (item.signal?.aborted === true) {
+        this.#detach(item);
+        item.reject(new CancelledError());
+        continue;
+      }
+      const worker = this.#idle.pop()!;
+      this.#running.set(item.jobId, {
+        worker,
+        resolve: item.resolve,
+        reject: item.reject,
+        cancelled: false,
+        signal: item.signal,
+        onAbort: item.onAbort,
+      });
+      item.onStart?.();
       const message: WorkerRequest = {jobId: item.jobId, job: item.job};
       worker.postMessage(message);
     }
@@ -99,7 +182,9 @@ export class WorkerPool {
     if (running === undefined) return; // The pool was closed while the job ran.
     this.#running.delete(response.jobId);
     this.#idle.push(worker);
-    running.resolve(response.outcome);
+    this.#detach(running);
+    if (running.cancelled) running.reject(new CancelledError());
+    else running.resolve(response.outcome);
     this.#dispatch();
   }
 
@@ -113,7 +198,9 @@ export class WorkerPool {
     for (const [jobId, running] of this.#running) {
       if (running.worker !== worker) continue;
       this.#running.delete(jobId);
-      running.resolve({ok: false, error: reason});
+      this.#detach(running);
+      if (running.cancelled) running.reject(new CancelledError());
+      else running.resolve({ok: false, error: reason});
     }
     const index = this.#idle.indexOf(worker);
     if (index >= 0) this.#idle.splice(index, 1);

@@ -1,0 +1,118 @@
+// What one world's edit state is made of.
+//
+// BUILD_PLAN.md, "Stable identifiers": a world has a head — its current revision and latest edit id
+// — an ordered log of applied edits, and an edited-product index that can be rebuilt from the
+// revisions stored with the edits. Sprint 03 keeps all of it in memory, on purpose: the key algebra
+// is exercised before it is frozen, and sprints 20 and 21 replace the store, not the semantics.
+import type {BrickId, PlanetDescriptor, ProfileName} from '@planet/core';
+import type {
+  DigOperation,
+  EditOperation,
+  EditOutcome,
+  EditRequest,
+  IndexChange,
+  Revision,
+} from '@planet/protocol';
+
+/** A world: an ownerless, in-memory record of a planet and the edits made to it. */
+export type World = {
+  readonly worldId: string;
+  readonly descriptor: PlanetDescriptor;
+  /** The hash of the descriptor; many worlds may share one planetId. */
+  readonly planetId: string;
+  readonly profile: ProfileName;
+  /** True for a `dev` world: disposable, never exported, never shared. */
+  readonly dev: boolean;
+};
+
+/** One applied edit, as the log keeps it. */
+export type AppliedEdit = {
+  readonly editId: string;
+  readonly revision: Revision;
+  /** Preserved, so a log, a checkpoint or an export can say which schema wrote it. */
+  readonly schemaVersion: number;
+  readonly operation: EditOperation;
+};
+
+/** The outcome recorded against (worldId, editId), which a retry returns unchanged. */
+export type RecordedOutcome = {
+  readonly outcome: EditOutcome;
+  readonly schemaVersion: number;
+};
+
+/** The edits that touched one brick, in application order. */
+export type BrickEdits = {
+  revision: Revision;
+  readonly operations: DigOperation[];
+};
+
+/** A fluid body: its bricks, its resting level, and the revision of the edit that set them. */
+export type FluidBody = {
+  readonly body: string;
+  level: number;
+  bricks: BrickId[];
+  revision: Revision;
+};
+
+/** One dig as the log keeps it, with the bricks it changed. */
+export type DigRecord = {
+  readonly revision: Revision;
+  readonly operation: DigOperation;
+  readonly bricks: readonly BrickId[];
+};
+
+/** An edit that arrived before its predecessor and is being held briefly. */
+export type PendingEdit = {
+  readonly request: EditRequest;
+  readonly resolve: (result: SubmitResult) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
+};
+
+/** What one edit request ended as, and what it changed. */
+export type SubmitResult = {
+  readonly outcome: EditOutcome;
+  /** The world head after the request, whether or not it applied the edit. */
+  readonly worldRevision: Revision;
+  /** The index changes this request made; empty when it applied nothing. */
+  readonly indexChanges: readonly IndexChange[];
+  /** The bricks the edit touched, which is where rebuilt products are looked for. */
+  readonly touchedBricks: readonly BrickId[];
+  /** True when the request returned an outcome that was already recorded, and applied nothing. */
+  readonly duplicate: boolean;
+};
+
+/** Everything one world holds. */
+export type WorldState = {
+  readonly world: World;
+  /** The world head: new sequence numbers come only from here. */
+  head: {revision: Revision; latestEditId: string | null};
+  /** Applied edits by id. */
+  readonly applied: Map<string, AppliedEdit>;
+  /** Recorded outcomes by edit id — the retry records. */
+  readonly outcomes: Map<string, RecordedOutcome>;
+  /** Edited bricks by canonical key. */
+  readonly bricks: Map<string, BrickEdits>;
+  /** Fluid bodies by id. */
+  readonly fluids: Map<string, FluidBody>;
+  /** Every dig, in application order, with the bricks it changed. */
+  readonly digLog: DigRecord[];
+  /** Edits waiting for a predecessor that has not arrived. */
+  readonly pending: PendingEdit[];
+};
+
+/**
+ * The edited state one product reads, in the order it must be applied.
+ *
+ * The core knows nothing about worlds, edit ids or revisions; the service supplies this and does
+ * the bookkeeping itself (BUILD_PLAN.md, "Geology API").
+ */
+export type ProductEdits = {
+  /** Every dig whose changed bricks intersect the product's read set, in application order. */
+  readonly digs: readonly DigOperation[];
+  /** Every fluid body the product reads, ordered by id so the order cannot depend on scheduling. */
+  readonly fluids: readonly {
+    readonly body: string;
+    readonly level: number;
+    readonly bricks: readonly BrickId[];
+  }[];
+};

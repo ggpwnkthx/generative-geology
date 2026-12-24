@@ -8,10 +8,56 @@ export {
   loadConfig,
   type ServiceConfig,
 } from './config.ts';
-export {startService, type Service} from './http/server.ts';
+export {startService, type Service, type ServiceOptions} from './http/server.ts';
 export {parseJobRequest} from './http/jobs.ts';
 export {runJob} from './workers/handlers.ts';
-export {QueueFullError, WorkerPool} from './workers/pool.ts';
+export {CancelledError, QueueFullError, WorkerPool} from './workers/pool.ts';
+export {
+  brickKey,
+  bricksChangedByDig,
+  bricksPerPatchEdge,
+  bricksReadBy,
+  bricksReadByBrick,
+  bricksReadByPatch,
+  HALO_BRICKS,
+  identitiesReading,
+  identityPosition,
+  isServable,
+  maxPatchCoordinate,
+  parseBrickKey,
+  PATCH_BRICK_DEPTH,
+  patchesReading,
+  PLACEHOLDER_BRICK_EDGE,
+  PLACEHOLDER_FACE,
+  PLACEHOLDER_MAX_LEVEL,
+  unservableReason,
+} from './edits/dependencies.ts';
+export {
+  editsFor,
+  identitiesReadingBricks,
+  indexChangesFor,
+  indexFor,
+  insideArea,
+  productRevision,
+} from './edits/index.ts';
+export type {
+  AppliedEdit,
+  BrickEdits,
+  DigRecord,
+  FluidBody,
+  ProductEdits,
+  RecordedOutcome,
+  SubmitResult,
+  World,
+  WorldState,
+} from './edits/state.ts';
+export {DEFAULT_HOLD_MS, DevWorldError, UnknownWorldError, WorldStore} from './edits/world.ts';
+export {EventHub} from './events/hub.ts';
+export {DEFAULT_MAX_BYTES, DEFAULT_MAX_ENTRIES, ProductCache} from './products/cache.ts';
+export {generatePlaceholderProduct, placeholderProductBytes} from './products/placeholder.ts';
+export type {PlaceholderRequest} from './products/placeholder.ts';
+export {ProductService} from './products/service.ts';
+export type {ProductFetch, ProductSource} from './products/service.ts';
 export type {
   JobFailure,
   JobOutcome,
@@ -19,4 +65,6 @@ export type {
   JobSuccess,
   PlaceholderChecksumJob,
   PlaceholderChecksumValue,
+  ProductJob,
+  ProductJobValue,
 } from './workers/protocol.ts';

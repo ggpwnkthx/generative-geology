@@ -1,0 +1,127 @@
+// `GET /products?key=…` — one immutable product, by key.
+//
+// BUILD_PLAN.md, "Service protocol": GET fetches immutable products by key; the request also names
+// the world and, in a header, the minimum world revision the service must have — a minimum that is
+// not part of the key. If a requested key does not match the service's index, the service returns
+// the current product revision instead of the product and the client asks again, so a stale index
+// costs a round trip but never shows wrong terrain.
+import {
+  compareRevisions,
+  formatProductKey,
+  formatRevision,
+  formatServerTiming,
+  HEADERS,
+  identityOf,
+  isId,
+  parseProductKey,
+  parseRevision,
+  planetKey,
+  PROTOCOL_VERSION,
+  worldKey,
+  type Revision,
+} from '@planet/protocol';
+import {unservableReason} from '../edits/dependencies.ts';
+import type {ProductFetch} from '../products/service.ts';
+import {productRevision} from '../edits/index.ts';
+import type {World, WorldState} from '../edits/state.ts';
+import {UnknownWorldError} from '../edits/world.ts';
+import {CancelledError, QueueFullError} from '../workers/pool.ts';
+import {badRequest, jsonError, notFound, worldHeaders, type ServiceContext} from './context.ts';
+import {now, productTiming} from './timing.ts';
+
+/** 409: the key the client asked for is not the key the index has. */
+function staleKey(world: World, currentKey: string, revision: Revision | null): Response {
+  return Response.json(
+    {
+      protocolVersion: PROTOCOL_VERSION,
+      error: 'the requested key does not match the edited-product index',
+      currentKey,
+      productRevision: revision,
+    },
+    {status: 409, headers: {...worldHeaders(world), [HEADERS.productKey]: currentKey}},
+  );
+}
+
+/** 409: the service has not reached the revision the request needs. */
+function revisionNotReached(world: World, worldRevision: Revision): Response {
+  return Response.json(
+    {
+      protocolVersion: PROTOCOL_VERSION,
+      error: 'the service has not reached the world revision this request needs',
+      worldRevision,
+    },
+    {
+      status: 409,
+      headers: {...worldHeaders(world), [HEADERS.worldRevision]: formatRevision(worldRevision)},
+    },
+  );
+}
+
+export async function handleProductGet(request: Request, context: ServiceContext): Promise<Response> {
+  const keyText = new URL(request.url).searchParams.get('key');
+  if (keyText === null) return badRequest('a product request needs a key');
+  const key = parseProductKey(keyText);
+  if (key === null) return badRequest(`"${keyText}" is not a canonical product key`);
+
+  const worldId = request.headers.get(HEADERS.worldId);
+  if (worldId === null || !isId(worldId)) return badRequest(`${HEADERS.worldId} must name a world`);
+  let state: WorldState;
+  try {
+    state = context.worlds.state(worldId);
+  } catch (error) {
+    if (error instanceof UnknownWorldError) return notFound(`no world named ${worldId}`);
+    throw error;
+  }
+  const {world} = state;
+
+  if (key.scope === 'planet' && key.planetId !== world.planetId) {
+    return badRequest('the key names a different planet than the world in the request');
+  }
+  if (key.scope === 'world' && key.worldId !== worldId) {
+    return badRequest('the key names a different world than the request');
+  }
+
+  const identity = identityOf(key.ref);
+  const unservable = unservableReason(identity);
+  if (unservable !== null) return badRequest(unservable);
+
+  // The key must be the one the index gives this product now.
+  const revision = productRevision(state, identity);
+  const currentKey = formatProductKey(
+    revision === null ? planetKey(world.planetId, key.ref) : worldKey(worldId, key.ref, revision),
+  );
+  if (currentKey !== keyText) return staleKey(world, currentKey, revision);
+
+  const minimum = request.headers.get(HEADERS.minWorldRevision);
+  if (minimum !== null) {
+    const required = parseRevision(minimum);
+    if (required === null) return badRequest(`${HEADERS.minWorldRevision} must be <epoch>.<sequence>`);
+    if (compareRevisions(state.head.revision, required) < 0) {
+      return revisionNotReached(world, state.head.revision);
+    }
+  }
+
+  let result: ProductFetch;
+  try {
+    result = await context.products.fetch(state, key.ref, revision, request.signal);
+  } catch (error) {
+    if (error instanceof CancelledError) return jsonError('the request was aborted', 499);
+    if (error instanceof QueueFullError) return jsonError(error.message, 503);
+    throw error;
+  }
+  // The service can only measure its own share of the transfer: from having the bytes to handing
+  // the response over. The wire is the client's to measure.
+  const readyAt = now();
+  const headers: Record<string, string> = {
+    ...worldHeaders(world),
+    'content-type': 'application/octet-stream',
+    [HEADERS.productHash]: result.contentHash,
+    [HEADERS.productKey]: result.key,
+    [HEADERS.productSource]: result.source,
+    [HEADERS.worldRevision]: formatRevision(state.head.revision),
+    [HEADERS.serverTiming]: formatServerTiming(productTiming(result, now() - readyAt)),
+  };
+  // A response body wants a view over its own buffer; the fetch result is typed over any buffer, so
+  // it is copied into one. The copy is the price of not trusting a view's offset and length.
+  return new Response(new Uint8Array(result.bytes), {status: 200, headers});
+}

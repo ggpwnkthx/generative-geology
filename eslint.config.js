@@ -21,10 +21,14 @@ export default tseslint.config(
     },
   },
   {
-    // Generation code — the shared core and every generator bundle source — may use only the
-    // operations the numeric policy allows. Anything else fails the build here, so a forbidden
-    // operation cannot reach a planet even if a review misses it.
-    files: ['src/core/**/*.ts', 'generators/**/*.ts'],
+    // Generation code — the shared core, every generator bundle source, and the service's own
+    // product generator — may use only the operations the numeric policy allows. Anything else
+    // fails the build here, so a forbidden operation cannot reach a planet even if a review misses
+    // it. The service's generator is included because the placeholder products it makes are
+    // planet data: the rule would apply to them if they lived in src/core, so it applies here.
+    // The job registry and the cache beside it are bookkeeping, not generation, and may read the
+    // clock they measure with.
+    files: ['src/core/**/*.ts', 'generators/**/*.ts', 'src/service/products/placeholder.ts'],
     plugins: {'forbidden-ops': forbiddenOps},
     rules: {'forbidden-ops/forbidden-ops': 'error'},
   },

@@ -210,6 +210,12 @@ describe('the ESLint rule', () => {
     const entries = repoConfig as unknown as {files?: string[]; rules?: Record<string, unknown>}[];
     const generation = entries.filter(entry => entry.rules?.['forbidden-ops/forbidden-ops'] === 'error');
     expect(generation.length).toBe(1);
-    expect(generation[0]?.files).toEqual(['src/core/**/*.ts', 'generators/**/*.ts']);
+    // The service's own product generator is generation code too: the placeholder products it makes
+    // are planet data, so the rule applies to it exactly as it would inside src/core.
+    expect(generation[0]?.files).toEqual([
+      'src/core/**/*.ts',
+      'generators/**/*.ts',
+      'src/service/products/placeholder.ts',
+    ]);
   });
 });
