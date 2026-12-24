@@ -1,9 +1,10 @@
 # Cross-runtime harness
 
 The same core source must give the same bytes on every tested runtime and processor. This
-directory runs the core and records what it produced; CI runs it on seven legs — Bun and Node on
-x64 and ARM64, and Chromium, Firefox and WebKit on x64 — and fails when a row disagrees, a leg is
-missing, or the harness grows a row nobody has classified.
+directory runs the core and records what it produced; CI runs it on eight legs — Bun and Node on
+x64 and ARM64, and Chromium, Firefox, WebKit and Safari on x64 — and fails when a row disagrees, a
+leg is missing, or the harness grows a row nobody has classified. Safari is compared whenever it is
+present and is never required.
 
 ```
 bun  tests/cross-runtime/harness.ts > out/cross-runtime.json
@@ -22,11 +23,12 @@ bun  tests/cross-runtime/compare.ts --browsers out/cross-runtime-*/cross-runtime
 | `seed-normalize` | The NFC bytes of sixteen seed texts, each length-prefixed. The layout is the one sprint 01 used, so the hash is unchanged |
 | `kernel-vectors` | Every vector of the full set in `tests/numerics/vectors.ts`: its position, its arguments and its result |
 | `selftest` | The startup self-test's own hash, so a runtime whose kernel disagrees shows up here as well as in the self-test |
+| `encoding-vectors` | The canonical bytes and content hashes of products covering both types, every channel and extreme identity fields; both profiles' planetIds; and whether the encoder still refuses NaN and negative zero |
 
 The rows are built in `rows.ts`, which uses no platform API at all — not `process`, not
 `node:crypto`. That is what lets the browser leg report exactly the same rows: the browser leg
-bundles `browser-entry.ts`, which imports `rows.ts`, and the hash is the pure SHA-256 in
-`sha256.ts` rather than a digest taken from the host. Node is the V8 representative — Bun is
+bundles `browser-entry.ts`, which imports `rows.ts`, and the hash is the core's own SHA-256 — the
+same function that hashes a product — rather than a digest taken from the host. Node is the V8 representative — Bun is
 JavaScriptCore — so a disagreement between the two is a real engine difference, not a
 configuration difference.
 
@@ -58,8 +60,12 @@ W3C WebDriver to `safaridriver`, which ships with macOS:
 ```
 sudo safaridriver --enable     # once
 safaridriver -p 4445 &
-bun tests/cross-runtime/safari.ts --arch arm64 --out out
+bun tests/cross-runtime/safari.ts --arch x64 --out out
 ```
+
+The architecture is read from `uname -m`, so a report says what the machine is. CI runs this leg on
+`macos-15-intel`: `macos-14` resolves to an ARM64 runner configuration this repository cannot use,
+and the job is cancelled before it reaches a runner.
 
 It serves the same bundle from a loopback server, opens a session, navigates to the page and asks it
 for the report through an asynchronous script. `webdriver.ts` is the protocol client — `fetch` and

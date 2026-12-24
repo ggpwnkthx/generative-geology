@@ -34,6 +34,8 @@ The build began with [sprint 01](sprints/01-tooling-and-skeletons.md): a workspa
 
 [sprint 02](sprints/02-deterministic-math-kernel.md) is complete: the deterministic math kernel, indexed randomness, the forbidden-operation lint rule and the startup self-test are in place, the kernel rows agree on eight runtimes and browsers including real Safari, and the kernel stays in TypeScript ([decision record](docs/decisions/0001-kernel-implementation.md)).
 
+[sprint 03](sprints/03-protocol-encoding-instrumentation.md) is in progress: the canonical encoding and content hash, the two parameter profiles, the protocol package, the product, edit and event endpoints, revisions and edit dedupe in memory, the client request layer with its timing split, the stats overlay, the debug modes and the repeatable camera paths. `bun run demo:03` shows all of it.
+
 ```
 bun install
 bun run dev              # the service and the viewer together, with a status summary
@@ -44,6 +46,7 @@ bun run build            # dist/service and dist/viewer
 bun run test             # bun test
 bun run demo             # start the service, run one job through the worker pool
 bun run demo:02          # the sprint 02 demo: self-test, two engines, kernel, lint rule
+bun run demo:03          # the sprint 03 demo: encoding, a product over HTTP, edits, the stream, camera paths
 bun run dev:service      # http://127.0.0.1:8787/health
 bun run dev:viewer       # http://localhost:5173/
 ```
@@ -62,7 +65,9 @@ and starts nothing.
 | [src/core/](src/core/README.md) | The shared deterministic core. Imports nothing from Bun, the browser or the network |
 | [src/core/math/](src/core/math/README.md) | The deterministic math kernel, with the accuracy each function is measured at |
 | [tools/lint/](tools/lint/README.md) | The forbidden-operation rule for generation code |
+| [src/protocol/](src/protocol/README.md) | The wire protocol shared by the service and the client |
 | [src/service/](src/service/README.md) | The authoritative Bun service |
+| [src/client/](src/client/README.md) | The browser client: requests, verification, cache and timing |
 | [src/viewer/](src/viewer/README.md) | The browser viewer |
 | [tools/](tools/) | Numbers sync, the service build, the sprint demo |
 | [tests/](tests/README.md) | The test harness |

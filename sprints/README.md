@@ -24,7 +24,7 @@ Every sprint keeps the cross-cutting rules below. Nothing in a sprint file overr
 |---|---|---|---|---|---|
 | 01 | [Tooling, workspaces and skeletons](01-tooling-and-skeletons.md) | 1 | — | Repo builds, tests and lints on x64 and ARM64; reference hardware recorded | complete, 2026-12-23 |
 | 02 | [Deterministic math kernel and hash harness](02-deterministic-math-kernel.md) | 1 | 01 | Kernel hashes match on every tested runtime; TypeScript-vs-WebAssembly decided | complete, 2026-12-24 |
-| 03 | [Protocol, canonical encoding, instrumentation](03-protocol-encoding-instrumentation.md) | 1 | 01, 02 | A product can be requested, hashed, drawn and timed end to end | not started |
+| 03 | [Protocol, canonical encoding, instrumentation](03-protocol-encoding-instrumentation.md) | 1 | 01, 02 | A product can be requested, hashed, drawn and timed end to end | in progress |
 | 04 | [Partition, IDs and coordinate contract](04-partition-and-ids.md) | 2 | 02 | QSC, quadtrees, brick lattice and stable IDs pass their tests | not started |
 | 05 | [Global simulation timing spike](05-global-simulation-timing-spike.md) | 2 | 02, 04 | Sample count and history length decided from measurements | not started |
 | 06 | [Slice fixture and local generation path](06-slice-fixture-and-local-generation.md) | 3a | 03, 04 | The hand-written slice generates, draws, saves and reloads locally | not started |

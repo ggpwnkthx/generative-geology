@@ -1,6 +1,6 @@
 # Sprint 03 — Protocol, canonical encoding and instrumentation
 
-**Milestone:** 1 · **Depends on:** 01, 02 · **Unblocks:** 06, 08 · **Status:** not started
+**Milestone:** 1 · **Depends on:** 01, 02 · **Unblocks:** 06, 08 · **Status:** in progress
 
 ## Goal
 
@@ -34,6 +34,33 @@ A product can be requested over HTTP, encoded canonically, hashed, drawn in the 
 - A `dev` world and a `release` world with the same seed have different planetIds and are never compared.
 - The overlay reports the latency split, and a camera path replays to the same positions every run.
 - The protocol layer behaves identically over HTTP/1.1 with and without the event stream open. Equivalence across HTTP versions is tested where an HTTP/2 and HTTP/3 hop exists, in sprints 08 and 09, and must not change any protocol code.
+
+## Progress
+
+Everything is implemented and verified locally on x64 under Bun 1.5.0. The completion record is
+written when the CI run that closes the sprint is green.
+
+- **Deliverables.** All fourteen are at the paths the table names: `src/core/encoding/` (canonical
+  encoding and the product codecs), `src/core/encoding/hash.ts` (SHA-256 as the content hash),
+  `src/core/parameters.ts` with `src/protocol/` (the two profiles, the descriptor and `planetId`),
+  `src/protocol/` (the schemas), `src/service/http/products.ts`, `src/service/http/edits.ts`,
+  `src/service/edits/` (revisions v0 and edit dedupe v0), `src/service/http/events.ts`,
+  `src/client/requests/`, `src/service/http/timing.ts` with `src/client/requests/timing.ts`,
+  `src/viewer/overlay/`, `tests/fixtures/camera-paths/` and `src/viewer/debug/`.
+- **Acceptance.** Every item has a test. `tests/contracts/encoding.test.ts` covers the round trip,
+  the refusal of NaN and negative zero and a golden content hash; `tests/contracts/hash.test.ts`
+  covers the standard's own vectors and agreement with a platform digest; the `encoding-vectors`
+  cross-runtime row covers the hashes across runtimes; `tests/service/products.test.ts` covers a
+  product requested, hashed and returned; `tests/service/edits.test.ts` covers the retry record and
+  the predecessor algebra; `tests/service/revisions.test.ts` covers the read sets and the index;
+  `tests/service/events.test.ts` covers the snapshot, the live updates and identical answers with
+  and without a stream open; `tests/client/requests.test.ts` covers verification, the cache, stale
+  keys and the timing split; `tests/viewer/overlay.test.ts` and `tests/traces/camera-paths.test.ts`
+  cover the overlay and the paths.
+- **Local gates.** `bun run typecheck`, `bun run lint`, `bun run numbers:check`, `bun run build`,
+  `bun test` (428 tests) and `bun run demo:03` all pass on x64.
+- **Left to do.** The push, and with it the x64 and ARM64 Bun and Node legs, the browser legs and
+  the Safari leg. Nothing in the sprint's own scope is outstanding.
 
 ## Numbers
 
