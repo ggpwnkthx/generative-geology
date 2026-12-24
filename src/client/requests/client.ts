@@ -95,6 +95,15 @@ export type ClientStats = {
   readonly jobs: readonly JobState[];
 };
 
+/**
+ * The arguments the platform fetch takes.
+ *
+ * They are derived from `fetch` itself rather than named, because this source is compiled by several
+ * projects whose lib sets differ, and only some of them declare the DOM's own type names.
+ */
+type FetchInput = Parameters<typeof fetch>[0];
+type FetchInit = Parameters<typeof fetch>[1];
+
 function join(base: string, path: string): string {
   return `${base.endsWith('/') ? base.slice(0, -1) : base}${path}`;
 }
@@ -102,7 +111,13 @@ function join(base: string, path: string): string {
 export class ProductClient {
   readonly #base: string;
   readonly #worldId: string;
-  readonly #fetch: typeof fetch;
+  /**
+   * A fetch to use instead of the platform's, injected by tests.
+   *
+   * The platform `fetch` is deliberately not stored: a copy in a field loses its receiver, and a
+   * browser answers a call to such a copy with "Illegal invocation". See `#request`.
+   */
+  readonly #fetchOverride: typeof fetch | undefined;
   readonly #cache: ClientCache;
   readonly #timings = new ProductTimings();
   /** Product identity text to the revision that keys it. */
@@ -132,8 +147,21 @@ export class ProductClient {
   constructor(options: ProductClientOptions) {
     this.#base = options.baseUrl;
     this.#worldId = options.worldId;
-    this.#fetch = options.fetch ?? fetch;
+    this.#fetchOverride = options.fetch;
     this.#cache = new ClientCache(options.maxCachedProducts, options.maxCachedBytes);
+  }
+
+  /**
+   * One request.
+   *
+   * The platform `fetch` is called through a global reference, never through a stored copy: in a
+   * browser the operation belongs to the global object, and a copy called any other way — as a
+   * method of this client, or as a bare identifier — throws "Illegal invocation" before it sends
+   * anything. An injected fetch is called directly.
+   */
+  #request(input: FetchInput, init?: FetchInit): Promise<Response> {
+    const override = this.#fetchOverride;
+    return override === undefined ? fetch(input, init) : override(input, init);
   }
 
   /** The world every request names. */
@@ -167,7 +195,7 @@ export class ProductClient {
    * The client needs the planet before it can key an unedited product, so this is the first call.
    */
   async connect(): Promise<WorldResponse> {
-    const response = await this.#fetch(join(this.#base, `/worlds/${encodeURIComponent(this.#worldId)}`));
+    const response = await this.#request(join(this.#base, `/worlds/${encodeURIComponent(this.#worldId)}`));
     if (!response.ok) throw new Error(`the service answered ${response.status} for world ${this.#worldId}`);
     const parsed = parseWorldResponse(await response.json());
     if (!parsed.ok) throw new Error(`the service described the world unreadably: ${parsed.error}`);
@@ -274,7 +302,7 @@ export class ProductClient {
       const headers: Record<string, string> = {[HEADERS.worldId]: this.#worldId};
       // The minimum revision is not part of the key: it says how current the answer must be.
       headers[HEADERS.minWorldRevision] = formatRevision(this.#worldRevision);
-      const response = await this.#fetch(`${join(this.#base, '/products')}?key=${encodeURIComponent(key)}`, {
+      const response = await this.#request(`${join(this.#base, '/products')}?key=${encodeURIComponent(key)}`, {
         headers,
         signal: options.signal ?? null,
       });
@@ -335,7 +363,7 @@ export class ProductClient {
   async postEdit(request: Omit<EditRequest, 'protocolVersion' | 'worldId'>): Promise<EditResponse> {
     const body = JSON.stringify({protocolVersion: PROTOCOL_VERSION, worldId: this.#worldId, ...request});
     this.#bytesSent += body.length;
-    const response = await this.#fetch(join(this.#base, '/edits'), {
+    const response = await this.#request(join(this.#base, '/edits'), {
       method: 'POST',
       headers: {'content-type': 'application/json'},
       body,
@@ -373,7 +401,7 @@ export class ProductClient {
     const stream = new EventStream(this.#base, {
       worldId: this.#worldId,
       area: options.area,
-      fetch: this.#fetch,
+      fetch: this.#fetchOverride,
       onMessage: message => {
         this.applyEvent(message);
         options.onMessage?.(message);

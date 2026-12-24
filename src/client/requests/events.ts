@@ -56,11 +56,12 @@ export class EventStream {
     external?.addEventListener('abort', onExternalAbort, {once: true});
 
     try {
-      const request = this.#options.fetch ?? fetch;
-      const response = await request(this.#url, {
-        headers: {accept: 'text/event-stream'},
-        signal: controller.signal,
-      });
+      // The platform fetch is called through a global reference, never through a stored copy: a
+      // browser's fetch belongs to the global object and answers any other receiver with
+      // "Illegal invocation". An injected fetch is called directly.
+      const init = {headers: {accept: 'text/event-stream'}, signal: controller.signal};
+      const override = this.#options.fetch;
+      const response = await (override === undefined ? fetch(this.#url, init) : override(this.#url, init));
       if (!response.ok || response.body === null) {
         throw new Error(`the event stream answered ${response.status}`);
       }
