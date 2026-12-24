@@ -20,7 +20,8 @@
     "numbers:sync": "bun tools/numbers/sync.ts --write",
     "dev:service": "bun --watch src/service/main.ts",
     "dev:viewer": "bun run --filter @planet/viewer dev",
-    "demo": "bun tools/demo/sprint-01.ts"
+    "demo": "bun tools/demo/sprint-01.ts",
+    "demo:02": "bun tools/demo/sprint-02.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

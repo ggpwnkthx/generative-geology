@@ -32,6 +32,8 @@ This is a research-informed implementation plan, not an implemented or benchmark
 
 The build began with [sprint 01](sprints/01-tooling-and-skeletons.md): a workspace holding the shared core, the Bun service skeleton, the Vite/Three.js viewer and the test harness. No planet is generated yet.
 
+[sprint 02](sprints/02-deterministic-math-kernel.md) is in progress: the deterministic math kernel, indexed randomness, the forbidden-operation lint rule and the startup self-test are in place, and the kernel stays in TypeScript ([decision record](docs/decisions/0001-kernel-implementation.md)).
+
 ```
 bun install
 bun run typecheck        # tsc, one project per package
@@ -40,6 +42,7 @@ bun run numbers:check    # the four generated numbers tables and the sprint clai
 bun run build            # dist/service and dist/viewer
 bun run test             # bun test
 bun run demo             # start the service, run one job through the worker pool
+bun run demo:02          # the sprint 02 demo: self-test, two engines, kernel, lint rule
 bun run dev:service      # http://127.0.0.1:8787/health
 bun run dev:viewer       # http://localhost:5173/
 ```
@@ -49,6 +52,8 @@ Requires Bun 1.5.0. With both dev servers running, the viewer proxies `/api` to 
 | Path | What it is |
 |---|---|
 | [src/core/](src/core/README.md) | The shared deterministic core. Imports nothing from Bun, the browser or the network |
+| [src/core/math/](src/core/math/README.md) | The deterministic math kernel, with the accuracy each function is measured at |
+| [tools/lint/](tools/lint/README.md) | The forbidden-operation rule for generation code |
 | [src/service/](src/service/README.md) | The authoritative Bun service |
 | [src/viewer/](src/viewer/README.md) | The browser viewer |
 | [tools/](tools/) | Numbers sync, the service build, the sprint demo |
