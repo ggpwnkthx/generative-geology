@@ -31,7 +31,7 @@ type Leg = 'node' | 'bun' | 'chromium' | 'firefox' | 'webkit' | 'safari';
 
 // Every row of the harness must match on every leg. The list is kept here, not read from a report,
 // so a row that disappears from the harness is a failure as well.
-const MUST_MATCH = ['seed-normalize', 'kernel-vectors', 'selftest'];
+const MUST_MATCH = ['seed-normalize', 'kernel-vectors', 'selftest', 'encoding-vectors'];
 
 const failures: string[] = [];
 const fail = (message: string): void => {

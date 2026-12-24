@@ -15,3 +15,25 @@ export {
   type SelfTestOptions,
   type SelfTestResult,
 } from './selftest.ts';
+export * from './encoding/index.ts';
+export {
+  DESCRIPTOR_VERSION,
+  DEV_PARAMETERS,
+  GENERATOR_VERSION,
+  PARAMETER_FIELDS,
+  PROFILES,
+  PROFILE_NAMES,
+  RELEASE_PARAMETERS,
+  assertGeneratable,
+  decodeDescriptor,
+  describePlanet,
+  encodeDescriptor,
+  isProfileName,
+  parametersEqual,
+  planetId,
+  profileParameters,
+  type ParameterField,
+  type PlanetDescriptor,
+  type ProfileName,
+  type ProfileParameters,
+} from './parameters.ts';

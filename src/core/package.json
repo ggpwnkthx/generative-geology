@@ -9,6 +9,8 @@
     "./seed": "./seed.ts",
     "./math": "./math/index.ts",
     "./random": "./random/index.ts",
-    "./selftest": "./selftest.ts"
+    "./selftest": "./selftest.ts",
+    "./encoding": "./encoding/index.ts",
+    "./parameters": "./parameters.ts"
   }
 }
