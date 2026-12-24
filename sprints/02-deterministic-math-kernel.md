@@ -1,6 +1,6 @@
 # Sprint 02 — Deterministic math kernel, indexed randomness and hash harness
 
-**Milestone:** 1 · **Depends on:** 01 · **Unblocks:** 03, 04 · **Gate:** G1 (numerics) · **Status:** not started
+**Milestone:** 1 · **Depends on:** 01 · **Unblocks:** 03, 04 · **Gate:** G1 (numerics) · **Status:** in progress
 
 ## Goal
 
@@ -34,9 +34,20 @@ Planet-generating code has a math kernel built only from operations whose result
 - Results do not depend on collection insertion order, only on the data.
 - A runtime that fails the startup self-test, including on the byte-order probe, refuses to generate.
 
+## Demo
+
+`bun run demo:02` — one command from a clean checkout. It runs the startup self-test and shows that
+a wrong golden hash and a big-endian host both refuse to generate; runs the cross-runtime harness
+under Bun and under Node and compares the three rows; prints kernel values and checks the canonical
+zero and the domain limits; and runs the forbidden-operation scanner over `src/core`, then shows it
+still firing on a forbidden operation. It exits non-zero if anything disagrees.
+
 ## Numbers
 
-- Confirms: `Runtimes tested`.
+- Confirms: `Runtimes tested`. The row is not yet confirmed: Chromium is the only browser that has
+  produced a report on the development host, and Firefox and WebKit could not be launched there.
+  Safari cannot run on Linux at all; CI runs it on `macos-14` through `safaridriver`, weekly and on
+  demand, and that leg has not run yet. See `docs/reference-hardware.md`.
 
 ## Out of scope
 
