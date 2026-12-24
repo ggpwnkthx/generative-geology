@@ -27,7 +27,6 @@ export type OverlayStats = {
   readonly generationCalls: number;
   readonly bytesSent: number;
   readonly bytesReceived: number;
-  readonly jobs: number;
 };
 
 /** Generation calls per visible patch: what one patch costs to get on screen. */
@@ -67,7 +66,7 @@ export function formatOverlay(stats: OverlayStats): string {
     `planetary geology · ${profile} planet ${planet} · world revision ${stats.worldRevision}`,
     `frame    cpu p50 ${milliseconds(stats.frame.cpuP50Ms)} p95 ${milliseconds(stats.frame.cpuP95Ms)} · ${gpu}`,
     `patch    ${latency('cold', stats.cold)} · ${latency('warm', stats.warm)}`,
-    `service  ${stats.queueDepth} queued · ${stats.workersBusy} busy · ${stats.jobs} jobs`,
+    `service  ${stats.queueDepth} queued · ${stats.workersBusy} busy`,
     `client   ${bytes(stats.bytesResident)} resident · hit rate ${percent(stats.cacheHitRate)} · ${generationCallsPerPatch(stats).toFixed(2)} generation calls per patch (${stats.visiblePatches} patches)`,
     `network  ${bytes(stats.bytesSent)} sent · ${bytes(stats.bytesReceived)} received`,
   ].join('\n');

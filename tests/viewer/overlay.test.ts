@@ -51,7 +51,6 @@ function stats(overrides: Partial<OverlayStats> = {}): OverlayStats {
     generationCalls: 20,
     bytesSent: 512,
     bytesReceived: 4096,
-    jobs: 3,
     ...overrides,
   };
 }

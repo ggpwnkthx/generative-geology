@@ -226,7 +226,6 @@ async function start(): Promise<void> {
       generationCalls: stats.generationCalls,
       bytesSent: stats.bytesSent,
       bytesReceived: stats.bytesReceived,
-      jobs: stats.jobs.length,
     };
     const debugLine = debugUsable
       ? `debug    ${debugModes.length === 0 ? 'off' : formatDebugModes(debugModes)} (keys 1-${DEBUG_MODES.length})`

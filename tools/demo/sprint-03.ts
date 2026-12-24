@@ -154,7 +154,6 @@ try {
     generationCalls: stats.generationCalls,
     bytesSent: stats.bytesSent,
     bytesReceived: stats.bytesReceived,
-    jobs: stats.jobs.length,
   };
   console.log('      the overlay says:');
   for (const line of formatOverlay(overlay).split('\n')) console.log(`        ${line}`);
