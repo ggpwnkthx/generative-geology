@@ -41,8 +41,8 @@ in them.
 ## Not recorded yet
 
 - **ARM64.** CI runs the workspace on `ubuntu-24.04-arm`, but nobody has recorded that runner's
-  CPU or memory. The engine check in [verify-before-implementing.md](verify-before-implementing.md)
-  has been reproduced on x64 only.
+  CPU or memory. The engine check and the cross-runtime harness have run there and agree with x64
+  (see [verify-before-implementing.md](verify-before-implementing.md)).
 - **The hosted service and the reference connection** (50 ms round trip, 50 Mbit/s): sprint 09.
 
 ## How these were read
