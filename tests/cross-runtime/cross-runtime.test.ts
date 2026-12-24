@@ -1,10 +1,12 @@
 // The cross-runtime check, as far as one machine can run it: the harness under Bun and under Node
-// must agree. Agreement across architectures is the CI job's job; this test fails locally when
-// the two engines on this machine disagree.
+// must agree. Agreement across architectures and in the browsers is the CI job's job; this test
+// fails locally when the two engines on this machine disagree.
 import {describe, expect, test} from 'bun:test';
+import {SELFTEST_HASH} from '@planet/core';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {harnessReport, type Report} from './harness.ts';
+import {ROW_NAMES} from './rows.ts';
 
 const HARNESS = resolve(import.meta.dir, 'harness.ts');
 
@@ -16,11 +18,17 @@ function run(command: string, args: string[]): {report?: Report; error?: Error} 
 }
 
 describe('cross-runtime harness', () => {
-  test('the harness reports the core’s seed normalization', () => {
+  test('the harness reports every classified row', () => {
     const report = harnessReport();
     expect(report.rt).toStartWith('bun ');
-    expect(Object.keys(report.rows)).toEqual(['seed-normalize']);
-    expect(report.rows['seed-normalize']).toMatch(/^[0-9a-f]{64}$/);
+    expect(Object.keys(report.rows)).toEqual([...ROW_NAMES]);
+    for (const row of ROW_NAMES) {
+      expect(report.rows[row]).toMatch(row === 'selftest' ? /^[0-9a-f]{32}$/ : /^[0-9a-f]{64}$/);
+    }
+  });
+
+  test('the self-test row is the golden hash the core refuses to generate without', () => {
+    expect(harnessReport().rows['selftest']).toBe(SELFTEST_HASH);
   });
 
   test('Bun and Node agree', () => {
@@ -33,6 +41,8 @@ describe('cross-runtime harness', () => {
       return;
     }
     expect(node.report?.rt).toStartWith('node ');
-    expect(node.report?.rows['seed-normalize']).toBe(bun.report?.rows['seed-normalize']);
+    for (const row of ROW_NAMES) {
+      expect(node.report?.rows[row]).toBe(bun.report?.rows[row]);
+    }
   });
 });
