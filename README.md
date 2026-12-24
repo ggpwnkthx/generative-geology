@@ -32,7 +32,7 @@ This is a research-informed implementation plan, not an implemented or benchmark
 
 The build began with [sprint 01](sprints/01-tooling-and-skeletons.md): a workspace holding the shared core, the Bun service skeleton, the Vite/Three.js viewer and the test harness. No planet is generated yet.
 
-[sprint 02](sprints/02-deterministic-math-kernel.md) is in progress: the deterministic math kernel, indexed randomness, the forbidden-operation lint rule and the startup self-test are in place, and the kernel stays in TypeScript ([decision record](docs/decisions/0001-kernel-implementation.md)).
+[sprint 02](sprints/02-deterministic-math-kernel.md) is complete: the deterministic math kernel, indexed randomness, the forbidden-operation lint rule and the startup self-test are in place, the kernel rows agree on eight runtimes and browsers including real Safari, and the kernel stays in TypeScript ([decision record](docs/decisions/0001-kernel-implementation.md)).
 
 ```
 bun install
