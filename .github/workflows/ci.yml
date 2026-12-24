@@ -172,11 +172,16 @@ jobs:
   # and it has no headless mode, so this leg runs on the weekly schedule and on demand rather than
   # on every push. compare.ts compares its report whenever it is present and never requires it, so
   # a scheduled run adds a leg and an ordinary push is unaffected.
+  #
+  # The runner is the Intel image. `macos-14` asks for the arm64 configuration, which this
+  # repository cannot use — the job is cancelled before it reaches a runner, with "The
+  # configuration 'macos-14-arm64-us-default' is not supported". The harness derives the
+  # architecture from `uname -m`, so the artifact is named for whichever image runs it.
   cross-runtime-safari:
     name: cross-runtime browser (safari)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     timeout-minutes: 20
-    runs-on: macos-14
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
