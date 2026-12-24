@@ -44,10 +44,10 @@ still firing on a forbidden operation. It exits non-zero if anything disagrees.
 
 ## Numbers
 
-- Confirms: `Runtimes tested`. The row is not yet confirmed: Chromium is the only browser that has
-  produced a report on the development host, and Firefox and WebKit could not be launched there.
-  Safari cannot run on Linux at all; CI runs it on `macos-14` through `safaridriver`, weekly and on
-  demand, and that leg has not run yet. See `docs/reference-hardware.md`.
+- Confirms: `Runtimes tested`. Confirmed by [CI run 51489740591](https://github.com/ggpwnkthx/generative-geology/actions/runs/51489740591): the kernel rows agree on eight legs —
+  Bun 1.5.0 and Node 24.22.3 on x64 and ARM64, and Chromium 161.0.8219.4, Firefox 162.0.1, WebKit
+  27.2 and Safari 27.2 on x64. Chromium stands in for desktop Chrome, and real Safari ran once
+  through `safaridriver` on `macos-15-intel`. See `docs/reference-hardware.md`.
 
 ## Out of scope
 

@@ -32,7 +32,7 @@ A number may change; leaving one undefined may not. Every confirmed or revised r
 | Render patch | 64 × 64 quads; finest level 17 (~70 m patch, ~1.1 m quads) | — | 07 | | | |
 | Excavation brick | 32³ voxels at 0.5 m (16 m per side); one lattice level | — | 07 | | | |
 | Smallest cave passage | 2 m wide (4 voxels); smaller voids are recorded as rock porosity | — | 07, re-checked in 19 | | | |
-| Runtimes tested | Bun on x64 and ARM64; current desktop Chrome, Firefox and Safari | 01 | 02 | | | |
+| Runtimes tested | Bun on x64 and ARM64; current desktop Chrome, Firefox and Safari | 01 | 02 | Bun 1.5.0 and Node 24.22.3 on x64 and ARM64; Chromium 161.0.8219.4, Firefox 162.0.1 and WebKit 27.2 (Playwright 1.66.1 builds) on x64; Safari 27.2 on macOS 15 (Intel) through `safaridriver` | Chromium stands in for desktop Chrome, and Playwright's WebKit is an additional engine rather than a stand-in for Safari; real Safari ran once, so the row is confirmed as written | The kernel rows agree on all eight legs in [CI run 51489740591](https://github.com/ggpwnkthx/generative-geology/actions/runs/51489740591), compared row by row by `tests/cross-runtime/compare.ts` |
 | Reference connection | 50 ms round trip, 50 Mbit/s; also tested with 1% packet loss and with UDP blocked | — | 09 | | | |
 | Frame time | p99 ≤ 16.7 ms and no frame over 50 ms, with ≤ 4 ms of main-thread streaming work | 07 (slice), 09 (hosted) | 12 | | | |
 | Patch request to drawable | p95 ≤ 200 ms generated, ≤ 120 ms from service cache, ≤ 20 ms from client memory; measured with regional data ready — a first visit to a sub-basin needs its refinement job first, and parent terrain is shown meanwhile | 09 | 12 | | | |
