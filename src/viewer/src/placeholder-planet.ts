@@ -1,6 +1,6 @@
 import {normalizeSeed} from '@planet/core';
 
-/** What the viewer draws before any generated product exists. */
+/** The bare globe the generated patches lie on, which stands in for ground nothing generates yet. */
 export type PlaceholderPlanet = {
   /** The seed text the description was derived from. */
   seed: string;
@@ -12,8 +12,6 @@ export type PlaceholderPlanet = {
   detail: number;
   /** Colour as 0xRRGGBB. */
   color: number;
-  /** Radians per second about the polar axis. */
-  rotationSpeed: number;
 };
 
 /**
@@ -38,6 +36,5 @@ export function describePlaceholderPlanet(seed: string): PlaceholderPlanet {
     radius: 1,
     detail: 12,
     color: (red << 16) | (green << 8) | blue,
-    rotationSpeed: 0.08,
   };
 }

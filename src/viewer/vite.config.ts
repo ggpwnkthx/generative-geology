@@ -13,6 +13,11 @@ const port = Number(env['PGS_PORT'] ?? 8787);
 const servicePort = Number.isInteger(port) && port > 0 && port < 65536 ? port : 8787;
 const serviceUrl = host.includes(':') ? `http://[${host}]:${servicePort}` : `http://${host}:${servicePort}`;
 
+// `bun run dev` runs the repository's own checks beside the servers and says where to read them.
+// Under `bun run dev:viewer` alone nothing is there, and the page says so.
+const checksPort = Number(env['PGS_CHECKS_PORT']);
+const checksProxy = Number.isInteger(checksPort) && checksPort > 0 ? {'/host-checks': `http://127.0.0.1:${checksPort}`} : {};
+
 export default defineConfig({
   base: './',
   build: {
@@ -22,6 +27,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      ...checksProxy,
       '/api': {
         target: serviceUrl,
         changeOrigin: true,

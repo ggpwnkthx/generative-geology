@@ -1,23 +1,26 @@
 #!/usr/bin/env bun
 // `bun run dev` — start the service and the viewer together, and say where the project is at.
 //
-// It prints the state of the repository (branch, sprint status, the startup self-test on this
-// machine), starts both dev servers with their output prefixed so the two can be told apart,
+// It prints the state of the repository (branch, recorded sprint status, the startup self-test on
+// this machine), starts both dev servers with their output prefixed so the two can be told apart,
 // waits until the service answers /health, and prints the URL to open and the requests to try.
-// Ctrl-C stops both.
+// Then it runs the repository's checks, which the page shows beside its own against each sprint's
+// acceptance items. Ctrl-C stops everything.
 //
 // The two servers are the ones the README documents separately, `bun run dev:service` and
-// `bun run dev:viewer`. This runs them together and adds nothing to either: the service still
+// `bun run dev:viewer`. This runs them together and adds only the checks: the service still
 // reads its configuration from the environment, and the viewer still proxies /api to it.
 
 import {spawnSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {createConnection} from 'node:net';
 import {join, resolve} from 'node:path';
 import {SELFTEST_HASH, selfTest} from '@planet/core';
+import {parsePlan, readySprints, type Plan, type Sprint} from '../src/viewer/checks/plan.ts';
+import {startHostChecks} from './checks/host.ts';
 
 const REPO_ROOT = resolve(import.meta.dir, '..');
-const SPRINT_INDEX = join(REPO_ROOT, 'sprints', 'README.md');
+const SPRINTS_DIR = join(REPO_ROOT, 'sprints');
 const VIEWER_DIR = join(REPO_ROOT, 'src', 'viewer');
 
 const HOST = process.env['PGS_HOST'] ?? '127.0.0.1';
@@ -37,41 +40,12 @@ function git(args: string[]): string {
   return result.status === 0 ? result.stdout.trim() : '';
 }
 
-type Sprint = {number: string; name: string; milestone: string; status: string};
-
-/**
- * The sprint index, read from `sprints/README.md` rather than restated here, so the summary
- * cannot drift from the file that owns the statuses.
- *
- * A row is `| 01 | [name](file) | milestone | depends on | ends with | status |`; the header and
- * its separator have no two-digit number, so they fall out.
- */
-function readSprints(): Sprint[] {
-  let text: string;
-  try {
-    text = readFileSync(SPRINT_INDEX, 'utf8');
-  } catch {
-    return [];
-  }
-  const sprints: Sprint[] = [];
-  for (const line of text.split('\n')) {
-    const cells = line.split('|').map(cell => cell.trim());
-    if (cells.length !== 8) continue;
-    const number = cells[1] ?? '';
-    const link = cells[2] ?? '';
-    if (!/^\d{2}$/.test(number) || !link.startsWith('[')) continue;
-    sprints.push({
-      number,
-      name: link.replace(/^\[([^\]]+)\].*$/, '$1'),
-      milestone: cells[3] ?? '',
-      status: cells[6] ?? '',
-    });
-  }
-  return sprints;
+/** The plan, read from the files that own it, so the summary cannot drift from them. */
+function readPlan(): Plan {
+  const names = readdirSync(SPRINTS_DIR).filter(name => name.endsWith('.md'));
+  const files = Object.fromEntries(names.map(name => [name, readFileSync(join(SPRINTS_DIR, name), 'utf8')]));
+  return parsePlan(files['README.md'] ?? '', files);
 }
-
-const isComplete = (sprint: Sprint): boolean => sprint.status.startsWith('complete');
-const isActive = (sprint: Sprint): boolean => sprint.status.startsWith('in progress');
 
 function printStatus(): void {
   console.log('where the project is at');
@@ -85,24 +59,20 @@ function printStatus(): void {
     console.log(`  repo       ${branch} @ ${sha} (${dirty ? 'uncommitted changes' : 'clean'})`);
   }
 
-  const sprints = readSprints();
-  if (sprints.length === 0) {
-    console.log(`  sprints    could not read ${SPRINT_INDEX}`);
-  } else {
-    const complete = sprints.filter(isComplete).length;
-    const active = sprints.filter(isActive);
-    console.log(
-      `  sprints    ${complete} of ${sprints.length} complete · ${active.length} in progress · ` +
-        `${sprints.length - complete - active.length} not started`,
-    );
-    for (const sprint of active) {
-      console.log(`             now   ${sprint.number} — ${sprint.name} (milestone ${sprint.milestone})`);
-    }
-    const next = sprints.find(sprint => !isComplete(sprint) && !isActive(sprint));
-    if (next !== undefined) {
-      console.log(`             next  ${next.number} — ${next.name} (milestone ${next.milestone})`);
-    }
+  const plan = readPlan();
+  const complete = (sprints: readonly Sprint[]): number => sprints.filter(sprint => sprint.state === 'complete').length;
+  const done = plan.milestones.filter(milestone => complete(milestone.sprints) === milestone.sprints.length);
+  console.log(
+    `  recorded   ${complete(plan.sprints)} of ${plan.sprints.length} sprints complete · ` +
+      `milestones complete: ${done.map(milestone => milestone.id).join(', ') || 'none'}`,
+  );
+  for (const sprint of plan.sprints.filter(candidate => candidate.state === 'in progress')) {
+    console.log(`             now    ${sprint.id} — ${sprint.name} (milestone ${sprint.milestone})`);
   }
+  for (const sprint of readySprints(plan)) {
+    console.log(`             ready  ${sprint.id} — ${sprint.name} (milestone ${sprint.milestone})`);
+  }
+  for (const problem of plan.problems) console.log(`  PROBLEM    ${problem}`);
 
   const ready = selfTest();
   const runtime = `bun ${Bun.version} ${process.arch}`;
@@ -150,19 +120,21 @@ async function prefixLines(
   if (buffer.length > 0) emit(buffer);
 }
 
-function startChild(name: string, cmd: string[], cwd: string): Child {
-  const proc = Bun.spawn({cmd, cwd, env: process.env, stdout: 'pipe', stderr: 'pipe'});
+function startChild(name: string, cmd: string[], cwd: string, env: Record<string, string> = {}): Child {
+  const proc = Bun.spawn({cmd, cwd, env: {...process.env, ...env}, stdout: 'pipe', stderr: 'pipe'});
   if (proc.stdout !== undefined) void prefixLines(proc.stdout, name);
   if (proc.stderr !== undefined) void prefixLines(proc.stderr, name);
   return {name, kill: signal => proc.kill(signal), exited: proc.exited};
 }
 
 const children: Child[] = [];
+const hostChecks = startHostChecks(REPO_ROOT, line => console.log(`[checks] ${line}`));
 let stopping = false;
 
 async function shutdown(code: number): Promise<void> {
   if (stopping) return;
   stopping = true;
+  hostChecks.stop();
   for (const child of children) child.kill();
   const exited = Promise.all(children.map(child => child.exited.then(() => undefined, () => undefined)));
   await Promise.race([exited, Bun.sleep(2000)]);
@@ -272,7 +244,9 @@ console.log(`starting the service on ${HOST}:${PORT} and the viewer…`);
 
 let serviceExited = false;
 const service = startChild('service', [process.execPath, '--watch', join('src', 'service', 'main.ts')], REPO_ROOT);
-const viewer = startChild('viewer', [process.execPath, 'run', 'dev'], VIEWER_DIR);
+const viewer = startChild('viewer', [process.execPath, 'run', 'dev'], VIEWER_DIR, {
+  PGS_CHECKS_PORT: String(hostChecks.port),
+});
 children.push(service, viewer);
 
 void service.exited.then(code => {
@@ -300,7 +274,7 @@ if (health === null) {
   console.log('ready');
   console.log(
     `  viewer   ${viewerUrl ?? DEFAULT_VIEWER_URL}   ` +
-      '(it creates a dev world, draws what the service sends, and reports what that cost)',
+      '(the generated world, and every sprint tested against it)',
   );
   console.log(`  service  ${HEALTH_URL}   ${describeHealth(health)}`);
   // The three requests worth trying first, which are the ones the protocol has served since
@@ -317,5 +291,6 @@ if (health === null) {
   console.log('           the world line answers with the worldId and planetId the other two take');
   console.log('');
   console.log('also: bun run demo · bun run demo:02 · bun run demo:03 · bun run test · bun run numbers:check');
-  console.log('Ctrl-C stops both.');
+  console.log('Ctrl-C stops everything.');
+  hostChecks.run();
 }
