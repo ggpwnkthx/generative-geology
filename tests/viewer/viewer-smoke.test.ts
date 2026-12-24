@@ -33,9 +33,14 @@ describe('viewer smoke', () => {
     const html = readFileSync(join(VIEWER_DIR, 'index.html'), 'utf8');
     expect(html).toContain('<script type="module" src="/src/main.ts"></script>');
     const main = readFileSync(join(VIEWER_DIR, 'src/main.ts'), 'utf8');
-    expect(main).toContain("import {DEV_SEED} from '@planet/core'");
+    expect(main).toContain("from '@planet/core'");
+    expect(main).toContain('DEV_SEED');
     expect(main).toContain("from 'three'");
-    // The viewer generates nothing: it draws a placeholder until the service sends products.
+    // The viewer generates nothing: it asks the service through the client and draws what the
+    // client verified. No generation path, and no bundle loader, may be reachable from here.
+    expect(main).toContain("from '@planet/client'");
     expect(main).not.toContain('normalizeSeed');
+    expect(main).not.toContain('generation-trial');
+    expect(main).not.toContain('generators');
   });
 });
