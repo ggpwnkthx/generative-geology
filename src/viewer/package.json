@@ -10,7 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@planet/client": "workspace:*",
     "@planet/core": "workspace:*",
+    "@planet/protocol": "workspace:*",
     "three": "0.188.0"
   },
   "devDependencies": {

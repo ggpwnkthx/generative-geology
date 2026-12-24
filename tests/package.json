@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Test harness. Run it with `bun test` from the repository root.",
   "dependencies": {
+    "@planet/client": "workspace:*",
     "@planet/core": "workspace:*",
+    "@planet/protocol": "workspace:*",
     "@planet/service": "workspace:*"
   },
   "devDependencies": {

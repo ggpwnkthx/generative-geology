@@ -7,12 +7,14 @@
   "workspaces": [
     "src/core",
     "src/service",
+    "src/client",
+    "src/protocol",
     "src/viewer",
     "tools",
     "tests"
   ],
   "scripts": {
-    "typecheck": "tsc -p src/core && tsc -p src/service && tsc -p src/viewer && tsc -p tools && tsc -p tests",
+    "typecheck": "tsc -p src/core && tsc -p src/protocol && tsc -p src/client && tsc -p src/service && tsc -p src/viewer && tsc -p tools && tsc -p tests",
     "lint": "eslint .",
     "build": "bun run --filter @planet/service build && bun run --filter @planet/viewer build",
     "test": "bun test",

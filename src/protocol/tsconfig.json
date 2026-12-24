@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No DOM lib and no ambient @types, like the core: the protocol is shared by the service and
+    // the browser, so it may not name `Bun`, `fetch`, `Headers` or anything else only one of them
+    // has.
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["**/*.ts"]
+}

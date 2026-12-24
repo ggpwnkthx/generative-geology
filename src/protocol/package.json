@@ -1,0 +1,13 @@
+{
+  "name": "@planet/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The wire protocol shared by the service and the client: product keys, request and response shapes, and the event stream.",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@planet/core": "workspace:*"
+  }
+}

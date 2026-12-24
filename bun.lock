@@ -12,22 +12,40 @@
         "typescript-eslint": "8.77.0",
       },
     },
+    "src/client": {
+      "name": "@planet/client",
+      "version": "0.0.0",
+      "dependencies": {
+        "@planet/core": "workspace:*",
+        "@planet/protocol": "workspace:*",
+      },
+    },
     "src/core": {
       "name": "@planet/core",
       "version": "0.0.0",
+    },
+    "src/protocol": {
+      "name": "@planet/protocol",
+      "version": "0.0.0",
+      "dependencies": {
+        "@planet/core": "workspace:*",
+      },
     },
     "src/service": {
       "name": "@planet/service",
       "version": "0.0.0",
       "dependencies": {
         "@planet/core": "workspace:*",
+        "@planet/protocol": "workspace:*",
       },
     },
     "src/viewer": {
       "name": "@planet/viewer",
       "version": "0.0.0",
       "dependencies": {
+        "@planet/client": "workspace:*",
         "@planet/core": "workspace:*",
+        "@planet/protocol": "workspace:*",
         "three": "0.188.0",
       },
       "devDependencies": {
@@ -39,7 +57,9 @@
       "name": "@planet/tests",
       "version": "0.0.0",
       "dependencies": {
+        "@planet/client": "workspace:*",
         "@planet/core": "workspace:*",
+        "@planet/protocol": "workspace:*",
         "@planet/service": "workspace:*",
       },
       "devDependencies": {
@@ -50,7 +70,9 @@
       "name": "@planet/tools",
       "version": "0.0.0",
       "dependencies": {
+        "@planet/client": "workspace:*",
         "@planet/core": "workspace:*",
+        "@planet/protocol": "workspace:*",
         "@planet/service": "workspace:*",
       },
     },
@@ -96,7 +118,11 @@
 
     "@oxc-project/types": ["@oxc-project/types@0.163.0", "", {}, "sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w=="],
 
+    "@planet/client": ["@planet/client@workspace:src/client"],
+
     "@planet/core": ["@planet/core@workspace:src/core"],
+
+    "@planet/protocol": ["@planet/protocol@workspace:src/protocol"],
 
     "@planet/service": ["@planet/service@workspace:src/service"],
 

@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Repository tools: numbers sync, demos, and the lint rules.",
   "dependencies": {
+    "@planet/client": "workspace:*",
     "@planet/core": "workspace:*",
+    "@planet/protocol": "workspace:*",
     "@planet/service": "workspace:*"
   }
 }

@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The client runs in a browser: it needs `fetch`, `AbortSignal`, `ReadableStream` and
+    // `performance`, and nothing from Bun or Node.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["**/*.ts"]
+}
