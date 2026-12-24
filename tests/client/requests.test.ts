@@ -1,0 +1,311 @@
+// The client against a real service: what it asks for, what it verifies, and what it keeps.
+import {afterEach, describe, expect, test} from 'bun:test';
+import {contentHash, decodeProduct, DEV_PARAMETERS, DEV_SEED, encodeProduct} from '@planet/core';
+import {
+  formatProductKey,
+  HEADERS,
+  identityOf,
+  planetKey,
+  PROTOCOL_VERSION,
+  worldKey,
+  type EditRequest,
+  type EventMessage,
+  type ProductRef,
+  type WorldResponse,
+} from '@planet/protocol';
+import {ProductClient} from '@planet/client';
+import {generatePlaceholderProduct, startService, type Service} from '@planet/service';
+
+const running: Service[] = [];
+function start(): Service {
+  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8}, {holdMs: 50});
+  running.push(service);
+  return service;
+}
+
+afterEach(async () => {
+  await Promise.all(running.splice(0).map(service => service.stop()));
+});
+
+async function createWorld(service: Service): Promise<WorldResponse> {
+  const response = await fetch(`${service.url}/worlds`, {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({protocolVersion: PROTOCOL_VERSION, seed: DEV_SEED, profile: 'dev'}),
+  });
+  return (await response.json()) as WorldResponse;
+}
+
+async function connected(service: Service): Promise<{client: ProductClient; world: WorldResponse}> {
+  const world = await createWorld(service);
+  const client = new ProductClient({baseUrl: service.url, worldId: world.worldId});
+  await client.connect();
+  return {client, world};
+}
+
+const PATCH: ProductRef = {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']};
+
+function dig(worldId: string, editId: string): EditRequest {
+  return {
+    protocolVersion: PROTOCOL_VERSION,
+    worldId,
+    editId,
+    predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
+    schemaVersion: 1,
+    operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+  };
+}
+
+/** A product response the client can be pointed at, to prove it refuses a bad one. */
+function productResponse(bytes: Uint8Array, headers: Record<string, string>): Response {
+  return new Response(new Uint8Array(bytes), {status: 200, headers: {'content-type': 'application/octet-stream', ...headers}});
+}
+
+describe('fetching products', () => {
+  test('a product is only handed over when its bytes hash to what the service reported', async () => {
+    const service = start();
+    const {client, world} = await connected(service);
+
+    const result = await client.getProduct(PATCH);
+    expect(result.key).toBe(formatProductKey(planetKey(world.planetId, PATCH)));
+    expect(result.source).toBe('generated');
+    expect(result.contentHash).toBe(contentHash(result.bytes));
+    expect(result.product.type).toBe('patch');
+    expect(decodeProduct(result.bytes).type).toBe('patch');
+  });
+
+  test('without an index the client asks the service every time', async () => {
+    const service = start();
+    const {client} = await connected(service);
+    expect(client.indexLoaded).toBe(false);
+
+    await client.getProduct(PATCH);
+    const again = await client.getProduct(PATCH);
+    // The service's own cache answers; the client does not serve an unedited product it cannot
+    // vouch for, because a planet key is only right while the product is unedited.
+    expect(again.source).toBe('service-cache');
+    expect(client.fetchesFor(identityOf(PATCH))).toBe(2);
+  });
+
+  test('with an index loaded, a second fetch comes from the client cache and costs no round trip', async () => {
+    const service = start();
+    const {client} = await connected(service);
+    const stream = client.openEvents();
+    await Bun.sleep(50);
+    expect(client.indexLoaded).toBe(true);
+
+    await client.getProduct(PATCH);
+    const again = await client.getProduct(PATCH);
+    expect(again.source).toBe('client-cache');
+    expect(again.timing.queueMs).toBe(0);
+    expect(again.timing.generationMs).toBe(0);
+    expect(again.timing.transferMs).toBe(0);
+
+    const stats = client.stats();
+    expect(stats.cacheHits).toBe(1);
+    expect(stats.cacheMisses).toBe(1);
+    expect(stats.cacheHitRate).toBe(0.5);
+    expect(stats.cachedProducts).toBe(1);
+    expect(stats.bytesResident).toBe(again.bytes.length);
+    expect(stats.bytesReceived).toBe(again.bytes.length);
+    expect(client.fetchesFor(identityOf(PATCH))).toBe(1);
+    stream.close();
+  });
+
+  test('an index change drops what the client held for that product', async () => {
+    const service = start();
+    const {client, world} = await connected(service);
+    const stream = client.openEvents();
+    await Bun.sleep(50);
+    await client.getProduct(PATCH);
+    expect(client.stats().cachedProducts).toBe(1);
+
+    await fetch(`${service.url}/edits`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify(dig(world.worldId, 'edit-1')),
+    });
+    await Bun.sleep(100);
+
+    // The planet key is no longer the right key for this product, so it is gone from the cache.
+    expect(client.stats().cachedProducts).toBe(0);
+    expect(client.keyFor(PATCH)).toBe(formatProductKey(worldKey(world.worldId, PATCH, {epoch: 0, sequence: 1})));
+    stream.close();
+  });
+
+  test('the timing is split into queue, generation and transfer', async () => {
+    const service = start();
+    const {client} = await connected(service);
+    const result = await client.getProduct(PATCH);
+
+    expect(result.timing.queueMs).toBeGreaterThanOrEqual(0);
+    expect(result.timing.generationMs).toBeGreaterThanOrEqual(0);
+    expect(result.timing.transferMs).toBeGreaterThanOrEqual(0);
+    expect(result.timing.uploadMs).toBe(0);
+    expect(result.timing.totalMs).toBeCloseTo(
+      result.timing.queueMs + result.timing.generationMs + result.timing.transferMs,
+      6,
+    );
+
+    // An upload measured later belongs to the fetch that preceded it: one fetch, one timing.
+    expect(client.recordUpload(result.key, 2.5)).toBe(true);
+    const recorded = client.timings[client.timings.length - 1]!;
+    expect(recorded.uploadMs).toBe(2.5);
+    expect(recorded.totalMs).toBeCloseTo(result.timing.totalMs + 2.5, 6);
+    expect(client.timings.length).toBe(1);
+    expect(client.stats().cold.count).toBe(1);
+  });
+
+  test('a stale key is asked again with the key the service says is current', async () => {
+    const service = start();
+    const {client, world} = await connected(service);
+    await client.getProduct(PATCH);
+
+    // An edit made outside this client: its index does not know yet.
+    await fetch(`${service.url}/edits`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify(dig(world.worldId, 'edit-1')),
+    });
+
+    const result = await client.getProduct(PATCH);
+    expect(result.key).toBe(formatProductKey(worldKey(world.worldId, PATCH, {epoch: 0, sequence: 1})));
+    expect(client.revisionFor(identityOf(PATCH))).toEqual({epoch: 0, sequence: 1});
+    expect(client.keyFor(PATCH)).toBe(result.key);
+  });
+
+  test('the index a stream delivers keeps the keys current', async () => {
+    const service = start();
+    const {client, world} = await connected(service);
+    const messages: EventMessage[] = [];
+    const stream = client.openEvents({onMessage: message => messages.push(message)});
+    // Wait for the opening snapshot to be applied.
+    await Bun.sleep(50);
+    expect(messages[0]?.type).toBe('snapshot');
+
+    await fetch(`${service.url}/edits`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify(dig(world.worldId, 'edit-1')),
+    });
+    await Bun.sleep(100);
+
+    expect(messages.some(message => message.type === 'revision')).toBe(true);
+    expect(client.worldRevision).toEqual({epoch: 0, sequence: 1});
+    expect(client.keyFor(PATCH)).toBe(formatProductKey(worldKey(world.worldId, PATCH, {epoch: 0, sequence: 1})));
+    expect(client.editedBricks.length).toBeGreaterThan(0);
+    stream.close();
+  });
+
+  test('an edit posted through the client updates its index and caches what came back', async () => {
+    const service = start();
+    const {client} = await connected(service);
+
+    const response = await client.postEdit({
+      editId: 'edit-1',
+      predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
+      schemaVersion: 1,
+      operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+    });
+    expect(response.outcome.status).toBe('applied');
+    expect(client.worldRevision).toEqual({epoch: 0, sequence: 1});
+    expect(response.rebuiltProducts.length).toBeGreaterThan(0);
+
+    // The rebuilt product is already in the client cache, so asking again costs nothing.
+    const result = await client.getProduct(PATCH);
+    const rebuilt = response.rebuiltProducts.find(product => product.key === result.key);
+    expect(rebuilt).toBeDefined();
+    expect(result.source).toBe('client-cache');
+    expect(result.contentHash).toBe(rebuilt!.contentHash);
+    expect(client.stats().bytesSent).toBeGreaterThan(0);
+  });
+
+  test('an aborted fetch rejects and leaves nothing half-cached', async () => {
+    const service = start();
+    const {client} = await connected(service);
+    const controller = new AbortController();
+    const pending = client.getProduct(PATCH, {signal: controller.signal});
+    controller.abort();
+    await expect(pending).rejects.toThrow();
+    expect(client.stats().cachedProducts).toBe(0);
+  });
+
+  test('it refuses to key a product before it has connected', () => {
+    const client = new ProductClient({baseUrl: 'http://127.0.0.1:1', worldId: 'world-1'});
+    expect(() => client.keyFor(PATCH)).toThrow(/connected/);
+  });
+});
+
+describe('what the client refuses', () => {
+  /** A client whose fetch is replaced by one that answers with a chosen response. */
+  function clientWith(response: (key: string) => Response): ProductClient {
+    const fake = (input: RequestInfo | URL): Promise<Response> => {
+      const url = new URL(String(input));
+      const key = url.searchParams.get('key') ?? '';
+      if (url.pathname === '/worlds/world-1') {
+        return Promise.resolve(
+          Response.json({
+            protocolVersion: PROTOCOL_VERSION,
+            worldId: 'world-1',
+            planetId: 'a'.repeat(64),
+            profile: 'dev',
+            dev: true,
+            generatorVersion: '0.1.0',
+            seed: 'AQID',
+            worldRevision: {epoch: 0, sequence: 0},
+            latestEditId: null,
+          }),
+        );
+      }
+      return Promise.resolve(response(key));
+    };
+    // The platform fetch carries members this stand-in has no use for; only the call matters here.
+    return new ProductClient({
+      baseUrl: 'http://service.test',
+      worldId: 'world-1',
+      fetch: fake as unknown as typeof fetch,
+    });
+  }
+
+  const bytes = encodeProduct(
+    generatePlaceholderProduct({
+      ref: PATCH,
+      seed: Uint8Array.of(1, 2, 3),
+      generatorVersion: '0.1.0',
+      parameters: DEV_PARAMETERS,
+      edits: {digs: [], fluids: []},
+    }),
+  );
+  const key = formatProductKey(planetKey('a'.repeat(64), PATCH));
+
+  test('bytes that do not hash to the reported hash', async () => {
+    const client = clientWith(() => productResponse(bytes, {[HEADERS.productHash]: 'b'.repeat(64), [HEADERS.productKey]: key}));
+    await client.connect();
+    await expect(client.getProduct(PATCH)).rejects.toThrow(/hashes to/);
+  });
+
+  test('an answer for another key', async () => {
+    const other = formatProductKey(planetKey('a'.repeat(64), {...PATCH, id: {face: 0, level: 1, x: 0, y: 0}}));
+    const client = clientWith(() =>
+      productResponse(bytes, {[HEADERS.productHash]: contentHash(bytes), [HEADERS.productKey]: other}),
+    );
+    await client.connect();
+    await expect(client.getProduct(PATCH)).rejects.toThrow(/instead of/);
+  });
+
+  test('an answer carrying a different product', async () => {
+    const client = clientWith(() =>
+      productResponse(bytes, {[HEADERS.productHash]: contentHash(bytes), [HEADERS.productKey]: key}),
+    );
+    await client.connect();
+    await expect(client.getProduct({...PATCH, channels: ['height']})).rejects.toThrow(/instead of/);
+  });
+
+  test('a stale answer the service will not resolve', async () => {
+    const client = clientWith(() =>
+      Response.json({protocolVersion: PROTOCOL_VERSION, error: 'stale', currentKey: 'not a key'}, {status: 409}),
+    );
+    await client.connect();
+    await expect(client.getProduct(PATCH)).rejects.toThrow(/refused the key/);
+  });
+});
