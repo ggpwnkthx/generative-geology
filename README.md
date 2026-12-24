@@ -36,6 +36,7 @@ The build began with [sprint 01](sprints/01-tooling-and-skeletons.md): a workspa
 
 ```
 bun install
+bun run dev              # the service and the viewer together, with a status summary
 bun run typecheck        # tsc, one project per package
 bun run lint             # eslint
 bun run numbers:check    # the four generated numbers tables and the sprint claims
@@ -48,6 +49,13 @@ bun run dev:viewer       # http://localhost:5173/
 ```
 
 Requires Bun 1.5.0. With both dev servers running, the viewer proxies `/api` to the service and shows its health in the overlay.
+
+`bun run dev` starts both dev servers with their output prefixed, prints where the project is at —
+the branch, the sprint statuses read from `sprints/README.md`, and the startup self-test on this
+machine — waits until the service answers `/health`, then prints the URLs to open. Ctrl-C stops
+both. It reads `PGS_HOST` and `PGS_PORT` like the service does, and the viewer's proxy follows
+them; `PGS_PORT=9000 bun run dev` moves the whole stack. If the port is already taken it says so
+and starts nothing.
 
 | Path | What it is |
 |---|---|

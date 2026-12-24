@@ -4,6 +4,7 @@ A Vite + Three.js page. In this sprint it draws a placeholder sphere, orbits a c
 and reads the fixed development seed from the core. It generates nothing.
 
 ```
+bun run dev            # from the repository root: the service and the viewer together
 bun run dev:viewer     # http://localhost:5173/
 bun run build          # static build in dist/viewer/
 ```

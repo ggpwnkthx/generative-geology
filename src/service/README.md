@@ -4,6 +4,7 @@ The authoritative Bun generation service. In this sprint it is a skeleton: an HT
 health endpoint and a worker pool that runs one kind of job and returns its result.
 
 ```
+bun run dev                    # from the repository root: the service and the viewer together
 bun run dev:service            # http://127.0.0.1:8787, restarts on change
 curl http://127.0.0.1:8787/health
 curl -X POST http://127.0.0.1:8787/jobs -H 'content-type: application/json' \
