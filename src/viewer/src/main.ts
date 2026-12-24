@@ -236,5 +236,8 @@ async function start(): Promise<void> {
 }
 
 start().catch((error: unknown) => {
+  // On the page and in the console: a startup failure the developer cannot see in devtools is a
+  // failure they have to guess at.
+  console.error('the viewer could not start', error);
   overlay.textContent = `the viewer could not start: ${(error as Error).message}`;
 });
