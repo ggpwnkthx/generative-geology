@@ -12,13 +12,13 @@ import {
   type ProductRef,
   type WorldResponse,
 } from '@planet/protocol';
-import {startService, type Service} from '@planet/service';
+import {startService, type Service, type ServiceOptions} from '@planet/service';
 
 const running: Service[] = [];
-function start(eventsKeepAliveMs = 20_000): Service {
+function start(eventsKeepAliveMs = 20_000, options: ServiceOptions = {}): Service {
   const service = startService(
     {host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8},
-    {eventsKeepAliveMs, holdMs: 50},
+    {eventsKeepAliveMs, holdMs: 50, ...options},
   );
   running.push(service);
   return service;
@@ -226,6 +226,39 @@ describe('live updates', () => {
     expect((await reader.until('keep-alive')).type).toBe('keep-alive');
     await reader.cancel();
   });
+
+  test('a silent stream outlives the idle timeout, and still carries the next edit', async () => {
+    // No keep-alive comes in time to help: only the stream's exemption can keep it open.
+    const service = start(60_000, {idleTimeoutSeconds: 1});
+    const world = await createWorld(service);
+    const reader = new EventReader(await openStream(service, world.worldId));
+    await reader.message(); // the snapshot
+
+    // Another connection, opened after the stream, asks for one it is refused and is then left
+    // alone. A refusal earns no exemption, so the service closes it for being idle; and by then
+    // the timeout has run out for the stream as well.
+    await new Promise<void>((resolve, reject) => {
+      Bun.connect({
+        hostname: '127.0.0.1',
+        port: service.port,
+        socket: {
+          open: socket => void socket.write('GET /events?worldId=nope HTTP/1.1\r\nHost: localhost\r\n\r\n'),
+          data: () => {},
+          close: () => resolve(),
+        },
+      }).catch(reject);
+    });
+
+    await fetch(`${service.url}/edits`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify(dig(world.worldId, 'edit-1')),
+    });
+    const revision = await reader.until('revision');
+    if (revision.type !== 'revision') throw new Error('expected a revision event');
+    expect(revision.worldRevision).toEqual({epoch: 0, sequence: 1});
+    await reader.cancel();
+  }, 20_000);
 
   test('old events are never replayed to a stream that opens later', async () => {
     const service = start(20);
