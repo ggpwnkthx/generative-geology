@@ -7,9 +7,7 @@ import {buildBoard, type HostReport, type Result} from '../../src/viewer/checks/
 import {PAGE_CHECKS} from '../../src/viewer/checks/browser.ts';
 import {EVIDENCE} from '../../src/viewer/checks/evidence.ts';
 import {acceptanceItems, parsePlan, readySprints} from '../../src/viewer/checks/plan.ts';
-import {globeGeometry} from '../../src/viewer/src/globe.ts';
 import {readJunit, testGroups} from '../../tools/checks/host.ts';
-import {slicePatch} from './patches.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const FILES = Object.fromEntries(
@@ -119,23 +117,4 @@ describe('the host runner', () => {
     expect(Object.keys(results)).toEqual(['a', 'b', 'c']);
     expect([results['a']!.state, results['b']!.state, results['c']!.state]).toEqual(['pass', 'fail', 'fail']);
   });
-});
-
-test('a patch lies on the front of the globe, clear of it even at the bottom of the sea, and faces outwards', () => {
-  const product = slicePatch({face: 0, level: 0, x: 0, y: 0}, 8);
-  // Most of this face is sea, so its ground lies kilometres below the planet's radius.
-  expect(Math.min(...product.height!)).toBeLessThan(-4_000);
-  const {positions, indices} = globeGeometry(product, 1);
-  const point = (index: number): [number, number, number] => [positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!];
-  for (let index = 0; index < positions.length / 3; index++) {
-    expect(Math.hypot(...point(index))).toBeGreaterThan(1);
-    expect(point(index)[2]).toBeGreaterThan(0);
-  }
-  // The signed volume a triangle makes with the globe's centre is positive when it faces outwards.
-  for (let at = 0; at < indices.length; at += 3) {
-    const [a, b, c] = [point(indices[at]!), point(indices[at + 1]!), point(indices[at + 2]!)];
-    const volume =
-      a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-    expect(volume).toBeGreaterThan(0);
-  }
 });

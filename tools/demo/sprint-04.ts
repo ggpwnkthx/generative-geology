@@ -138,7 +138,6 @@ console.log('7. no clock, environment or core count');
 const sources = [
   ...readdirSync(join(REPO_ROOT, 'src/core/partition')).map(name => join(REPO_ROOT, 'src/core/partition', name)),
   join(REPO_ROOT, 'src/viewer/debug/partition.ts'),
-  join(REPO_ROOT, 'src/viewer/src/globe.ts'),
 ];
 const findings = sources.flatMap(file => scanForbiddenOperations(readFileSync(file, 'utf8'), relative(REPO_ROOT, file)));
 check(findings.length === 0, `${sources.length} files of the partition and its drawing use only allowed operations`);
@@ -164,7 +163,7 @@ check(
   piece.bricks.length > 0,
   `${piece.bricks.length} bricks of ${brickMeters(RELEASE_PARAMETERS)} m around ${brickIdToString(piece.middle)}, where faces 0, 1 and 4 meet`,
 );
-console.log('      to see them: bun run dev, then ?debug=faces,ids,neighbors,face-diagonals,bricks or keys 1 to 4 and 8');
+console.log('      to see them: bun run dev, then ?debug=faces,ids,neighbors,face-diagonals,bricks or keys 1 to 4 and 8, and zoom out');
 
 console.log('');
 if (failed) {

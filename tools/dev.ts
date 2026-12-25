@@ -293,7 +293,7 @@ if (health === null) {
   console.log(`  events   curl -N 'http://${HOST}:${PORT}/events?worldId=<worldId>'`);
   console.log('           the world line answers with the worldId and planetId the other two take');
   console.log('');
-  console.log('also: bun run demo · bun run demo:02 · bun run demo:03 · bun run demo:04 · bun run test · bun run numbers:check');
+  console.log('also: bun run demo · bun run demo:02 · bun run demo:03 · bun run demo:04 · bun run demo:06 · bun run test · bun run numbers:check');
   console.log('Ctrl-C stops everything.');
   hostChecks.run();
 }

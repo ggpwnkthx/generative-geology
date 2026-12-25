@@ -3,7 +3,7 @@
 // Each returns what it found and throws when an acceptance item does not hold. Checks that edit
 // create worlds of their own, so nothing here changes the world on screen. The viewer still
 // generates nothing: products come from the service, and the kernel runs only on test vectors.
-import {ProductClient, type ProductResult} from '@planet/client';
+import {ProductClient} from '@planet/client';
 import {
   BRICK_CHANNELS,
   cellAt,
@@ -17,7 +17,6 @@ import {
   selfTest,
   SELFTEST_HASH,
   sumInTotalOrder,
-  type PatchId,
   type ProfileName,
 } from '@planet/core';
 import {EDIT_SCHEMA_VERSION, HEADERS, identityText, PROTOCOL_VERSION, refText, type EditRequest, type ProductRef, type WorldResponse} from '@planet/protocol';
@@ -26,19 +25,23 @@ import {CAMERA_PATHS, pathHash} from '../../../tests/fixtures/camera-paths/index
 import {OPENED, OPENING, WIDENING} from '../../../tests/fixtures/slice/sites.ts';
 import {evaluateVector, VECTORS} from '../../../tests/numerics/vectors.ts';
 import {CameraPathPlayer} from '../src/camera-path.ts';
-import {fromScene} from '../src/globe.ts';
+import type {Digger} from '../streaming/digging.ts';
+import type {FixedLevelStream} from '../streaming/stream.ts';
+import type {SliceView} from '../streaming/view.ts';
 import {checkAreas, checkBrickIds, checkCreases, checkNeighbors, checkRoundTrip, checkSharedPoints} from './partition.ts';
+import {checkCutOffs, checkJoins, checkPlaces, checkViewerDig, checkWalls} from './slice.ts';
 
 /** What the page has on screen, for the checks that are about the page itself. */
 export type Shown = {
   readonly client: ProductClient;
-  readonly requested: readonly PatchId[];
-  readonly drawn: readonly ProductResult[];
-  /** The vertices each patch was drawn with on the globe, in scene axes around its centre. */
-  readonly onGlobe: readonly {readonly id: PatchId; readonly positions: Float32Array}[];
+  readonly stream: FixedLevelStream;
+  readonly view: SliceView;
+  readonly digger: Digger;
+  /** True when everything around the place has come and is drawn. */
+  readonly ready: () => boolean;
   readonly overlayText: () => string;
-  /** Triangles in the first complete frame, as the renderer counted them. */
-  readonly triangles: number;
+  /** Triangles in the last frame, as the renderer counted them. */
+  readonly triangles: () => number;
 };
 
 export type PageContext = {
@@ -121,12 +124,18 @@ const dig = (editId: string, predecessor: Edit['predecessor'], operation = OPENI
   operation,
 });
 
-async function until(condition: () => boolean, failure: string): Promise<void> {
-  const deadline = performance.now() + 5000;
+async function until(condition: () => boolean, failure: string, withinMs = 5_000): Promise<void> {
+  const deadline = performance.now() + withinMs;
   while (!condition()) {
     must(performance.now() < deadline, failure);
     await new Promise(resolve => setTimeout(resolve, 20));
   }
+}
+
+/** Waits for the ground around the place the page opened on. The repository's checks may be running beside it. */
+async function drawnAround({stream, ready}: Shown): Promise<void> {
+  await until(ready, 'the slice was not on screen in 2 minutes', 120_000);
+  must(stream.status.failed === 0, `${stream.status.failed} products could not be had`);
 }
 
 /** Everything a client can observe in one short conversation, apart from the random world id. */
@@ -238,17 +247,21 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
   },
   {
     id: 'world',
-    run({shown}) {
-      must(shown.drawn.length === shown.requested.length, `${shown.drawn.length} of ${shown.requested.length} patches were drawn`);
-      let quads = 0;
-      for (const result of shown.drawn) {
-        must(result.product.type === 'patch', 'a drawn product is not a patch');
+    async run({shown}) {
+      await drawnAround(shown);
+      const {stream, view} = shown;
+      const [patches, bricks] = [stream.loadedPatches, stream.loadedBricks];
+      must(patches.length === stream.plan.patches.size, `${patches.length} of ${stream.plan.patches.size} patches came`);
+      must(view.patches.size === patches.length, `${view.patches.size} of ${patches.length} patches are drawn`);
+      for (const {product, result} of [...patches, ...bricks]) {
         // Encoding what is on screen again ties the picture, not only the download, to the hash.
-        must(contentHash(encodeProduct(result.product)) === result.contentHash, `${result.key} is not what the service hashed`);
-        quads += result.product.quads ** 2;
+        must(contentHash(encodeProduct(product)) === result.contentHash, `${result.key} is not what the service hashed`);
       }
-      must(shown.triangles >= quads * 2, `the first frame drew ${shown.triangles} triangles, fewer than the patches have`);
-      return `${shown.drawn.length} patches on screen (${(quads * 2).toLocaleString('en')} triangles), every hash matching the service's`;
+      must(shown.triangles() > 10_000, `the last frame drew ${shown.triangles()} triangles`);
+      return (
+        `${patches.length} patches and ${bricks.length} bricks around the place, every hash matching the service's; ` +
+        `${shown.triangles().toLocaleString('en')} triangles in view`
+      );
     },
   },
   {
@@ -359,25 +372,32 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
   },
   {
     id: 'globe',
-    run({shown}) {
-      must(shown.onGlobe.length === shown.requested.length, `${shown.onGlobe.length} of ${shown.requested.length} patches are on the globe`);
-      let points = 0;
-      for (const {id, positions} of shown.onGlobe) {
-        const samples = Math.sqrt(positions.length / 3);
-        // Not the outermost vertices: they are on the cell's sides, and a float cannot say which side of one.
-        for (let row = 1; row < samples - 1; row += 3) {
-          for (let column = 1; column < samples - 1; column += 3) {
-            const at = (row * samples + column) * 3;
-            const owner = cellAt(fromScene(positions[at]!, positions[at + 1]!, positions[at + 2]!), id.level);
-            must(
-              owner.face === id.face && owner.x === id.x && owner.y === id.y,
-              `patch ${id.face}.${id.level}.${id.x}.${id.y} is drawn over cell ${owner.face}.${owner.level}.${owner.x}.${owner.y}`,
-            );
-            points++;
-          }
-        }
-      }
-      return `${shown.onGlobe.length} patches lie on the globe inside their own cells, at ${points.toLocaleString('en')} vertices`;
+    async run({shown}) {
+      await drawnAround(shown);
+      return checkPlaces(shown.stream, shown.view);
+    },
+  },
+  {
+    id: 'slice-cut-offs',
+    async run({shown}) {
+      await drawnAround(shown);
+      return `${checkCutOffs(shown.stream)}; ${checkJoins(shown.stream, shown.view)}`;
+    },
+  },
+  {
+    id: 'slice-caves',
+    async run({shown}) {
+      await drawnAround(shown);
+      return checkWalls(shown.stream, shown.view);
+    },
+  },
+  {
+    id: 'viewer-dig',
+    async run({baseUrl, shown}) {
+      // In a world of its own, seen by a stream and a view like those of the page.
+      const {worldId} = await createWorld(baseUrl, 'dev');
+      const session = (await (await fetch(`${baseUrl}/auth/session`)).json()) as {userId: string};
+      return checkViewerDig({baseUrl, worldId, userId: session.userId, place: shown.stream.plan.centre});
     },
   },
   {id: 'partition-round-trip', run: checkRoundTrip},

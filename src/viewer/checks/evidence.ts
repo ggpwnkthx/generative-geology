@@ -106,6 +106,30 @@ export const EVIDENCE: Readonly<Record<string, readonly Evidence[]>> = {
       tests: ['tests/contracts/core-platform.test.ts', 'tests/viewer/partition.test.ts'],
     },
   ],
+  '06': [
+    {
+      item: 'The slice generates and draws locally',
+      page: ['world', 'globe', 'slice-cut-offs', 'slice-caves'],
+      tests: ['tests/viewer/streaming.test.ts', 'tests/service/products.test.ts'],
+    },
+    {item: 'Every stage declares an amplitude limit', tests: ['tests/terrain/stages.test.ts']},
+    {
+      item: 'The cave and the flooded cavity come from',
+      page: ['slice-caves'],
+      tests: ['tests/deposits/caves.test.ts', 'tests/terrain/slice-fixture.test.ts'],
+    },
+    {
+      item: 'The reloaded tunnel is unchanged',
+      page: ['viewer-dig'],
+      tests: ['tests/persistence/restart.test.ts'],
+      limit: 'the page digs a tunnel and draws it; the restart is the test file, and `bun run demo:06`',
+    },
+    {item: 'The fixture is small enough to regenerate', tests: ['tests/terrain/slice-fixture.test.ts']},
+    {
+      item: "The fixture's dev parameters match",
+      tests: ['tests/terrain/slice-fixture.test.ts', 'tests/drainage/refinement.test.ts'],
+    },
+  ],
 };
 
 /** The evidence for one item, or undefined when nobody has said what proves it. */

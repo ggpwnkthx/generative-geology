@@ -17,5 +17,7 @@ export function slicePatch(id: PatchId, quads: number): PatchProduct {
     quads,
     height: Float64Array.from(kept, at => patch.height![at]!),
     material: Uint8Array.from(kept, at => patch.material![at]!),
+    // Thinned, an edge would no longer be the coarser level's.
+    coarserEdges: null,
   };
 }

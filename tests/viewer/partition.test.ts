@@ -1,10 +1,8 @@
-// What the debug modes and the globe draw, held against the partition itself: every line and every
-// vertex must lie in the cell, on the face or along the brick it is drawn for.
+// What the partition's debug modes draw, held against the partition itself: every line must lie in the cell, on the face or along the brick it is drawn for.
 import {describe, expect, test} from 'bun:test';
 import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {
-  DEV_PARAMETERS,
   DIRECTIONS,
   FACE_COUNT,
   RELEASE_PARAMETERS,
@@ -30,6 +28,7 @@ import {
 } from '../../src/viewer/checks/partition.ts';
 import {
   FACE_COLORS,
+  LINE_LIFT_METERS,
   SHOWN_LEVEL,
   brickPiece,
   cellStrokes,
@@ -39,10 +38,8 @@ import {
   neighborLinks,
   partitionObjects,
 } from '../../src/viewer/debug/partition.ts';
-import {fromScene, globeGeometry, toScene} from '../../src/viewer/src/globe.ts';
 import {scanForbiddenOperations} from '../../tools/lint/forbidden-ops/index.ts';
-import {RADIUS, angleBetween, cross, dot} from '../partition/helpers.ts';
-import {slicePatch} from './patches.ts';
+import {RADIUS, angleBetween} from '../partition/helpers.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const name = (id: PatchId): string => patchIdToString(id);
@@ -207,66 +204,22 @@ describe('the brick lattice', () => {
   });
 });
 
-/** The points of a drawn object. The renderer's package belongs to the viewer, so its types are not named here. */
-function drawnPoints(object: unknown): Vec3[] {
-  const {array} = (object as {geometry: {getAttribute(name: string): {array: ArrayLike<number>}}}).geometry.getAttribute('position');
-  return Array.from({length: array.length / 3}, (_unused, at) => ({x: array[at * 3]!, y: array[at * 3 + 1]!, z: array[at * 3 + 2]!}));
-}
-
-describe('in the scene', () => {
-  test('scene axes are a rotation of the planet frame, with north up and face 0 to the front', () => {
-    expect(toScene({x: 1, y: 0, z: 0})).toEqual([0, 0, 1]);
-    expect(toScene({x: 0, y: 0, z: 1})).toEqual([0, 1, 0]);
-    const [x, y, z] = [{x: 1, y: 0, z: 0}, {x: 0, y: 1, z: 0}, {x: 0, y: 0, z: 1}].map(axis => {
-      const [a, b, c] = toScene(axis);
-      return {x: a, y: b, z: c};
-    }) as [Vec3, Vec3, Vec3];
-    expect(dot(cross(x, y), z)).toBe(1);
-    expect(fromScene(...toScene({x: 1, y: 2, z: 3}))).toEqual({x: 1, y: 2, z: 3});
-  });
-
-  test('the lines on the globe clear the highest ground a patch has', () => {
-    const product = slicePatch({face: 0, level: 0, x: 0, y: 0}, 32);
-    const {positions} = globeGeometry(product, 1);
-    let highest = 0;
-    for (let at = 0; at < positions.length; at += 3) {
-      highest = Math.max(highest, Math.hypot(positions[at]!, positions[at + 1]!, positions[at + 2]!));
-    }
-    const [globe] = partitionObjects(['faces', 'ids'], 1, [0, 0, 0], DEV_PARAMETERS);
-    for (const point of drawnPoints(globe)) expect(length(point)).toBeGreaterThan(highest);
-  });
-
-  test('the magnified bricks keep their shape, beside the globe', () => {
-    const [ring, , piece] = partitionObjects(['bricks'], 1, [-1.6, 0, 0], DEV_PARAMETERS);
-    expect(ring!.position.x).toBe(-1.6);
-    const points = drawnPoints(piece);
-    const sides = Array.from({length: 12 * brickPiece(DEV_PARAMETERS).bricks.length}, (_unused, index) => {
-      const [a, b] = [points[2 * index]!, points[2 * index + 1]!];
-      return length({x: b.x - a.x, y: b.y - a.y, z: b.z - a.z});
-    });
-    expect(Math.min(...sides)).toBeCloseTo(0.09, 6);
-    expect(Math.max(...sides)).toBeCloseTo(0.09, 6);
-  });
-});
-
-test('a patch lies on the globe inside its own cell, on every face, and faces outwards', () => {
-  for (const id of [...cellsAt(1), {face: 4, level: 2, x: 3, y: 0}, {face: 5, level: 5, x: 0, y: 17}]) {
-    const quads = 8;
-    const {positions, indices} = globeGeometry(slicePatch(id, quads), 1);
-    const point = (index: number): Vec3 => fromScene(positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!);
-    for (let row = 0; row <= quads; row++) {
-      for (let column = 0; column <= quads; column++) {
-        const here = point(row * (quads + 1) + column);
-        expect(angleBetween(here, cellPoint(id, column / quads, row / quads))).toBeLessThan(1e-6);
-        const inside = row > 0 && row < quads && column > 0 && column < quads;
-        if (inside) expect(name(cellAt(here, id.level))).toBe(name(id));
-      }
-    }
-    for (let at = 0; at < indices.length; at += 3) {
-      const [a, b, c] = [point(indices[at]!), point(indices[at + 1]!), point(indices[at + 2]!)];
-      expect(dot(a, cross(b, c))).toBeGreaterThan(0);
-    }
-  }
+test('the lines are placed on the planet itself, above its ground, and the bricks where they are', () => {
+  type Buffers = {geometry: {getAttribute(name: string): {array: ArrayLike<number>}}};
+  const ends = (placed: {object: unknown; anchor: Vec3}): Vec3[] => {
+    const {array} = (placed.object as Buffers).geometry.getAttribute('position');
+    return Array.from({length: array.length / 3}, (_unused, at) => ({
+      x: placed.anchor.x + array[at * 3]!,
+      y: placed.anchor.y + array[at * 3 + 1]!,
+      z: placed.anchor.z + array[at * 3 + 2]!,
+    }));
+  };
+  const globe = partitionObjects(['faces', 'ids'], RELEASE_PARAMETERS).flatMap(ends);
+  expect(globe.length).toBeGreaterThan(1_000);
+  for (const point of globe) expect(Math.abs(length(point) - RADIUS - LINE_LIFT_METERS)).toBeLessThan(2);
+  const piece = partitionObjects(['bricks'], RELEASE_PARAMETERS).flatMap(ends);
+  const near = piece.filter(point => Math.abs(length(point) - RADIUS) < 200);
+  expect(near.length).toBeGreaterThanOrEqual(24 * brickPiece(RELEASE_PARAMETERS).bricks.length);
 });
 
 test('the checks the page and the demo share hold here too', () => {
@@ -275,9 +228,13 @@ test('the checks the page and the demo share hold here too', () => {
   }
 });
 
-test('the drawing reads no clock, environment or core count, and keeps to the numeric policy', () => {
-  for (const file of ['src/viewer/debug/partition.ts', 'src/viewer/src/globe.ts']) {
-    const source = readFileSync(join(ROOT, file), 'utf8');
-    expect(scanForbiddenOperations(source, file)).toEqual([]);
+test('the partition drawing keeps to the numeric policy, and what places the ground reads no clock, environment or core count', () => {
+  const findings = (file: string): ReturnType<typeof scanForbiddenOperations> =>
+    scanForbiddenOperations(readFileSync(join(ROOT, file), 'utf8'), file);
+  expect(findings('src/viewer/debug/partition.ts')).toEqual([]);
+  // These draw numbers the core made and hash nothing, so `Math` and iteration order are theirs to use.
+  for (const name of ['plan', 'patch-geometry', 'brick-geometry', 'ground', 'colors']) {
+    const file = `src/viewer/streaming/${name}.ts`;
+    expect(findings(file).filter(({kind}) => kind !== 'math' && kind !== 'order')).toEqual([]);
   }
 });

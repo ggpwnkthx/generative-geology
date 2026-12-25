@@ -1,34 +1,48 @@
 // The viewer: it draws what the service sends and generates nothing.
 //
-// A page load creates a dev world (unless the URL names one), connects the client to it, fetches the
-// sixteen level 2 patches of face 0, verifies their hashes, draws them, and reports what that cost in the
-// stats overlay. The debug modes and the camera-path replay are available on a loopback origin only.
-import {brickIdToString, brickMeters, DEV_SEED, profileParameters, type PatchId, type ProfileParameters} from '@planet/core';
-import {ProductClient, type ProductResult} from '@planet/client';
-import {HEADERS, PROTOCOL_VERSION, type ProductRef, type WorldResponse} from '@planet/protocol';
+// A page load creates a dev world (unless the URL names one), connects the client to it, streams the
+// ground and the bricks around one place at a fixed level (../streaming), draws them where they are on
+// the planet, and reports what that cost in the stats overlay. Digging goes through the edit queue.
+// The debug modes and the camera-path replay are available on a loopback origin only.
+import {
+  cellAt,
+  cellPoint,
+  patchIdToString,
+  DEV_SEED,
+  PATCH_CHANNELS,
+  pointDirection,
+  profileParameters,
+  unitVector,
+  type ProfileParameters,
+  type Vec3,
+} from '@planet/core';
+import {ProductClient} from '@planet/client';
+import {HEADERS, PROTOCOL_VERSION, type WorldResponse} from '@planet/protocol';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {brickPiece} from '../debug/partition.ts';
-import {buildDebugGroup, type DebugTile} from '../debug/scene.ts';
+import {debugObjects} from '../debug/scene.ts';
 import {DEBUG_MODES, debugAllowed, formatDebugModes, parseDebugModes, toggleDebugMode} from '../debug/modes.ts';
 import {FrameTimes} from '../overlay/frame-time.ts';
 import {GpuTimer} from '../overlay/gpu-time.ts';
 import {formatOverlay, type OverlayStats} from '../overlay/stats.ts';
+import {Digger, DIG_INTERVAL_MS} from '../streaming/digging.ts';
+import {heightOn} from '../streaming/ground.ts';
+import {groundDistance, REACH_METERS} from '../streaming/plan.ts';
+import {FixedLevelStream} from '../streaming/stream.ts';
+import {positionAt, SliceView} from '../streaming/view.ts';
 import {CameraPathPlayer, ORBIT_PATH} from './camera-path.ts';
-import {globeGeometry} from './globe.ts';
-import {describePlaceholderPlanet} from './placeholder-planet.ts';
-import {tileGeometry, tilePlacement, type TileGeometry} from './tiles.ts';
-
-/** The vertices a patch was drawn with on the globe, for the checks. */
-type PatchOnGlobe = {readonly id: PatchId; readonly positions: Float32Array};
+import {formatPlace, parseLevel, parsePlace} from './place.ts';
 
 const params = new URLSearchParams(location.search);
 const requestedWorld = params.get('world');
 const requestedPath = params.get('path');
+const BASE_URL = './api';
 
-// The fixed development seed. Nothing in the viewer generates planet data: the bare globe is a
-// stand-in for ground the service cannot generate yet, and the patches it does generate lie on it.
-const planet = describePlaceholderPlanet(DEV_SEED);
+/**
+ * The time a frame may spend on building meshes, in milliseconds: half of what the last one took, within
+ * these bounds. A slow graphics card then does not make the ground come slowly as well.
+ */
+const BUILD_MS = {least: 8, most: 100};
 
 const container = document.getElementById('app');
 const overlayElement = document.getElementById('overlay');
@@ -36,227 +50,170 @@ if (container === null || overlayElement === null) throw new Error('index.html i
 const app: HTMLElement = container;
 const overlay: HTMLElement = overlayElement;
 
-const renderer = new THREE.WebGLRenderer({antialias: true});
+// Logarithmic depth: one picture holds a cave wall at arm's length and the planet's far side.
+const renderer = new THREE.WebGLRenderer({antialias: true, logarithmicDepthBuffer: true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(app.clientWidth, app.clientHeight);
 app.append(renderer.domElement);
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x05070c);
-
-const camera = new THREE.PerspectiveCamera(45, app.clientWidth / app.clientHeight, 0.1, 100);
-
+/** The camera the controls move, in the scene's axes. What is drawn is drawn from the origin: see view.ts. */
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 5e7);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.minDistance = 0.4;
-controls.maxDistance = 12;
+controls.minDistance = 1;
+controls.maxDistance = 4e7;
 
-/** Points the camera at the globe and the tile sheet, far enough back for both to fit. */
-function frameScene(): void {
-  const halfWidth = 1.9;
-  const halfHeight = 1.4;
-  const half = Math.tan((camera.fov * Math.PI) / 360);
-  const distance = Math.max(halfHeight / half, halfWidth / (half * camera.aspect)) + 0.6;
-  controls.target.set(-1, 0, 0);
-  camera.position.set(-1, 0.5, distance);
-  controls.update();
-}
-frameScene();
-
-const GLOBE_CENTER: readonly [number, number, number] = [-1.6, 0, 0];
-
-const globe = new THREE.Mesh(
-  new THREE.IcosahedronGeometry(planet.radius, planet.detail),
-  new THREE.MeshStandardMaterial({color: planet.color, flatShading: true, roughness: 0.85, metalness: 0.05}),
-);
-globe.position.set(...GLOBE_CENTER);
-scene.add(globe);
-scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x1a1410, 0.9));
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(4, 3, 5);
-scene.add(sun);
+/** What the last frame showed. Resizing the canvas empties it. */
+let shown = '';
 
 function fitCanvas(): void {
+  shown = '';
   camera.aspect = app.clientWidth / Math.max(1, app.clientHeight);
   camera.updateProjectionMatrix();
   renderer.setSize(app.clientWidth, app.clientHeight);
 }
 window.addEventListener('resize', fitCanvas);
-
-// The tiles the page has drawn, and the debug group built from them.
-const tiles = new THREE.Group();
-scene.add(tiles);
-let debugGroup: THREE.Group | null = null;
-let debugModes = parseDebugModes(params.get('debug'));
-let debugUsable = false;
-/** What the brick lattice's line in the overlay says; empty while the mode is off. */
-let bricksLine = '';
-const drawn: DebugTile[] = [];
-const drawnProducts: ProductResult[] = [];
-const drawnKeys = new Map<string, string>();
-const onGlobe: PatchOnGlobe[] = [];
+fitCanvas();
 
 const frameTimes = new FrameTimes();
 const gpuTimer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
 
-/** Fetches the service's health, which is also what says whether the debug modes may be used. */
-async function serviceHealth(): Promise<{debug?: {allowed?: boolean}}> {
-  const response = await fetch('./api/health');
-  if (!response.ok) throw new Error(`the service answered ${response.status} for its health`);
-  return (await response.json()) as {debug?: {allowed?: boolean}};
+/** Reads JSON from the service, or says what it was asked for and answered. */
+async function readService<T>(path: string, what: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${BASE_URL}${path}`, init);
+  if (!response.ok) throw new Error(`the service answered ${response.status} for ${what}`);
+  return (await response.json()) as T;
 }
 
-/** Creates the dev world this page draws, unless the URL already names one. */
-async function worldFor(): Promise<WorldResponse> {
-  if (requestedWorld !== null) {
-    const response = await fetch(`./api/worlds/${encodeURIComponent(requestedWorld)}`);
-    if (!response.ok) throw new Error(`the service answered ${response.status} for world ${requestedWorld}`);
-    return (await response.json()) as WorldResponse;
-  }
-  const response = await fetch('./api/worlds', {
+/** The dev world this page draws: a new one, unless the URL already names one. */
+function worldFor(): Promise<WorldResponse> {
+  if (requestedWorld !== null) return readService(`/worlds/${encodeURIComponent(requestedWorld)}`, `world ${requestedWorld}`);
+  return readService('/worlds', 'a new world', {
     method: 'POST',
     // A service with sign-in refuses a POST without the last one, which another site cannot send.
     headers: {'content-type': 'application/json', [HEADERS.request]: '1'},
     body: JSON.stringify({protocolVersion: PROTOCOL_VERSION, seed: DEV_SEED, profile: 'dev'}),
   });
-  if (!response.ok) throw new Error(`the service answered ${response.status} while creating a world`);
-  return (await response.json()) as WorldResponse;
 }
 
-/** The tier a patch's level implies, from the profile's cut-offs. */
-function tierOf(level: number, cutOffs: {readonly domain: number; readonly subBasin: number}): DebugTile['tier'] {
-  if (level >= cutOffs.subBasin) return 'sub-basin';
-  if (level >= cutOffs.domain) return 'domain';
-  return 'global';
+/** The height of the ground at a place, from the patch of the fixed level over it. */
+async function groundHeight(client: ProductClient, place: Vec3, level: number): Promise<number> {
+  const {product} = await client.getProduct({type: 'patch', id: cellAt(place, level), channels: PATCH_CHANNELS});
+  if (product.type !== 'patch') throw new Error('the service answered something else for a patch');
+  return heightOn(product, place);
 }
 
-function rebuildDebug(parameters: ProfileParameters): void {
-  if (debugGroup !== null) {
-    scene.remove(debugGroup);
-    debugGroup.traverse(object => {
-      if (!(object instanceof THREE.Line || object instanceof THREE.Mesh)) return;
-      object.geometry.dispose();
-      object.material.dispose();
-    });
-    debugGroup = null;
-  }
-  bricksLine = '';
-  if (!debugUsable || debugModes.length === 0) return;
-  debugGroup = buildDebugGroup(debugModes, drawn, planet.radius, parameters, GLOBE_CENTER);
-  scene.add(debugGroup);
-  if (debugModes.includes('bricks')) {
-    const {middle, bricks} = brickPiece(parameters);
-    bricksLine =
-      `bricks   ${bricks.length} of ${brickMeters(parameters)} m along the ground around ${brickIdToString(middle)}, ` +
-      'where faces 0, 1 and 4 meet (ringed on the globe)';
-  }
-}
-
-function patchMesh(geometry: Omit<TileGeometry, 'bounds'>): THREE.Mesh {
-  return new THREE.Mesh(
-    new THREE.BufferGeometry()
-      .setAttribute('position', new THREE.BufferAttribute(geometry.positions, 3))
-      .setAttribute('color', new THREE.BufferAttribute(geometry.colors, 3))
-      .setIndex(new THREE.BufferAttribute(geometry.indices, 1)),
-    new THREE.MeshStandardMaterial({vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0.02}),
-  );
-}
-
-/** Fetches one patch, verifies it through the client, and draws it on the globe and on the sheet. */
-async function drawTile(client: ProductClient, id: PatchId, cutOffs: {domain: number; subBasin: number}): Promise<void> {
-  const ref: ProductRef = {type: 'patch', id, channels: ['height', 'material']};
-  const result = await client.getProduct(ref);
-  if (result.product.type !== 'patch') return;
-
-  const received = performance.now();
-  const placement = tilePlacement(id);
-  const geometry = tileGeometry(result.product, placement);
-  tiles.add(patchMesh(geometry));
-  const globePatch = globeGeometry(result.product, planet.radius);
-  globe.add(patchMesh(globePatch));
-  renderer.render(scene, camera);
-  const drawnAt = performance.now();
-  // Building the buffers and the first draw that uploads them is what this sprint can measure; a
-  // GPU timer query measures the draw itself when the browser offers one.
-  client.recordUpload(result.key, drawnAt - received);
-
-  drawn.push({
-    id,
-    placement,
-    bounds: geometry.bounds,
-    tier: tierOf(id.level, cutOffs),
-    cacheState: result.source === 'client-cache' ? 'client' : result.source === 'service-cache' ? 'service' : 'generated',
-  });
-  drawnProducts.push(result);
-  onGlobe.push({id, positions: globePatch.positions});
-  drawnKeys.set(result.key, `${id.face}.${id.level}.${id.x}.${id.y}`);
+/** The sample of the finest patches nearest to a place, so that the scene stands on ground that is drawn. */
+function snapped(place: Vec3, level: number, {patchQuads}: ProfileParameters): Vec3 {
+  return cellPoint(cellAt(place, Math.min(28, level + Math.round(Math.log2(patchQuads)))), 0, 0);
 }
 
 async function start(): Promise<void> {
-  const health = await serviceHealth();
-  debugUsable = debugAllowed({hostname: location.hostname, serviceAllows: health.debug?.allowed === true});
+  const [health, session] = await Promise.all([
+    readService<{debug?: {allowed?: boolean}}>('/health', 'its health'),
+    readService<{userId: string}>('/auth/session', 'who is signed in'),
+  ]);
+  const debugUsable = debugAllowed({hostname: location.hostname, serviceAllows: health.debug?.allowed === true});
 
   const world = await worldFor();
-  const client = new ProductClient({baseUrl: './api', worldId: world.worldId});
-  const connected = await client.connect();
-  const profile = connected.profile;
-
-  // The stream keeps the client's index current, which is what lets it serve an unedited product
-  // from its own cache. It covers the whole world: what is drawn here is a face of the planet.
-  client.openEvents();
-
-  // The cut-off levels are profile parameters; the viewer reads them from the core rather than
-  // deciding them, because a patch's level alone fixes its tiers.
+  // Room for everything around a place, so that nothing on screen is ever fetched twice.
+  const client = new ProductClient({
+    baseUrl: BASE_URL,
+    worldId: world.worldId,
+    maxCachedProducts: 4_096,
+    maxCachedBytes: 256 * 1024 * 1024,
+  });
+  const {profile} = await client.connect();
   const parameters = profileParameters(profile);
-  const cutOffs = {domain: parameters.domainCutOffLevel, subBasin: parameters.subBasinCutOffLevel};
-  const requested: PatchId[] = [];
-  for (let y = 0; y < 4; y++) {
-    for (let x = 0; x < 4; x++) requested.push({face: 0, level: 2, x, y});
-  }
-  for (const id of requested) {
-    try {
-      await drawTile(client, id, cutOffs);
-    } catch (error) {
-      console.warn(`patch ${id.face}.${id.level}.${id.x}.${id.y} was not drawn: ${(error as Error).message}`);
-    }
-  }
-  rebuildDebug(parameters);
-  renderer.render(scene, camera);
-  const triangles = renderer.info.render.triangles;
+  const level = parseLevel(params.get('level'), parameters);
+  const {point, elevation} = parsePlace(params.get('at'));
+  const place = snapped(pointDirection(point), level, parameters);
+
+  // The stream of events keeps the client's index current, which is what says that a product is edited,
+  // and which bricks are. Its snapshot has to be there before anything is asked for by key.
+  let stream: FixedLevelStream | null = null;
+  await new Promise<void>((resolve, reject) => {
+    client.openEvents({
+      onMessage: message => {
+        if (message.type === 'snapshot') resolve();
+        if (message.type === 'snapshot' || message.type === 'revision') stream?.refresh();
+      },
+      onClose: reason => reject(new Error(`the event stream closed: ${reason}`)),
+    });
+  });
+
+  const digger = await Digger.open({baseUrl: BASE_URL, client, userId: session.userId});
+  const origin = positionAt(place, elevation ?? (await groundHeight(client, place, level)), parameters);
+  const view = new SliceView(origin, parameters);
+  stream = new FixedLevelStream({client, parameters, level, answersDue: () => digger.waiting > 0}, place);
+  const streaming = stream;
+  digger.shownBy(streaming);
+
+  // From the west and above, over the river's gorge, looking at the cave's mouth in its east wall.
+  // A coarser level is looked at from as much further away as its patches are larger.
+  camera.position.set(-75, 45, 50).multiplyScalar(2 ** (parameters.finestPatchLevel - level)).clampLength(0, 2e7);
+  controls.target.set(0, 0, 0);
+  controls.update();
+  view.clearGround = params.get('ground') === 'clear';
+
+  // Moving the point the camera turns around moves what is streamed. Turning and zooming do not.
+  controls.addEventListener('end', () => {
+    const under = unitVector(view.toPlanet(controls.target));
+    if (groundDistance(under, streaming.plan.centre, parameters) > REACH_METERS / 2) streaming.moveTo(under);
+  });
+
+  let debugModes = parseDebugModes(params.get('debug'));
+  let debugDrawn = '';
+  const drawDebug = (): void => {
+    const modes = debugUsable ? debugModes : [];
+    // Built anew when the modes change, or what they outline.
+    const state = `${formatDebugModes(modes)} ${modes.length === 0 ? '' : streaming.version}`;
+    if (state === debugDrawn) return;
+    debugDrawn = state;
+    const patches = streaming.loadedPatches.flatMap(({planned: {id}, result}) => {
+      const drawn = view.patches.get(patchIdToString(id));
+      return drawn === undefined ? [] : [{id, geometry: drawn.geometry, source: result.source}];
+    });
+    view.debug = debugObjects(modes, patches, streaming.loadedBricks.map(({id}) => id), parameters);
+  };
+
+  const pointer = new THREE.Vector2(0, 0);
+  renderer.domElement.addEventListener('pointermove', event => {
+    const {left, top, width, height} = renderer.domElement.getBoundingClientRect();
+    pointer.set(((event.clientX - left) / width) * 2 - 1, 1 - ((event.clientY - top) / height) * 2);
+  });
+  let dugAt = -Infinity;
+  const digAtPointer = (): void => {
+    const now = performance.now();
+    // Holding the key repeats it, faster than an edit may follow another.
+    if (now - dugAt < DIG_INTERVAL_MS) return;
+    const centre = view.pick(pointer.x, pointer.y);
+    if (centre === null) return;
+    dugAt = now;
+    digger.dig(centre, undefined, now).catch((error: unknown) => console.error('the dig was not stored', error));
+  };
 
   window.addEventListener('keydown', event => {
-    const index = Number.parseInt(event.key, 10) - 1;
-    if (!debugUsable || Number.isNaN(index) || index < 0 || index >= DEBUG_MODES.length) return;
-    debugModes = toggleDebugMode(debugModes, DEBUG_MODES[index]!);
-    rebuildDebug(parameters);
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'd') digAtPointer();
+    if (event.key === 'g') view.clearGround = !view.clearGround;
+    const mode = DEBUG_MODES[Number.parseInt(event.key, 10) - 1];
+    if (debugUsable && mode !== undefined) debugModes = toggleDebugMode(debugModes, mode);
   });
 
   const player = requestedPath === 'orbit' ? new CameraPathPlayer(ORBIT_PATH) : null;
   if (player !== null) controls.enabled = false;
 
-  renderer.setAnimationLoop(() => {
-    const frameStart = performance.now();
-    if (player !== null && !player.done) {
-      const sample = player.next();
-      camera.position.set(...sample.position);
-      camera.lookAt(...sample.target);
-    } else {
-      controls.update();
-    }
-
-    gpuTimer.begin();
-    renderer.render(scene, camera);
-    gpuTimer.end();
-    frameTimes.recordCpu(performance.now() - frameStart);
-    const measured = gpuTimer.poll();
-    if (measured !== null) frameTimes.recordGpu(measured);
-
+  let triangles = 0;
+  let complete = false;
+  let lastStart = performance.now();
+  const overlayText = (): string => {
     const stats = client.stats();
+    const {patches, bricks, failed} = streaming.status;
     const overlayStats: OverlayStats = {
       profile,
       planetId: client.planetId,
       worldRevision: `${client.worldRevision.epoch}.${client.worldRevision.sequence}`,
-      visiblePatches: drawn.length,
+      visiblePatches: view.patches.size,
       frame: frameTimes.summary(),
       cold: stats.cold,
       warm: stats.warm,
@@ -269,11 +226,64 @@ async function start(): Promise<void> {
       bytesSent: stats.bytesSent,
       bytesReceived: stats.bytesReceived,
     };
-    const debugLine = debugUsable
-      ? `debug    ${debugModes.length === 0 ? 'off' : formatDebugModes(debugModes)} (keys 1-${DEBUG_MODES.length})`
-      : 'debug    unavailable: the debug modes need a loopback origin';
-    const idsLine = debugUsable && debugModes.includes('ids') ? `ids      ${[...drawnKeys.values()].join(' ')}` : '';
-    overlay.textContent = [formatOverlay(overlayStats), debugLine, idsLine, bricksLine].filter(line => line !== '').join('\n');
+    const dug = digger.report;
+    const lines = [
+      formatOverlay(overlayStats),
+      `ground   level ${level} around ${formatPlace(streaming.plan.centre)} · ${patches.loaded} of ${patches.wanted} patches · ` +
+        (streaming.showsBricks ? `${bricks.loaded} of ${bricks.wanted} bricks` : `no bricks above level ${parameters.finestPatchLevel}`) +
+        // What has come is not on screen before its mesh is built.
+        (view.unbuilt === 0 ? '' : ` · ${view.unbuilt} still to draw`) +
+        (failed === 0 ? '' : ` · ${failed} FAILED`),
+      `digs     ${dug.applied} applied · ${dug.waiting} waiting` +
+        (dug.lastMs === null
+          ? ''
+          : ` · the last drawn after ${dug.lastMs.toFixed(0)} ms, from ${dug.lastProducts} products in ${(dug.lastBytes / 1024).toFixed(0)} KB packed`) +
+        (dug.refused === null ? '' : ` · ${dug.refused}`),
+      debugUsable
+        ? `debug    ${debugModes.length === 0 ? 'off' : formatDebugModes(debugModes)} (keys 1-${DEBUG_MODES.length})`
+        : 'debug    unavailable: the debug modes need a loopback origin',
+      `keys     d digs at the pointer · g ${view.clearGround ? 'closes' : 'sees through'} the ground · right-drag moves`,
+      `world    ${world.worldId}`,
+    ];
+    return lines.join('\n');
+  };
+
+  renderer.setAnimationLoop(() => {
+    const frameStart = performance.now();
+    if (player !== null && !player.done) {
+      const sample = player.next();
+      camera.position.set(...sample.position);
+      camera.lookAt(...sample.target);
+    } else if (player === null) {
+      controls.update();
+    }
+    camera.updateMatrixWorld();
+
+    const update = view.update(streaming, Math.min(BUILD_MS.most, Math.max(BUILD_MS.least, (frameStart - lastStart) / 2)));
+    lastStart = frameStart;
+    complete = update.complete;
+    if (complete) drawDebug();
+    // A picture that would come out the same is not drawn again: a page left open costs nothing.
+    const showing = [view.revision, ...camera.matrixWorld.elements].join(' ');
+    if (showing !== shown) {
+      shown = showing;
+      view.lookFrom(camera);
+      gpuTimer.begin();
+      renderer.render(view.scene, view.camera);
+      gpuTimer.end();
+      const drawnAt = performance.now();
+      triangles = renderer.info.render.triangles;
+      // Building the buffers and the draw that uploads them is what can be measured here, shared out over
+      // the products of the frame; a GPU timer query measures the draw itself when the browser offers one.
+      for (const key of update.built) client.recordUpload(key, (drawnAt - frameStart) / update.built.length);
+      frameTimes.recordCpu(drawnAt - frameStart);
+    }
+    if (complete && streaming.settled) digger.drawn(performance.now());
+
+    const measured = gpuTimer.poll();
+    if (measured !== null) frameTimes.recordGpu(measured);
+    const text = overlayText();
+    if (overlay.textContent !== text) overlay.textContent = text;
   });
 
   // The checks read the sprint files and the test fixtures, so they exist in development only; the
@@ -283,15 +293,15 @@ async function start(): Promise<void> {
     const {startChecks} = await import('../checks/run.ts');
     startChecks(checks, {
       client,
-      requested,
-      drawn: drawnProducts,
-      onGlobe,
+      stream: streaming,
+      view,
+      digger,
+      ready: () => complete && streaming.settled,
       overlayText: () => overlay.textContent ?? '',
-      triangles,
+      triangles: () => triangles,
     });
-    // The panel takes a side of the window, so the canvas and the view are fitted again.
+    // The panel takes a side of the window, so the canvas is fitted again.
     fitCanvas();
-    if (player === null) frameScene();
   }
 }
 

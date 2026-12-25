@@ -64,14 +64,14 @@ export class CameraPathPlayer {
   }
 }
 
-/** The path the viewer replays when the page names none: one slow circle around the scene. */
+/** The path the viewer replays: one slow circle around the place it opens on, in metres. */
 export const ORBIT_PATH: CameraPath = {
   name: 'orbit',
   frames: 240,
   sample(frame: number): CameraSample {
     const angle = (frame / 240) * Math.PI * 2;
     return {
-      position: [sin(angle) * 3.2, 0.6, cos(angle) * 3.2],
+      position: [sin(angle) * 160, 90, cos(angle) * 160],
       target: [0, 0, 0],
     };
   },
