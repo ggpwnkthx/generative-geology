@@ -7,6 +7,12 @@ import {SignIn, type SignInOptions} from '../auth/sign-in.ts';
 import {assertListenAddress, type ServiceConfig} from '../config.ts';
 import {WorldStore} from '../edits/world.ts';
 import {EventHub} from '../events/hub.ts';
+import {LoginLimits} from '../limits/addresses.ts';
+import {monotonicClock, type Clock} from '../limits/bucket.ts';
+import {resolveLimits} from '../limits/config.ts';
+import {LimitError} from '../limits/error.ts';
+import {StoredBytes} from '../limits/storage.ts';
+import {UserLimits} from '../limits/users.ts';
 import {MemoryTombstoneStore, type TombstoneStore} from '../persistence/tombstones.ts';
 import {ProductCache} from '../products/cache.ts';
 import {ProductService} from '../products/service.ts';
@@ -23,9 +29,10 @@ import {
 } from './context.ts';
 import {handleEditPost} from './edits.ts';
 import {handleEvents} from './events.ts';
-import {debugAllowed, fromOwnPages, peerAllowed} from './guards.ts';
+import {clientAddress, debugAllowed, fromOwnPages, peerAllowed} from './guards.ts';
 import {handleHealth} from './health.ts';
 import {handleJobSubmit} from './jobs.ts';
+import {tooManyRequests, whileSignedIn} from './limits.ts';
 import {handleProductGet} from './products.ts';
 import {handleCreateWorld, handleDeleteWorld, handleExportWorld, handleGetWorld} from './worlds.ts';
 
@@ -52,6 +59,8 @@ export type ServiceOptions = {
   readonly cacheBytes?: number;
   /** How long sessions and login attempts last. */
   readonly signIn?: SignInOptions;
+  /** The clock the limits refill by. */
+  readonly limitsClock?: Clock;
 };
 
 export type Service = {
@@ -65,6 +74,9 @@ export type Service = {
   /** The accounts, invitations and sessions, or null without sign-in. */
   readonly signIn: SignIn | null;
   readonly tombstones: TombstoneStore;
+  readonly limits: UserLimits;
+  readonly loginLimits: LoginLimits;
+  readonly storedBytes: StoredBytes;
   /** The worlds that count against a user's cap: live ones, and deleted ones not yet purged. */
   worldTotal(userId: string): number;
   /** Stops accepting connections, closes open ones and terminates the workers. */
@@ -91,6 +103,13 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
   const products = new ProductService(pool, cache, hub);
   const tombstones = new MemoryTombstoneStore();
   const signIn = config.signIn === undefined ? null : new SignIn(config.signIn, worlds, tombstones, options.signIn);
+  // The viewer creates a world each time it is loaded without one, and none is ever purged, so a cap
+  // on worlds would soon stop a developer's service. Every other limit holds for them too.
+  const limits = resolveLimits(signIn === null ? {worlds: Number.POSITIVE_INFINITY, ...config.limits} : config.limits);
+  const clock = options.limitsClock ?? monotonicClock;
+  const userLimits = new UserLimits(limits, clock);
+  const loginLimits = new LoginLimits(limits, clock);
+  const storedBytes = new StoredBytes(worlds);
   const context: ServiceContext = {
     config,
     pool,
@@ -101,6 +120,9 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     signIn,
     authorize: createAuthorize(worlds, tombstones),
     tombstones,
+    limits: userLimits,
+    loginLimits,
+    storedBytes,
   };
 
   // The handler needs the server to read the caller's address and to exempt event streams from the
@@ -111,7 +133,14 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     port: config.port,
     maxRequestBodySize: MAX_BODY_BYTES,
     idleTimeout: options.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
-    fetch: (request: Request): Promise<Response> | Response => route(request, context, server),
+    fetch: async (request: Request): Promise<Response> => {
+      try {
+        return await route(request, context, server);
+      } catch (error) {
+        if (error instanceof LimitError) return tooManyRequests(error);
+        throw error;
+      }
+    },
     error: error => {
       // The message can quote what the request held, so the caller is not told it.
       console.error(error);
@@ -133,6 +162,9 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     hub,
     signIn,
     tombstones,
+    limits: userLimits,
+    loginLimits,
+    storedBytes,
     worldTotal: userId => worldTotal(userId, worlds, tombstones),
     async stop() {
       worlds.close();
@@ -156,18 +188,33 @@ function route(
 
   if (pathname === '/health') {
     if (request.method !== 'GET') return methodNotAllowed('GET');
-    return handleHealth(context, debugAllowed(peer, request.headers, context.config));
+    return handleHealth(context, {
+      detailed: context.signIn === null,
+      signedIn: identify(request, context.signIn) !== null,
+      debugAllowed: debugAllowed(peer, request.headers, context.config),
+    });
   }
-  if (pathname.startsWith('/auth/')) return handleAuth(request, context);
+  if (pathname.startsWith('/auth/')) {
+    return handleAuth(request, context, clientAddress(peer, request.headers, context.config));
+  }
 
   // Everything below is somebody's. Being nobody is answered before the request is looked at, so
   // that no answer depends on a world and nothing is ever generated for it.
   const caller = identify(request, context.signIn);
   if (caller === null) return signInRequired();
   const {user} = caller;
+  // Before anything is read or looked up, because that is work too. It is the same for every world,
+  // the user's own or not, so being refused here says nothing about the one that was named.
+  context.limits.request(user.id);
 
   if (pathname === '/jobs') {
-    return request.method === 'POST' ? handleJobSubmit(request, context.pool) : methodNotAllowed('POST');
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    return whileSignedIn(request, caller, context, signal =>
+      handleJobSubmit(request, context.pool, {
+        signal,
+        takeSlot: () => context.limits.job(user.id, `job:${crypto.randomUUID()}`, signal),
+      }),
+    );
   }
   if (pathname === '/worlds') {
     return request.method === 'POST' ? handleCreateWorld(request, context, user) : methodNotAllowed('POST');
@@ -186,10 +233,12 @@ function route(
     return notFound();
   }
   if (pathname === '/products') {
-    return request.method === 'GET' ? handleProductGet(request, context, user) : methodNotAllowed('GET');
+    if (request.method !== 'GET') return methodNotAllowed('GET');
+    return whileSignedIn(request, caller, context, signal => handleProductGet(request, context, user, signal));
   }
   if (pathname === '/edits') {
-    return request.method === 'POST' ? handleEditPost(request, context, user) : methodNotAllowed('POST');
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    return whileSignedIn(request, caller, context, signal => handleEditPost(request, context, user, signal));
   }
   if (pathname === '/events') {
     if (request.method !== 'GET') return methodNotAllowed('GET');

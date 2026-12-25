@@ -2,7 +2,7 @@
 import {encodeBase64, formatRevision, parseCreateWorldRequest, PROTOCOL_VERSION, type WorldResponse} from '@planet/protocol';
 import {InvalidSeedError} from '@planet/core';
 import type {User} from '../auth/authorize.ts';
-import {deleteWorld} from '../auth/delete.ts';
+import {deleteWorld, worldTotal} from '../auth/delete.ts';
 import type {World} from '../edits/state.ts';
 import {DevWorldError} from '../edits/world.ts';
 import {badRequest, forbidden, jsonError, NO_STORE, notFound, worldHeaders, type ServiceContext} from './context.ts';
@@ -34,7 +34,11 @@ export async function handleCreateWorld(request: Request, context: ServiceContex
 
   let world: World;
   try {
-    world = context.worlds.createWorld(parsed.value.seed, parsed.value.profile, user.id);
+    world = await context.limits.createWorld(
+      user.id,
+      () => worldTotal(user.id, context.worlds, context.tombstones),
+      () => context.worlds.createWorld(parsed.value.seed, parsed.value.profile, user.id),
+    );
   } catch (error) {
     // The seed is normalized here, once; text that is not well-formed Unicode never becomes a world.
     if (error instanceof InvalidSeedError) return badRequest(error.message);

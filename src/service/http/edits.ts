@@ -11,6 +11,7 @@ import {
   parseEditRequest,
   PROTOCOL_VERSION,
   refOf,
+  type EditRequest,
   type EditResponse,
   type ProductIdentity,
   type RebuiltProduct,
@@ -18,10 +19,12 @@ import {
 import type {BrickId, Channel} from '@planet/core';
 import type {User} from '../auth/authorize.ts';
 import {identityPosition} from '../edits/dependencies.ts';
-import type {SubmitResult} from '../edits/state.ts';
+import type {SubmitResult, WorldState} from '../edits/state.ts';
 import {UnknownWorldError} from '../edits/world.ts';
 import {CancelledError, QueueFullError} from '../workers/pool.ts';
+import {editRefusal} from '../limits/edits.ts';
 import {badRequest, jsonError, notFound, worldHeaders, type ServiceContext} from './context.ts';
+import {fetchProduct} from './limits.ts';
 
 /** The channels a rebuilt product carries: what the client draws and collides with. */
 const REBUILT_CHANNELS: Record<ProductIdentity['type'], readonly Channel[]> = {
@@ -58,10 +61,28 @@ function byText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export async function handleEditPost(request: Request, context: ServiceContext, user: User): Promise<Response> {
+/**
+ * The browser keeps an unconfirmed edit and sends it again, except after 400 or 413: those drop it
+ * and every edit chained after it. So they are only for an edit that can never be applied, and what
+ * time can change is a 429. Either way it is said before the edit is submitted, so no outcome is
+ * recorded and the same id can be used again.
+ */
+export async function handleEditPost(
+  request: Request,
+  context: ServiceContext,
+  user: User,
+  signal: AbortSignal,
+): Promise<Response> {
+  const {limits, storedBytes} = context;
   let body: unknown;
+  let bodyBytes: number;
   try {
-    body = await request.json();
+    const text = await request.text();
+    bodyBytes = Buffer.byteLength(text);
+    if (bodyBytes > limits.limits.editBytes) {
+      return jsonError(`an edit may be at most ${limits.limits.editBytes} bytes`, 413);
+    }
+    body = JSON.parse(text);
   } catch {
     return badRequest('body is not JSON');
   }
@@ -73,13 +94,35 @@ export async function handleEditPost(request: Request, context: ServiceContext, 
   if (state === null) return notFound();
 
   const parameters = state.world.descriptor.parameters;
-  if (edit.operation.kind === 'dig' && edit.operation.reach > parameters.maxEditReachBricks) {
-    return badRequest(`a dig may reach at most ${parameters.maxEditReachBricks} bricks`);
-  }
+  const refusal = editRefusal(edit.operation, parameters);
+  if (refusal !== null) return badRequest(refusal);
 
+  limits.egress(user.id);
+  // An edit that was decided before gets the same answer again, and needs neither room nor work.
+  const known = state.outcomes.has(edit.editId);
+  if (!known) limits.storage(storedBytes.of(user.id), bodyBytes);
+  const release = limits.edit(user.id, known ? null : edit.operation);
+  try {
+    return await decideEdit(edit, bodyBytes, state, context, user, signal);
+  } finally {
+    release();
+  }
+}
+
+/** Submits an edit that is within the limits. From here on it is answered, not refused. */
+async function decideEdit(
+  edit: EditRequest,
+  bodyBytes: number,
+  state: WorldState,
+  context: ServiceContext,
+  user: User,
+  signal: AbortSignal,
+): Promise<Response> {
+  const parameters = state.world.descriptor.parameters;
   let result: SubmitResult;
   try {
     result = await context.worlds.submit(edit);
+    context.storedBytes.add(state, bodyBytes, result);
   } catch (error) {
     // The world was deleted while the edit was held for its predecessor.
     if (error instanceof UnknownWorldError) return notFound();
@@ -107,7 +150,8 @@ export async function handleEditPost(request: Request, context: ServiceContext, 
     try {
       // From the edits as this one left them, not from the live state: others may have applied
       // since, and what they changed belongs under newer keys.
-      const product = await context.products.fetch(result.edited, ref, change.revision, request.signal);
+      // The edit is decided, so its products wait for a slot in front of the user's others.
+      const product = await fetchProduct(context, user, result.edited, ref, change.revision, signal, true);
       if (seen.has(product.key)) continue;
       seen.add(product.key);
       rebuilt.push({key: product.key, contentHash: product.contentHash, bytes: encodeBase64(product.bytes)});
@@ -131,9 +175,12 @@ export async function handleEditPost(request: Request, context: ServiceContext, 
     indexChanges: result.indexChanges,
     rebuiltProducts: rebuilt,
   };
-  return Response.json(response, {
+  const answer = JSON.stringify(response);
+  context.limits.sent(user.id, Buffer.byteLength(answer));
+  return new Response(answer, {
     status: 200,
     headers: {
+      'content-type': 'application/json;charset=utf-8',
       ...worldHeaders(state.world),
       [HEADERS.worldRevision]: formatRevision(result.worldRevision),
     },

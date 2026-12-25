@@ -1,6 +1,12 @@
 import {DEV_SEED} from '@planet/core';
 import type {JobRequest} from '../workers/protocol.ts';
-import {QueueFullError, type WorkerPool} from '../workers/pool.ts';
+import {CancelledError, QueueFullError, type WorkerPool} from '../workers/pool.ts';
+
+export type JobSubmitOptions = {
+  readonly signal?: AbortSignal;
+  /** Waits for one of the user's job slots and returns what gives it back. */
+  readonly takeSlot?: () => Promise<() => void>;
+};
 
 const MAX_SAMPLES = 1_000_000;
 const DEFAULT_SAMPLES = 1_000;
@@ -11,7 +17,11 @@ const DEFAULT_SAMPLES = 1_000;
  * A refused submission is not an outcome of the job: the queue is full (503) or the request is
  * malformed (400), and nothing was run.
  */
-export async function handleJobSubmit(request: Request, pool: WorkerPool): Promise<Response> {
+export async function handleJobSubmit(
+  request: Request,
+  pool: WorkerPool,
+  options: JobSubmitOptions = {},
+): Promise<Response> {
   let body: unknown;
   try {
     body = await request.json();
@@ -22,14 +32,19 @@ export async function handleJobSubmit(request: Request, pool: WorkerPool): Promi
   if (job === null) {
     return badRequest(`expected {kind: "placeholder.checksum", seed?: string, samples?: integer 0..${MAX_SAMPLES}}`);
   }
+  let release: (() => void) | undefined;
   try {
-    const outcome = await pool.run(job);
+    release = await options.takeSlot?.();
+    const outcome = await pool.run(job, options.signal === undefined ? {} : {signal: options.signal});
     return Response.json({outcome}, {status: outcome.ok ? 200 : 422});
   } catch (error) {
     if (error instanceof QueueFullError) {
       return Response.json({error: error.message}, {status: 503});
     }
+    if (error instanceof CancelledError) return Response.json({error: error.message}, {status: 499});
     throw error;
+  } finally {
+    release?.();
   }
 }
 

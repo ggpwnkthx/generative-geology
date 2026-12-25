@@ -4,6 +4,7 @@ import {DEV_SEED} from '@planet/core';
 import {PROTOCOL_VERSION} from '@planet/protocol';
 import {clientAddress, loadConfig, startService, type Service, type ServiceConfig} from '@planet/service';
 import {DEFAULT_KEEP_ALIVE_MS} from '../../src/service/http/context.ts';
+import {debugAllowed} from '../../src/service/http/guards.ts';
 import {DEFAULT_IDLE_TIMEOUT_SECONDS} from '../../src/service/http/server.ts';
 
 const SIGN_IN_ENV = {
@@ -104,13 +105,19 @@ describe('the client’s address', () => {
     expect(clientAddress(peer, headers, config)).toBe(expected);
   });
 
-  test('decides the debug modes, so a proxy on this machine does not open them to everyone', async () => {
-    const allowed = async (service: Service, headers: Record<string, string> = {}): Promise<boolean> =>
-      ((await (await fetch(`${service.url}/health`, {headers})).json()) as {debug: {allowed: boolean}}).debug.allowed;
-    const hosted = start({signIn, proxyAddresses: ['127.0.0.1']});
-    expect(await allowed(hosted, {'x-forwarded-for': '203.0.113.7'})).toBe(false);
-    expect(await allowed(hosted)).toBe(false);
-    expect(await allowed(start())).toBe(true);
+  test('decides the debug modes, so a proxy on this machine does not open them to everyone', () => {
+    const hosted: ServiceConfig = {...BASE, signIn, proxyAddresses: ['127.0.0.1']};
+    expect(debugAllowed('127.0.0.1', new Headers({'x-forwarded-for': '203.0.113.7'}), hosted)).toBe(false);
+    expect(debugAllowed('127.0.0.1', new Headers(), hosted)).toBe(false);
+    // The developer, coming through a proxy on another machine.
+    const remote: ServiceConfig = {...hosted, proxyAddresses: ['10.0.0.2']};
+    expect(debugAllowed('10.0.0.2', new Headers({'x-forwarded-for': '127.0.0.1'}), remote)).toBe(true);
+    expect(debugAllowed('127.0.0.1', new Headers(), BASE)).toBe(true);
+  });
+
+  test('without sign-in, health tells the developer that the debug modes may be used', async () => {
+    const health = (await (await fetch(`${start().url}/health`)).json()) as {debug: {allowed: boolean}};
+    expect(health.debug.allowed).toBe(true);
   });
 });
 
