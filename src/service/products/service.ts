@@ -9,6 +9,7 @@ import {
   formatProductKey,
   identityOf,
   planetKey,
+  refText,
   PROTOCOL_VERSION,
   worldKey,
   type JobState,
@@ -16,7 +17,7 @@ import {
   type ProductRef,
   type Revision,
 } from '@planet/protocol';
-import {editsFor} from '../edits/index.ts';
+import {editsFor, lastChange} from '../edits/index.ts';
 import type {EditedState, World} from '../edits/state.ts';
 import type {EventHub} from '../events/hub.ts';
 import type {Generator} from '../jobs/generator.ts';
@@ -82,6 +83,23 @@ export class ProductService {
   }
 
   /**
+   * What the cache keeps a product under: the last dig that changed its bytes.
+   *
+   * One dig gives dozens of bricks a new key because they are next to it, and changes one or a few of
+   * them. This way the others are not generated again.
+   */
+  #contentKey(state: EditedState, ref: ProductRef): string {
+    const position = lastChange(state, identityOf(ref));
+    const {planetId, worldId} = state.world;
+    return position === null ? `${planetId} ${refText(ref)}` : `${worldId} ${refText(ref)} ${position}`;
+  }
+
+  /** True when a product can be answered without generating anything. */
+  holds(state: EditedState, ref: ProductRef): boolean {
+    return this.#cache.get(this.#contentKey(state, ref)) !== undefined;
+  }
+
+  /**
    * Fetches a product, generating it if the cache does not hold it.
    *
    * The revision and the state must be of the same moment. The key says the product holds the edits
@@ -96,7 +114,8 @@ export class ProductService {
     urgent = false,
   ): Promise<ProductFetch> {
     const key = formatProductKey(this.keyFor(state, ref, revision));
-    const cached = this.#cache.get(key);
+    const contentKey = this.#contentKey(state, ref);
+    const cached = this.#cache.get(contentKey);
     if (cached !== undefined) {
       return {...cached, key, source: 'service-cache', queueMs: 0, generationMs: 0, shared: false};
     }
@@ -108,7 +127,7 @@ export class ProductService {
       signal,
       world.worldId,
     );
-    this.#cache.set(key, value);
+    this.#cache.set(contentKey, value);
     return {...value, key, source: 'generated', queueMs, generationMs: runMs, shared};
   }
 

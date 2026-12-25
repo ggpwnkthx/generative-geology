@@ -53,7 +53,7 @@ export type DugBrick = {
 /**
  * A world and the edits in it at one moment, which is what a product is generated from.
  *
- * An edit replaces `edits` and only adds to the two maps, so whoever keeps this keeps the world as it
+ * An edit replaces `edits` and only adds to the maps, so whoever keeps this keeps the world as it
  * was: a position past the end of `edits.digs` is a dig of a later edit.
  */
 export type EditedState = {
@@ -64,6 +64,8 @@ export type EditedState = {
   readonly bricks: ReadonlyMap<string, DugBrick>;
   /** The positions of the digs that opened each patch, by the text of its identity. */
   readonly patches: ReadonlyMap<string, readonly number[]>;
+  /** The positions of the digs that changed each brick, its rock or its fluid, by canonical key. */
+  readonly changes: ReadonlyMap<string, readonly number[]>;
 };
 
 /** An edit that has not been decided: it waits for its predecessor, or for its turn. */
@@ -110,6 +112,7 @@ export type WorldState = {
   edits: VolumeEdits;
   readonly bricks: Map<string, DugBrick>;
   readonly patches: Map<string, number[]>;
+  readonly changes: Map<string, number[]>;
   /** The edited products by the text of their identity. Only `recordEdit` writes to it. */
   readonly products: Map<string, EditedProduct>;
   /** Edits that have arrived and are not decided, in the order they came. */

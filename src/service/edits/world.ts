@@ -85,6 +85,7 @@ export function newWorldState(world: World): WorldState {
     edits: NO_EDITS,
     bricks: new Map(),
     patches: new Map(),
+    changes: new Map(),
     products: new Map(),
     waiting: [],
     applying: null,

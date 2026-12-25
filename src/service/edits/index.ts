@@ -64,12 +64,8 @@ export function recordEdit(state: WorldState, edit: AppliedEdit): IndexChange[] 
     state.products.set(identityText(identity), {identity, revision});
     changes.push({kind: 'product', identity, revision});
   }
-  for (const id of edit.patches) {
-    const text = identityText({type: 'patch', id});
-    const digs = state.patches.get(text);
-    if (digs === undefined) state.patches.set(text, [position]);
-    else digs.push(position);
-  }
+  for (const id of edit.patches) append(state.patches, identityText({type: 'patch', id}), position);
+  for (const key of new Set([...edit.bricks, ...edit.fluidBricks].map(brickKey))) append(state.changes, key, position);
   for (const brick of edit.bricks) {
     const key = brickKey(brick);
     const digs = state.bricks.get(key)?.digs ?? [];
@@ -80,9 +76,27 @@ export function recordEdit(state: WorldState, edit: AppliedEdit): IndexChange[] 
   return changes;
 }
 
+function append(lists: Map<string, number[]>, key: string, position: number): void {
+  const list = lists.get(key);
+  if (list === undefined) lists.set(key, [position]);
+  else list.push(position);
+}
+
 /** The world as it is now, for whoever needs it to stay that way: see `EditedState`. */
-export function editedState({world, edits, bricks, patches}: WorldState): EditedState {
-  return {world, edits, bricks, patches};
+export function editedState({world, edits, bricks, patches, changes}: WorldState): EditedState {
+  return {world, edits, bricks, patches, changes};
+}
+
+/**
+ * The position of the last dig that changed a product's own bytes, or null when none did.
+ *
+ * Not every new key means new bytes. The key of a brick product covers its halo, for what is built
+ * from the two together, but the product itself holds its own brick only.
+ */
+export function lastChange({edits, patches, changes}: EditedState, identity: ProductIdentity): number | null {
+  if (identity.type === 'features') return null;
+  const positions = identity.type === 'patch' ? patches.get(identityText(identity)) : changes.get(brickKey(identity.id));
+  return positions?.findLast(position => position < edits.digs.length) ?? null;
 }
 
 /**

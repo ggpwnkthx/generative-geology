@@ -60,7 +60,7 @@ export async function fetchProduct(
   urgent = false,
 ): Promise<ProductFetch> {
   const key = formatProductKey(products.keyFor(state, ref, revision));
-  if (products.cache.get(key) !== undefined) return products.fetch(state, ref, revision, signal);
+  if (products.holds(state, ref)) return products.fetch(state, ref, revision, signal);
   const askedAt = now();
   const release = await limits.job(user.id, key, signal, urgent);
   const waitedMs = now() - askedAt;
