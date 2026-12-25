@@ -4,7 +4,7 @@
 // placeholder region's patches, verifies their hashes, draws them, and reports what that cost in the
 // stats overlay. The debug modes and the camera-path replay are available on a loopback origin only.
 import {DEV_SEED, profileParameters, type PatchId} from '@planet/core';
-import {ProductClient} from '@planet/client';
+import {ProductClient, type ProductResult} from '@planet/client';
 import {PROTOCOL_VERSION, type ProductRef, type WorldResponse} from '@planet/protocol';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -14,37 +14,50 @@ import {FrameTimes} from '../overlay/frame-time.ts';
 import {GpuTimer} from '../overlay/gpu-time.ts';
 import {formatOverlay, type OverlayStats} from '../overlay/stats.ts';
 import {CameraPathPlayer, ORBIT_PATH} from './camera-path.ts';
+import {globeGeometry} from './globe.ts';
 import {describePlaceholderPlanet} from './placeholder-planet.ts';
-import {tileGeometry, tilePlacement} from './tiles.ts';
+import {tileGeometry, tilePlacement, type TileGeometry} from './tiles.ts';
 
 const params = new URLSearchParams(location.search);
 const requestedWorld = params.get('world');
 const requestedPath = params.get('path');
 
-// The fixed development seed. Nothing in the viewer generates planet data; it draws a placeholder
-// sphere and reads this seed from the core, which is the one place the seed constant lives.
+// The fixed development seed. Nothing in the viewer generates planet data: the bare globe is a
+// stand-in for ground the service cannot generate yet, and the patches it does generate lie on it.
 const planet = describePlaceholderPlanet(DEV_SEED);
 
 const container = document.getElementById('app');
 const overlayElement = document.getElementById('overlay');
 if (container === null || overlayElement === null) throw new Error('index.html is missing #app or #overlay');
+const app: HTMLElement = container;
 const overlay: HTMLElement = overlayElement;
 
 const renderer = new THREE.WebGLRenderer({antialias: true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-container.append(renderer.domElement);
+renderer.setSize(app.clientWidth, app.clientHeight);
+app.append(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05070c);
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
-camera.position.set(0, 0.6, 3.2);
+const camera = new THREE.PerspectiveCamera(45, app.clientWidth / app.clientHeight, 0.1, 100);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.minDistance = 0.4;
 controls.maxDistance = 12;
+
+/** Points the camera at the globe and the tile sheet, far enough back for both to fit. */
+function frameScene(): void {
+  const halfWidth = 1.9;
+  const halfHeight = 1.4;
+  const half = Math.tan((camera.fov * Math.PI) / 360);
+  const distance = Math.max(halfHeight / half, halfWidth / (half * camera.aspect)) + 0.6;
+  controls.target.set(-1, 0, 0);
+  camera.position.set(-1, 0.5, distance);
+  controls.update();
+}
+frameScene();
 
 const GLOBE_CENTER: readonly [number, number, number] = [-1.6, 0, 0];
 
@@ -59,11 +72,12 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 sun.position.set(4, 3, 5);
 scene.add(sun);
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+function fitCanvas(): void {
+  camera.aspect = app.clientWidth / Math.max(1, app.clientHeight);
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  renderer.setSize(app.clientWidth, app.clientHeight);
+}
+window.addEventListener('resize', fitCanvas);
 
 // The tiles the page has drawn, and the debug group built from them.
 const tiles = new THREE.Group();
@@ -72,6 +86,7 @@ let debugGroup: THREE.Group | null = null;
 let debugModes = parseDebugModes(params.get('debug'));
 let debugUsable = false;
 const drawn: DebugTile[] = [];
+const drawnProducts: ProductResult[] = [];
 const drawnKeys = new Map<string, string>();
 
 const frameTimes = new FrameTimes();
@@ -117,7 +132,17 @@ function rebuildDebug(): void {
   scene.add(debugGroup);
 }
 
-/** Fetches one patch, verifies it through the client, and draws it. */
+function patchMesh(geometry: Omit<TileGeometry, 'bounds'>): THREE.Mesh {
+  return new THREE.Mesh(
+    new THREE.BufferGeometry()
+      .setAttribute('position', new THREE.BufferAttribute(geometry.positions, 3))
+      .setAttribute('color', new THREE.BufferAttribute(geometry.colors, 3))
+      .setIndex(new THREE.BufferAttribute(geometry.indices, 1)),
+    new THREE.MeshStandardMaterial({vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0.02}),
+  );
+}
+
+/** Fetches one patch, verifies it through the client, and draws it on the globe and on the sheet. */
 async function drawTile(client: ProductClient, id: PatchId, cutOffs: {domain: number; subBasin: number}): Promise<void> {
   const ref: ProductRef = {type: 'patch', id, channels: ['height', 'material']};
   const result = await client.getProduct(ref);
@@ -126,14 +151,8 @@ async function drawTile(client: ProductClient, id: PatchId, cutOffs: {domain: nu
   const received = performance.now();
   const placement = tilePlacement(id);
   const geometry = tileGeometry(result.product, placement);
-  const mesh = new THREE.Mesh(
-    new THREE.BufferGeometry()
-      .setAttribute('position', new THREE.BufferAttribute(geometry.positions, 3))
-      .setAttribute('color', new THREE.BufferAttribute(geometry.colors, 3))
-      .setIndex(new THREE.BufferAttribute(geometry.indices, 1)),
-    new THREE.MeshStandardMaterial({vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0.02}),
-  );
-  tiles.add(mesh);
+  tiles.add(patchMesh(geometry));
+  globe.add(patchMesh(globeGeometry(result.product, planet.radius)));
   renderer.render(scene, camera);
   const drawnAt = performance.now();
   // Building the buffers and the first draw that uploads them is what this sprint can measure; a
@@ -147,6 +166,7 @@ async function drawTile(client: ProductClient, id: PatchId, cutOffs: {domain: nu
     tier: tierOf(id.level, cutOffs),
     cacheState: result.source === 'client-cache' ? 'client' : result.source === 'service-cache' ? 'service' : 'generated',
   });
+  drawnProducts.push(result);
   drawnKeys.set(result.key, `${id.face}.${id.level}.${id.x}.${id.y}`);
 }
 
@@ -180,6 +200,8 @@ async function start(): Promise<void> {
     }
   }
   rebuildDebug();
+  renderer.render(scene, camera);
+  const triangles = renderer.info.render.triangles;
 
   window.addEventListener('keydown', event => {
     const index = Number.parseInt(event.key, 10) - 1;
@@ -200,7 +222,6 @@ async function start(): Promise<void> {
     } else {
       controls.update();
     }
-    globe.rotation.y = (planet.rotationSpeed * frameStart) / 1000;
 
     gpuTimer.begin();
     renderer.render(scene, camera);
@@ -233,6 +254,23 @@ async function start(): Promise<void> {
     const idsLine = debugUsable && debugModes.includes('ids') ? `ids      ${[...drawnKeys.values()].join(' ')}` : '';
     overlay.textContent = [formatOverlay(overlayStats), debugLine, idsLine].filter(line => line !== '').join('\n');
   });
+
+  // The checks read the sprint files and the test fixtures, so they exist in development only; the
+  // build drops this branch and everything it would import.
+  const checks = document.getElementById('checks');
+  if (import.meta.env.DEV && debugUsable && checks !== null) {
+    const {startChecks} = await import('../checks/run.ts');
+    startChecks(checks, {
+      client,
+      requested,
+      drawn: drawnProducts,
+      overlayText: () => overlay.textContent ?? '',
+      triangles,
+    });
+    // The panel takes a side of the window, so the canvas and the view are fitted again.
+    fitCanvas();
+    if (player === null) frameScene();
+  }
 }
 
 start().catch((error: unknown) => {

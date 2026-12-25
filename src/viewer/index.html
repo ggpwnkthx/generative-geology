@@ -29,11 +29,127 @@
         white-space: pre;
         pointer-events: none;
       }
+      body:has(#checks:not([hidden])) #app {
+        right: 440px;
+      }
+      body:has(#checks:not([hidden])) #overlay {
+        right: 452px;
+        white-space: pre-wrap;
+      }
+      #checks {
+        position: fixed;
+        inset: 0 0 0 auto;
+        box-sizing: border-box;
+        width: 440px;
+        padding: 16px;
+        overflow-y: auto;
+        font: 13px/1.45 system-ui, sans-serif;
+        color: #c9d4e3;
+        background: #0d121b;
+        border-left: 1px solid #243044;
+      }
+      #checks[hidden] {
+        display: none;
+      }
+      @media (max-width: 900px) {
+        body:has(#checks:not([hidden])) #app {
+          inset: 0 0 55% 0;
+        }
+        body:has(#checks:not([hidden])) #overlay {
+          display: none;
+        }
+        #checks {
+          inset: 45% 0 0 0;
+          width: auto;
+        }
+      }
+      #checks header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      #checks h1 {
+        margin: 0;
+        font-size: 16px;
+      }
+      #checks button {
+        font: inherit;
+        color: inherit;
+        padding: 4px 12px;
+        background: #1c2738;
+        border: 1px solid #3a4b66;
+        border-radius: 4px;
+      }
+      #checks button:disabled {
+        opacity: 0.6;
+      }
+      #checks p {
+        margin: 6px 0;
+      }
+      #checks ul {
+        margin: 0;
+        padding: 0 0 6px;
+        list-style: none;
+      }
+      #checks li {
+        display: flex;
+        gap: 8px;
+        padding: 4px 0 4px 12px;
+      }
+      #checks li p {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      #checks summary {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        padding: 5px 0;
+        cursor: pointer;
+      }
+      #checks .milestone {
+        border-top: 1px solid #243044;
+      }
+      #checks .milestone > summary .title {
+        font-weight: 600;
+      }
+      #checks .sprint {
+        padding-left: 12px;
+      }
+      #checks .title {
+        flex: 1;
+      }
+      #checks .note,
+      #checks .line {
+        color: #8d9bb0;
+        font-size: 12px;
+      }
+      #checks .mark {
+        flex: none;
+        width: 56px;
+        font-size: 12px;
+        color: #8d9bb0;
+      }
+      #checks .mark.pass {
+        color: #69db7c;
+      }
+      #checks .mark.running {
+        color: #74c0fc;
+      }
+      #checks .mark.untested,
+      #checks .problem {
+        color: #ffc078;
+      }
+      #checks .mark.fail,
+      #checks .line.fail {
+        color: #ff8787;
+      }
     </style>
   </head>
   <body>
     <div id="app"></div>
     <pre id="overlay" aria-live="polite"></pre>
+    <aside id="checks" aria-label="Sprint checks" hidden></aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

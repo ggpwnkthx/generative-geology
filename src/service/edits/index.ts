@@ -18,7 +18,7 @@ import {
   type Revision,
 } from '@planet/protocol';
 import {brickKey, bricksReadBy, identitiesReading, parseBrickKey} from './dependencies.ts';
-import type {ProductEdits, WorldState} from './state.ts';
+import type {EditedState, ProductEdits, WorldState} from './state.ts';
 
 /** Ascending text order. Never `localeCompare`: the order must not depend on a locale. */
 function byText(a: string, b: string): number {
@@ -63,7 +63,7 @@ export function productRevision(state: WorldState, identity: ProductIdentity): R
 }
 
 /** The edited state a product reads, in the order the generator must apply it. */
-export function editsFor(state: WorldState, identity: ProductIdentity): ProductEdits {
+export function editsFor(state: EditedState, identity: ProductIdentity): ProductEdits {
   const read = readSet(identity);
   const digs = state.digLog
     .filter(record => record.bricks.some(brick => read.has(brickKey(brick))))

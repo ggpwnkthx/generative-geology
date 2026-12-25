@@ -12,7 +12,10 @@ export {
   now,
   percentile,
   ProductTimings,
+  TIMING_PARTS,
+  type Percentiles,
   type ProductTiming,
+  type TimingPart,
   type TimingSource,
   type TimingSummary,
 } from './timing.ts';

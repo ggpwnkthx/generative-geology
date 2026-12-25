@@ -15,7 +15,7 @@ import {
   type ProductRef,
   type WorldResponse,
 } from '@planet/protocol';
-import {startService, type Service} from '@planet/service';
+import {startService, WorldStore, type Service} from '@planet/service';
 
 const running: Service[] = [];
 function start(holdMs = 60): Service {
@@ -56,6 +56,11 @@ async function postEdit(service: Service, request: EditRequest): Promise<{status
   });
   const body = (await response.json()) as EditResponse;
   return {status: response.status, body};
+}
+
+/** Waits until the service is holding this many early edits for a world. */
+async function holding(service: Service, worldId: string, count: number): Promise<void> {
+  while (service.worlds.state(worldId).pending.length < count) await Bun.sleep(1);
 }
 
 const PATCH: ProductRef = {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']};
@@ -189,6 +194,60 @@ describe('applying an edit', () => {
   });
 });
 
+describe('edits that overlap', () => {
+  const cavity = [{level: 0, i: 0, j: 0, k: 0}];
+  const cases: [string, EditRequest['operation'], EditRequest['operation']][] = [
+    [
+      'digs',
+      {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 0},
+      {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}, reach: 0},
+    ],
+    [
+      'levels of one fluid body',
+      {kind: 'fluid.level', body: 'body-1', level: 4, bricks: cavity},
+      {kind: 'fluid.level', body: 'body-1', level: -8, bricks: cavity},
+    ],
+  ];
+
+  test.each(cases)('%s: what is rebuilt for the earlier one holds nothing of the later', async (_label, earlier, later) => {
+    const service = start(5_000);
+    const edit = (worldId: string, sequence: 1 | 2): EditRequest => ({
+      protocolVersion: PROTOCOL_VERSION,
+      worldId,
+      editId: `edit-${sequence}`,
+      predecessor:
+        sequence === 1 ? {kind: 'revision', revision: {epoch: 0, sequence: 0}} : {kind: 'edit', editId: 'edit-1'},
+      schemaVersion: 1,
+      operation: sequence === 1 ? earlier : later,
+    });
+
+    // The later edit is already waiting when the earlier one arrives, so both are in the world
+    // before a single product has been rebuilt: as much as two edits can overlap.
+    const world = await createWorld(service);
+    const waiting = service.worlds.submit(edit(world.worldId, 2));
+    const {body} = await postEdit(service, edit(world.worldId, 1));
+    expect(body.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 1}});
+    // It changed what the earlier edit rebuilds, or there would be nothing here to get wrong.
+    expect((await waiting).indexChanges).toContainEqual({
+      kind: 'product',
+      identity: {type: 'brick', id: {level: 0, i: 0, j: 0, k: 0}},
+      revision: {epoch: 0, sequence: 2},
+    });
+
+    // The earlier edit alone, in another world on the same planet, says what each key must hold.
+    const quiet = await createWorld(service);
+    await service.worlds.submit(edit(quiet.worldId, 1));
+    expect(body.rebuiltProducts.length).toBeGreaterThan(0);
+    for (const product of body.rebuiltProducts) {
+      const key = product.key.replace(world.worldId, quiet.worldId);
+      const response = await fetch(`${service.url}/products?key=${encodeURIComponent(key)}`, {
+        headers: {[HEADERS.worldId]: quiet.worldId},
+      });
+      expect({key, hash: product.contentHash}).toEqual({key, hash: response.headers.get(HEADERS.productHash)!});
+    }
+  });
+});
+
 describe('the retry record', () => {
   test('a retried edit returns the recorded outcome and is not applied twice', async () => {
     const service = start();
@@ -218,10 +277,46 @@ describe('the retry record', () => {
     await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
     await postEdit(service, dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}));
 
-    // The client lost the answer to edit-2 and resends it naming what it now believes came before.
-    const resent = await postEdit(service, dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}, {level: 0, i: 1, j: 1, k: 0}));
+    // The client lost the answer to edit-2 and resends it naming what it now believes came before:
+    // the head, which would let the edit in a second time if its id were not looked up first.
+    const head: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 2}};
+    const resent = await postEdit(service, dig(world.worldId, 'edit-2', head, {level: 0, i: 1, j: 1, k: 0}));
     expect(resent.body.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 2}});
     expect(service.worlds.head(world.worldId).revision).toEqual({epoch: 0, sequence: 2});
+  });
+
+  test('an edit resent while its first copy is held applies once, and every copy is told so', async () => {
+    const service = start(5_000);
+    const world = await createWorld(service);
+    const early = dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}, {level: 0, i: 1, j: 0, k: 0}, 0);
+
+    // The client lost its connection and sent the edit again, so two copies wait for edit-1.
+    const copies = [postEdit(service, early), postEdit(service, early)];
+    await holding(service, world.worldId, 2);
+    await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}, undefined, 0));
+
+    const applied: EditResponse['outcome'] = {status: 'applied', revision: {epoch: 0, sequence: 2}};
+    expect((await Promise.all(copies)).map(copy => copy.body.outcome)).toEqual([applied, applied]);
+    // The record says what the world says, so a later retry is told the same.
+    expect((await postEdit(service, early)).body.outcome).toEqual(applied);
+    expect(service.worlds.head(world.worldId)).toEqual({revision: {epoch: 0, sequence: 2}, latestEditId: 'edit-2'});
+    expect(service.worlds.state(world.worldId).digLog.length).toBe(2);
+  });
+
+  test('a held copy is answered from the record once a copy with another predecessor is decided', async () => {
+    const store = new WorldStore(1_000);
+    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+
+    // The first copy waits for an edit that never comes. The client then resends the same edit,
+    // naming the revision it has seen since.
+    const first = store.submit(dig(worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}));
+    const resent = await store.submit(dig(worldId, 'edit-2', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
+    expect(resent.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 1}});
+
+    // Told to try again, the client would only learn on its next attempt that the edit is in.
+    expect((await first).outcome).toEqual(resent.outcome);
+    expect((await first).duplicate).toBe(true);
+    expect(store.state(worldId).digLog.length).toBe(1);
   });
 });
 
@@ -234,9 +329,12 @@ describe('the predecessor algebra', () => {
     expect(early.body.outcome.status).toBe('retry');
     expect(early.body.worldRevision).toEqual({epoch: 0, sequence: 0});
 
+    // It is not held any longer either, so its predecessor arriving now does not bring it in.
+    await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
+    expect(service.worlds.head(world.worldId).latestEditId).toBe('edit-1');
+
     // Nothing was recorded: the same id, sent again with a predecessor that has since arrived,
     // applies rather than returning the retry.
-    await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
     const again = await postEdit(service, dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}));
     expect(again.body.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 2}});
   });
@@ -254,6 +352,17 @@ describe('the predecessor algebra', () => {
     expect(first.body.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 1}});
     expect(arrived.body.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 2}});
     expect(service.worlds.head(world.worldId).latestEditId).toBe('edit-2');
+  });
+
+  test('a chain that arrives backwards applies in order once its first edit is in', async () => {
+    const store = new WorldStore(1_000);
+    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+    const third = store.submit(dig(worldId, 'edit-3', {kind: 'edit', editId: 'edit-2'}));
+    const second = store.submit(dig(worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}));
+    await store.submit(dig(worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
+
+    expect((await second).outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 2}});
+    expect((await third).outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 3}});
   });
 
   test('an edit whose predecessor is no longer the latest is rejected, and the rejection is recorded', async () => {
@@ -285,6 +394,19 @@ describe('the predecessor algebra', () => {
     expect(chained.body.outcome.status).toBe('rejected');
     expect(chained.body.outcome.status === 'rejected' && chained.body.outcome.reason).toMatch(/was rejected/);
     expect(service.worlds.head(world.worldId).revision).toEqual({epoch: 0, sequence: 2});
+  });
+
+  test('an edit held behind one that is then rejected is rejected with it', async () => {
+    const store = new WorldStore(1_000);
+    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+    const untouched: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 0}};
+    await store.submit(dig(worldId, 'edit-1', untouched));
+
+    const chained = store.submit(dig(worldId, 'edit-3', {kind: 'edit', editId: 'edit-2'}));
+    expect((await store.submit(dig(worldId, 'edit-2', untouched))).outcome.status).toBe('rejected');
+
+    // Decided with its predecessor, rather than told at the end of the hold that it never arrived.
+    expect((await chained).outcome).toEqual({status: 'rejected', reason: 'predecessor edit-2 was rejected'});
   });
 
   test('a revision predecessor that is behind the head is rejected, and one ahead is held', async () => {

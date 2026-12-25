@@ -32,13 +32,11 @@ This is a research-informed implementation plan, not an implemented or benchmark
 
 The build began with [sprint 01](sprints/01-tooling-and-skeletons.md): a workspace holding the shared core, the Bun service skeleton, the Vite/Three.js viewer and the test harness. No planet is generated yet.
 
-[sprint 02](sprints/02-deterministic-math-kernel.md) is complete: the deterministic math kernel, indexed randomness, the forbidden-operation lint rule and the startup self-test are in place, the kernel rows agree on eight runtimes and browsers including real Safari, and the kernel stays in TypeScript ([decision record](docs/decisions/0001-kernel-implementation.md)).
-
-[sprint 03](sprints/03-protocol-encoding-instrumentation.md) is in progress: the canonical encoding and content hash, the two parameter profiles, the protocol package, the product, edit and event endpoints, revisions and edit dedupe in memory, the client request layer with its timing split, the stats overlay, the debug modes and the repeatable camera paths. `bun run demo:03` shows all of it.
+The [sprint index](sprints/README.md) records each sprint's status. `bun run dev` tests those records: its page shows the generated world beside every sprint and milestone, with a result for each acceptance item.
 
 ```
 bun install
-bun run dev              # the service and the viewer together, with a status summary
+bun run dev              # the service, the generated world, and every sprint tested against it
 bun run typecheck        # tsc, one project per package
 bun run lint             # eslint
 bun run numbers:check    # the four generated numbers tables and the sprint claims
@@ -54,9 +52,10 @@ bun run dev:viewer       # http://localhost:5173/
 Requires Bun 1.5.0. With both dev servers running, the viewer proxies `/api` to the service and shows its health in the overlay.
 
 `bun run dev` starts both dev servers with their output prefixed, prints where the project is at —
-the branch, the sprint statuses read from `sprints/README.md`, and the startup self-test on this
-machine — waits until the service answers `/health`, then prints the URLs to open. Ctrl-C stops
-both. It reads `PGS_HOST` and `PGS_PORT` like the service does, and the viewer's proxy follows
+the branch, the sprint statuses read from `sprints/README.md`, the sprints ready to start, and the
+startup self-test on this machine — waits until the service answers `/health`, then prints the URLs
+to open. It then runs typecheck, lint, the numbers check, the build and the tests, about half a
+minute in all, and the page shows them beside the checks it runs itself. Ctrl-C stops everything. It reads `PGS_HOST` and `PGS_PORT` like the service does, and the viewer's proxy follows
 them; `PGS_PORT=9000 bun run dev` moves the whole stack. If the port is already taken it says so
 and starts nothing.
 
@@ -69,6 +68,6 @@ and starts nothing.
 | [src/service/](src/service/README.md) | The authoritative Bun service |
 | [src/client/](src/client/README.md) | The browser client: requests, verification, cache and timing |
 | [src/viewer/](src/viewer/README.md) | The browser viewer |
-| [tools/](tools/) | Numbers sync, the service build, the sprint demo |
+| [tools/](tools/) | Numbers sync, the service build, the sprint demos, and the host half of the sprint board |
 | [tests/](tests/README.md) | The test harness |
 | [docs/reference-hardware.md](docs/reference-hardware.md) | The machine the measurements are taken on |

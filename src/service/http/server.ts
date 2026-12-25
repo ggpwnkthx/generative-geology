@@ -17,11 +17,16 @@ import {handleCreateWorld, handleExportWorld, handleGetWorld} from './worlds.ts'
 /** Largest request body the service accepts. Edits and world creations are small. */
 const MAX_BODY_BYTES = 64 * 1024;
 
+/** Bun's own default, spelled out because the event stream has to be exempt from it. */
+const DEFAULT_IDLE_TIMEOUT_SECONDS = 10;
+
 export type ServiceOptions = {
   /** How long an edit whose predecessor has not arrived is held. */
   readonly holdMs?: number;
   /** How often an idle event stream sends a keep-alive message. */
   readonly eventsKeepAliveMs?: number;
+  /** How long a connection may be silent before it is closed. An open event stream is exempt. */
+  readonly idleTimeoutSeconds?: number;
   /** How many products the memory cache holds. */
   readonly cacheEntries?: number;
   /** How many bytes the memory cache holds. */
@@ -67,14 +72,15 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     eventsKeepAliveMs: options.eventsKeepAliveMs ?? DEFAULT_KEEP_ALIVE_MS,
   };
 
-  // The handler needs the server to read the caller's address. The annotation breaks the cycle
-  // TypeScript would otherwise see between the handler and the server it belongs to.
+  // The handler needs the server to read the caller's address and to exempt event streams from the
+  // idle timeout. The annotation breaks the cycle TypeScript would otherwise see between the
+  // handler and the server it belongs to.
   const server: Server<undefined> = Bun.serve({
     hostname: config.host,
     port: config.port,
     maxRequestBodySize: MAX_BODY_BYTES,
-    fetch: (request: Request): Promise<Response> | Response =>
-      route(request, context, debugAllowed(request, server)),
+    idleTimeout: options.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
+    fetch: (request: Request): Promise<Response> | Response => route(request, context, server),
     error: error => Response.json({error: error.message}, {status: 500}),
   });
   const port = server.port ?? config.port;
@@ -106,11 +112,12 @@ function debugAllowed(request: Request, server: {requestIP(request: Request): {a
 function route(
   request: Request,
   context: ServiceContext,
-  debug: boolean,
+  server: Server<undefined>,
 ): Promise<Response> | Response {
   const {pathname} = new URL(request.url);
   if (pathname === '/health') {
-    return request.method === 'GET' ? handleHealth(context, debug) : methodNotAllowed('GET');
+    if (request.method !== 'GET') return methodNotAllowed('GET');
+    return handleHealth(context, debugAllowed(request, server));
   }
   if (pathname === '/jobs') {
     return request.method === 'POST' ? handleJobSubmit(request, context.pool) : methodNotAllowed('POST');
@@ -137,7 +144,13 @@ function route(
     return request.method === 'POST' ? handleEditPost(request, context) : methodNotAllowed('POST');
   }
   if (pathname === '/events') {
-    return request.method === 'GET' ? handleEvents(request, context) : methodNotAllowed('GET');
+    if (request.method !== 'GET') return methodNotAllowed('GET');
+    const response = handleEvents(request, context);
+    // A stream says nothing while its world is quiet, and the idle timeout comes before the first
+    // keep-alive. Only a stream that opened is exempt: the exemption outlasts the response, and a
+    // refused request hands its connection back to be used again.
+    if (response.ok) server.timeout(request, 0);
+    return response;
   }
   return notFound();
 }

@@ -32,7 +32,7 @@ non-loopback address is refused at startup rather than served without authorizat
 | `GET /worlds/:id/export` | The refusal: 403 for a `dev` world, 501 until sprint 21 |
 | `GET /products?key=…` | One product by key, with its content hash; a stale key answers 409 and the current one |
 | `POST /edits` | One edit: the outcome, the new revision, the index changes and the rebuilt products near it |
-| `GET /events?worldId=…` | One long-lived stream: the snapshot, then live updates, then keep-alives |
+| `GET /events?worldId=…` | One long-lived stream: the snapshot, then live updates, then keep-alives; the idle timeout does not apply to it |
 | `POST /jobs` | The placeholder checksum job the skeleton ran |
 
 ## Layout

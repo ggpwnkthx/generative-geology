@@ -2,9 +2,10 @@
 //
 // BUILD_PLAN.md, "Performance contract": measure cold and warm patch latency p50/p95, per-frame
 // CPU and GPU time, worker queue depth, bytes resident, cache hit rate, generation calls per visible
-// patch and bytes sent. This module turns the numbers into the text the overlay shows; it holds no
-// state and draws nothing, so what the overlay says can be checked without a browser.
-import type {TimingSummary} from '@planet/client';
+// patch and bytes sent, and split the latency into queue, generation, transfer and upload. This
+// module turns the numbers into the text the overlay shows; it holds no state and draws nothing, so
+// what the overlay says can be checked without a browser.
+import {TIMING_PARTS, type TimingSummary} from '@planet/client';
 import type {FrameSummary} from './frame-time.ts';
 
 export type OverlayStats = {
@@ -53,6 +54,16 @@ function latency(label: string, summary: TimingSummary): string {
   return `${label} p50 ${milliseconds(summary.p50Ms)} p95 ${milliseconds(summary.p95Ms)} (${summary.count})`;
 }
 
+/** Where the time of those fetches went, each part with its own p50 and p95. */
+function split(summary: TimingSummary): string {
+  if (summary.count === 0) return 'none yet';
+  const parts = TIMING_PARTS.map(part => {
+    const {p50Ms, p95Ms} = summary.split[part];
+    return `${part} ${p50Ms.toFixed(1)}/${milliseconds(p95Ms)}`;
+  });
+  return `${parts.join(' · ')} (p50/p95)`;
+}
+
 /** The overlay text, one line per thing the contract asks to be visible. */
 export function formatOverlay(stats: OverlayStats): string {
   const planet = stats.planetId === null ? 'not connected' : `${stats.planetId.slice(0, 8)}…`;
@@ -66,6 +77,8 @@ export function formatOverlay(stats: OverlayStats): string {
     `planetary geology · ${profile} planet ${planet} · world revision ${stats.worldRevision}`,
     `frame    cpu p50 ${milliseconds(stats.frame.cpuP50Ms)} p95 ${milliseconds(stats.frame.cpuP95Ms)} · ${gpu}`,
     `patch    ${latency('cold', stats.cold)} · ${latency('warm', stats.warm)}`,
+    `cold     ${split(stats.cold)}`,
+    `warm     ${split(stats.warm)}`,
     `service  ${stats.queueDepth} queued · ${stats.workersBusy} busy`,
     `client   ${bytes(stats.bytesResident)} resident · hit rate ${percent(stats.cacheHitRate)} · ${generationCallsPerPatch(stats).toFixed(2)} generation calls per patch (${stats.visiblePatches} patches)`,
     `network  ${bytes(stats.bytesSent)} sent · ${bytes(stats.bytesReceived)} received`,

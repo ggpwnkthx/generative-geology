@@ -8,7 +8,8 @@
 // The last group proves the rule is actually wired into `bun run lint` for generation code, not
 // merely correct in isolation.
 import {describe, expect, test} from 'bun:test';
-import {Linter} from 'eslint';
+import {resolve} from 'node:path';
+import {ESLint, Linter} from 'eslint';
 import {parser as tsParser} from 'typescript-eslint';
 import repoConfig from '../../eslint.config.js';
 import forbiddenOps, {
@@ -17,40 +18,64 @@ import forbiddenOps, {
   ALLOWED_MATH_MEMBERS,
   EXPLICITLY_REJECTED_MATH_MEMBERS,
   FORBIDDEN_ENVIRONMENT_NAMES,
+  FORBIDDEN_PROPERTY_NAMES,
+  ORDERED_OBJECT_MEMBERS,
   scanForbiddenOperations,
+  TOTAL_ORDER_SORTERS,
   type Finding,
 } from '../../tools/lint/forbidden-ops/index.ts';
 
 const FIXTURE_FILE = 'src/core/fixture.ts';
 const SEED_FILE = 'src/core/seed.ts';
 
+/**
+ * The names the policy allows and forbids, written out again here.
+ *
+ * They repeat the rule's own lists on purpose. A fixture made from the rule's list goes away with
+ * the name it was made from, so a name dropped by mistake would leave no test behind to fail.
+ */
+const POLICY = {
+  allowedMathFunctions: ['sqrt', 'floor', 'abs', 'imul', 'fround'],
+  allowedMathConstants: ['E', 'LN2', 'LN10', 'LOG2E', 'LOG10E', 'PI', 'SQRT1_2', 'SQRT2'],
+  rejectedMathMembers: [
+    // Forbidden by name.
+    'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'log', 'pow', 'cbrt', 'hypot',
+    'sinh', 'cosh', 'tanh', 'random',
+    // Exact, but not on the allowed list.
+    'round', 'trunc', 'ceil', 'sign', 'min', 'max', 'clz32',
+    // The other members today's engines have.
+    'log2', 'log10', 'expm1', 'log1p', 'asinh', 'acosh', 'atanh', 'f16round', 'sumPrecise',
+  ],
+  environmentNames: ['Date', 'performance', 'process', 'Bun', 'Deno', 'navigator', 'os', 'Intl', 'globalThis'],
+  localeMethods: ['localeCompare', 'toLocaleString'],
+  orderedObjectMembers: ['keys', 'values', 'entries'],
+  // What makes an engine's order acceptable.
+  sorters: ['sortNumbers', 'sortByKeys'],
+} as const;
+
 type Fixture = {name: string; source: string; file?: string};
 
 /** One fixture per forbidden name or construct, each with the message it must produce. */
 const FORBIDDEN: readonly (Fixture & {message: RegExp})[] = [
-  ...EXPLICITLY_REJECTED_MATH_MEMBERS.map(name => ({
+  ...POLICY.rejectedMathMembers.map(name => ({
     name: `Math.${name}`,
     source: `export const value = Math.${name}(x);\n`,
     message: new RegExp(`Math\\.${name} is not on the numeric-policy allowlist`),
   })),
   {name: 'the ** operator', source: `export const value = x ** 2;\n`, message: /\*\* operator/},
+  {name: 'the **= operator', source: `let value = 2;\nvalue **= x;\n`, message: /\*\*= operator/},
   {name: 'Math element access', source: `export const value = Math['sin'](x);\n`, message: /Math\[\.\.\.\]/},
   {name: 'Math as a value', source: `export const m = Math;\n`, message: /Math may only be used/},
   {name: 'for…in', source: `for (const key in shape) use(key);\n`, message: /for…in/},
+  ...POLICY.orderedObjectMembers.map(name => ({
+    name: `Object.${name} without a sort`,
+    source: `for (const item of Object.${name}(shape)) use(item);\n`,
+    message: new RegExp(`Object\\.${name}`),
+  })),
   {
-    name: 'Object.keys without a sort',
-    source: `for (const key of Object.keys(shape)) use(key);\n`,
+    name: 'Object.keys handed to something that does not sort',
+    source: `use(Object.keys(shape));\n`,
     message: /Object\.keys/,
-  },
-  {
-    name: 'Object.values without a sort',
-    source: `for (const value of Object.values(shape)) use(value);\n`,
-    message: /Object\.values/,
-  },
-  {
-    name: 'Object.entries without a sort',
-    source: `for (const entry of Object.entries(shape)) use(entry);\n`,
-    message: /Object\.entries/,
   },
   {
     name: 'iterating a Map',
@@ -88,6 +113,11 @@ const FORBIDDEN: readonly (Fixture & {message: RegExp})[] = [
     message: /insertion order/,
   },
   {
+    name: 'spreading a Set that has no name',
+    source: `export const all = [...new Set(values)];\n`,
+    message: /insertion order/,
+  },
+  {
     name: 'sort without a comparator',
     source: `export const sorted = values.sort();\n`,
     message: /sort\(\) without a comparator/,
@@ -97,9 +127,12 @@ const FORBIDDEN: readonly (Fixture & {message: RegExp})[] = [
     source: `export const text = label.normalize('NFC');\n`,
     message: /only src\/core\/seed\.ts may normalize/,
   },
-  {name: 'localeCompare', source: `export const order = a.localeCompare(b);\n`, message: /locale data/},
-  {name: 'toLocaleString', source: `export const text = value.toLocaleString();\n`, message: /locale data/},
-  ...FORBIDDEN_ENVIRONMENT_NAMES.map(name => ({
+  ...POLICY.localeMethods.map(name => ({
+    name,
+    source: `export const value = a.${name}(b);\n`,
+    message: new RegExp(`\\.${name}\\(\\) depends on the host's locale data`),
+  })),
+  ...POLICY.environmentNames.map(name => ({
     name: `the ${name} global`,
     source: `export const value = ${name};\n`,
     message: new RegExp(`${name} makes a result depend on the host`),
@@ -109,11 +142,11 @@ const FORBIDDEN: readonly (Fixture & {message: RegExp})[] = [
 
 /** The allowed implementation of the same intent, which the rule must not reject. */
 const ALLOWED: readonly Fixture[] = [
-  ...ALLOWED_MATH_FUNCTIONS.map(name => ({
+  ...POLICY.allowedMathFunctions.map(name => ({
     name: `Math.${name}`,
     source: `export const value = Math.${name}(x);\n`,
   })),
-  ...ALLOWED_MATH_CONSTANTS.map(name => ({
+  ...POLICY.allowedMathConstants.map(name => ({
     name: `Math.${name}`,
     source: `export const value = Math.${name};\n`,
   })),
@@ -150,10 +183,17 @@ describe('the forbidden-operation scanner', () => {
     expect(scan(fixture).map(finding => finding.message)).toEqual([]);
   });
 
-  test('every forbidden name in the plan has a fixture', () => {
-    const covered = new Set(FORBIDDEN.map(fixture => fixture.name));
-    for (const name of EXPLICITLY_REJECTED_MATH_MEMBERS) expect(covered.has(`Math.${name}`)).toBe(true);
-    for (const name of FORBIDDEN_ENVIRONMENT_NAMES) expect(covered.has(`the ${name} global`)).toBe(true);
+  // A name added to the rule needs a fixture, and one added to the allowlist needs a decision.
+  test('the rule holds the names the policy gives it, and no others', () => {
+    const sorted = (names: readonly string[]): string[] => [...names].sort();
+    expect(sorted(ALLOWED_MATH_FUNCTIONS)).toEqual(sorted(POLICY.allowedMathFunctions));
+    expect(sorted(ALLOWED_MATH_CONSTANTS)).toEqual(sorted(POLICY.allowedMathConstants));
+    expect(sorted(ALLOWED_MATH_MEMBERS)).toEqual(sorted([...POLICY.allowedMathFunctions, ...POLICY.allowedMathConstants]));
+    expect(sorted(EXPLICITLY_REJECTED_MATH_MEMBERS)).toEqual(sorted(POLICY.rejectedMathMembers));
+    expect(sorted(FORBIDDEN_ENVIRONMENT_NAMES)).toEqual(sorted(POLICY.environmentNames));
+    expect(sorted(FORBIDDEN_PROPERTY_NAMES)).toEqual(sorted([...POLICY.localeMethods, 'normalize']));
+    expect(sorted(ORDERED_OBJECT_MEMBERS)).toEqual(sorted(POLICY.orderedObjectMembers));
+    expect(sorted(TOTAL_ORDER_SORTERS)).toEqual(sorted(POLICY.sorters));
   });
 
   // The allowlist is what makes the rule fail closed: a member added by a later ECMAScript edition
@@ -172,11 +212,11 @@ describe('the forbidden-operation scanner', () => {
   });
 
   test('the rule rejects a Math member that no list names', () => {
-    // A name that is on neither list: the allowlist, not the blacklist, is what must reject it.
-    const findings = scanForbiddenOperations(`export const value = Math.f16round(x);\n`, FIXTURE_FILE);
-    expect(findings.map(finding => finding.message)).toEqual([
-      'Math.f16round is not on the numeric-policy allowlist',
-    ]);
+    // Not a real member, so it is on neither list: the allowlist, not the blacklist, must reject it.
+    const name = 'addedByALaterEdition';
+    expect([...ALLOWED_MATH_MEMBERS, ...EXPLICITLY_REJECTED_MATH_MEMBERS]).not.toContain(name);
+    const findings = scanForbiddenOperations(`export const value = Math.${name}(x);\n`, FIXTURE_FILE);
+    expect(findings.map(finding => finding.message)).toEqual([`Math.${name} is not on the numeric-policy allowlist`]);
   });
 
   test('the seed module is the only file allowed to normalize', () => {
@@ -217,5 +257,17 @@ describe('the ESLint rule', () => {
       'generators/**/*.ts',
       'src/service/products/placeholder.ts',
     ]);
+  });
+
+  // A later entry or an ignore pattern could still switch the rule off for those files, so ESLint
+  // is asked what it would do with one from each place.
+  test('ESLint applies the rule wherever there is generation code', async () => {
+    const eslint = new ESLint({cwd: resolve(import.meta.dir, '../..')});
+    for (const file of ['src/core/math/sort.ts', 'generators/1.0.0/src/seed.ts', 'src/service/products/placeholder.ts']) {
+      expect({file, ignored: await eslint.isPathIgnored(file)}).toEqual({file, ignored: false});
+      const {rules} = (await eslint.calculateConfigForFile(file)) as {rules: Record<string, unknown>};
+      // ESLint's own way to write a rule that is on, reports errors and has no options.
+      expect({file, rule: rules['forbidden-ops/forbidden-ops']}).toEqual({file, rule: [2]});
+    }
   });
 });

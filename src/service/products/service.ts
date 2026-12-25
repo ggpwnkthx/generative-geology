@@ -16,7 +16,7 @@ import {
   type Revision,
 } from '@planet/protocol';
 import {editsFor} from '../edits/index.ts';
-import type {WorldState} from '../edits/state.ts';
+import type {EditedState} from '../edits/state.ts';
 import type {EventHub} from '../events/hub.ts';
 import type {WorkerPool} from '../workers/pool.ts';
 import type {ProductJob} from '../workers/protocol.ts';
@@ -61,15 +61,20 @@ export class ProductService {
    * The key a product is served under: the planet key while nothing it reads has been edited, and
    * the world key at its product revision once something has.
    */
-  keyFor(state: WorldState, ref: ProductRef, revision: Revision | null): ProductKey {
+  keyFor(state: EditedState, ref: ProductRef, revision: Revision | null): ProductKey {
     return revision === null
       ? planetKey(state.world.planetId, ref)
       : worldKey(state.world.worldId, ref, revision);
   }
 
-  /** Fetches a product, generating it if the cache does not hold it. */
+  /**
+   * Fetches a product, generating it if the cache does not hold it.
+   *
+   * The revision and the state must be of the same moment. The key says the product holds the edits
+   * up to that revision, and what is generated here is kept, and shared, under that key.
+   */
   async fetch(
-    state: WorldState,
+    state: EditedState,
     ref: ProductRef,
     revision: Revision | null,
     signal?: AbortSignal,

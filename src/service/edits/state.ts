@@ -49,9 +49,9 @@ export type BrickEdits = {
 /** A fluid body: its bricks, its resting level, and the revision of the edit that set them. */
 export type FluidBody = {
   readonly body: string;
-  level: number;
-  bricks: BrickId[];
-  revision: Revision;
+  readonly level: number;
+  readonly bricks: readonly BrickId[];
+  readonly revision: Revision;
 };
 
 /** One dig as the log keeps it, with the bricks it changed. */
@@ -59,6 +59,20 @@ export type DigRecord = {
   readonly revision: Revision;
   readonly operation: DigOperation;
   readonly bricks: readonly BrickId[];
+};
+
+/**
+ * A world and the edits in it at one moment, which is what a product is generated from.
+ *
+ * The live `WorldState` is one too. An edit replaces its log and its bodies instead of changing
+ * them, so whoever keeps the two keeps the world as it was.
+ */
+export type EditedState = {
+  readonly world: World;
+  /** Every dig, in application order, with the bricks it changed. */
+  readonly digLog: readonly DigRecord[];
+  /** Fluid bodies by id. */
+  readonly fluids: ReadonlyMap<string, FluidBody>;
 };
 
 /** An edit that arrived before its predecessor and is being held briefly. */
@@ -77,6 +91,13 @@ export type SubmitResult = {
   readonly indexChanges: readonly IndexChange[];
   /** The bricks the edit touched, which is where rebuilt products are looked for. */
   readonly touchedBricks: readonly BrickId[];
+  /**
+   * The edits in the world after the request, whether or not it applied one.
+   *
+   * Rebuilt products are generated from these. More edits may apply before that is done, and a
+   * product keyed by this edit's revision must not hold what they changed.
+   */
+  readonly edited: EditedState;
   /** True when the request returned an outcome that was already recorded, and applied nothing. */
   readonly duplicate: boolean;
 };
@@ -92,10 +113,10 @@ export type WorldState = {
   readonly outcomes: Map<string, RecordedOutcome>;
   /** Edited bricks by canonical key. */
   readonly bricks: Map<string, BrickEdits>;
-  /** Fluid bodies by id. */
-  readonly fluids: Map<string, FluidBody>;
-  /** Every dig, in application order, with the bricks it changed. */
-  readonly digLog: DigRecord[];
+  /** Fluid bodies by id. Replaced by an edit, never changed in place: see `EditedState`. */
+  fluids: ReadonlyMap<string, FluidBody>;
+  /** Every dig, in application order, with the bricks it changed. Replaced, as `fluids` is. */
+  digLog: readonly DigRecord[];
   /** Edits waiting for a predecessor that has not arrived. */
   readonly pending: PendingEdit[];
 };
