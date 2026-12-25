@@ -85,7 +85,11 @@ try {
     service.worlds
       .state(worldId)
       .edits.digs.map(digNumber);
+  // In the middle: some are in the world and others are not.
+  const deadline = performance.now() + 10_000;
+  while (log().length === 0 && performance.now() < deadline) await Bun.sleep(1);
   const before = log().length;
+  if (before === 0 || before === 30) throw new Error(`the tab was to be closed in the middle, not after ${before} digs`);
   await left.close();
   await right.waitForFunction(() => (globalThis as unknown as Scope).editPage.waiting() === 0, null, {timeout: 20_000});
 
