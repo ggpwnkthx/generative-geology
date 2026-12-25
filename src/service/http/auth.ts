@@ -79,7 +79,11 @@ async function readObject(request: Request): Promise<Record<string, unknown> | n
   }
 }
 
-export async function handleAuth(request: Request, context: ServiceContext): Promise<Response> {
+export async function handleAuth(
+  request: Request,
+  context: ServiceContext,
+  address: string | null,
+): Promise<Response> {
   const {pathname, search} = new URL(request.url);
   const {signIn} = context;
   const post = request.method === 'POST';
@@ -96,6 +100,7 @@ export async function handleAuth(request: Request, context: ServiceContext): Pro
   try {
     switch (pathname) {
       case '/auth/login':
+        if (get || post) context.loginLimits.start(address);
         if (get) return await login(request, signIn);
         return post ? await loginWithInvitation(request, signIn) : methodNotAllowed('GET, POST');
       case '/auth/callback':
@@ -110,6 +115,8 @@ export async function handleAuth(request: Request, context: ServiceContext): Pro
     if (handler === undefined) return methodNotAllowed(Object.keys(allowed).join(', '));
     const session = identify(request, signIn)?.session ?? null;
     if (session === null) return signInRequired();
+    // A link starts an attempt as well, and all attempts share one bounded store.
+    if (handler === startLink) context.loginLimits.start(address);
     return await handler(request, signIn, session);
   } catch (error) {
     if (error instanceof IssuerUnavailableError) return jsonError(error.message, 503);

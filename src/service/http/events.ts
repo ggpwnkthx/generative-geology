@@ -35,6 +35,8 @@ export function handleEvents(request: Request, context: ServiceContext, caller: 
     if (area === null) return badRequest('area must be <i0>.<j0>.<k0>.<i1>.<j1>.<k1>');
   }
 
+  context.limits.egress(caller.user.id);
+
   const encoder = new TextEncoder();
   let closed = false;
   let unsubscribe: (() => void) | null = null;
@@ -66,7 +68,10 @@ export function handleEvents(request: Request, context: ServiceContext, caller: 
       const send = (message: EventMessage): void => {
         if (closed) return;
         try {
-          controller.enqueue(encoder.encode(formatEventMessage(message)));
+          const bytes = encoder.encode(formatEventMessage(message));
+          controller.enqueue(bytes);
+          // A stream that is open stays open: what it goes over the budget by is owed.
+          context.limits.sent(caller.user.id, bytes.length);
         } catch {
           close(controller);
         }

@@ -10,6 +10,7 @@ an OpenID Connect issuer on loopback that signs real tokens and can be told to f
 | `access.test.ts` | A second user and deleted worlds against every endpoint; requests from other sites |
 | `linking.test.ts` | Linking, merging, removing a login |
 | `sessions.test.ts` | Cookies, how sessions end, streams that end with them, the issuer being down |
+| `limits.test.ts` | Several users at once: floods, job slots, edits, egress, worlds, sign-ins by address, what `/health` tells |
 | `startup.test.ts` | Configuration, listening addresses, the proxy, and the service without sign-in |
 
 No real provider is tested here. The real Discord sign-in, `discord.test.ts`, needs credentials.

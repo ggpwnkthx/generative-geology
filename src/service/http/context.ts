@@ -6,6 +6,9 @@ import type {ServiceConfig} from '../config.ts';
 import type {World} from '../edits/state.ts';
 import type {WorldStore} from '../edits/world.ts';
 import type {EventHub} from '../events/hub.ts';
+import type {LoginLimits} from '../limits/addresses.ts';
+import type {StoredBytes} from '../limits/storage.ts';
+import type {UserLimits} from '../limits/users.ts';
 import type {TombstoneStore} from '../persistence/tombstones.ts';
 import type {ProductService} from '../products/service.ts';
 import type {WorkerPool} from '../workers/pool.ts';
@@ -25,6 +28,10 @@ export type ServiceContext = {
   /** The one check that lets a user reach a world. Every world-scoped handler calls it first. */
   readonly authorize: Authorize;
   readonly tombstones: TombstoneStore;
+  /** What each user may use. Everything but the request rate is asked after `authorize`. */
+  readonly limits: UserLimits;
+  readonly loginLimits: LoginLimits;
+  readonly storedBytes: StoredBytes;
 };
 
 /**
