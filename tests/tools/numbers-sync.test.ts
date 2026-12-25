@@ -162,7 +162,8 @@ describe('numbers sync detects', () => {
 
   test('a duplicate quantity', () => {
     const dir = fixture();
-    const row = '| Planet radius | 6,371 km | — | 07 | | | |';
+    const [row = ''] = /^\| Planet radius \|.*$/m.exec(readFileSync(join(dir, 'docs/numbers.md'), 'utf8')) ?? [];
+    expect(row).not.toBe('');
     edit(dir, 'docs/numbers.md', row, `${row}\n${row}`);
     expect(syncNumbers(dir, false).problems).toContain('docs/numbers.md: quantity "Planet radius" appears more than once');
   });

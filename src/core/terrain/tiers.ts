@@ -5,9 +5,10 @@
 //   level ≥ domainCutOffLevel       and domain refinement and rivers
 //   level ≥ subBasinCutOffLevel     and sub-basin refinement and local detail
 //
-// The cut-offs are parameters of the profile; there is no constant for them here. Within its tiers
-// a patch also leaves out every noise octave and erosion sample finer than its own quads can
-// carry. The authoritative surface uses everything.
+// The cut-offs are parameters of the profile, derived from its amplitude limits by the rule in
+// cut-offs.ts; there is no constant for them here. Within its tiers a patch also leaves out every
+// noise octave and erosion sample finer than its own quads can carry. The authoritative surface uses
+// everything.
 import type {ProfileParameters} from '../parameters.ts';
 
 export type SurfaceTiers = {
