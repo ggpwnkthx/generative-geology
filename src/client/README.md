@@ -61,7 +61,7 @@ const queue = await EditQueue.open({
   send: editTransport({baseUrl, client}),    // a ProductClient that has connected
   worldRevision: () => client.worldRevision,
   onSettled: settlement => {},               // applied, rejected, refused or expired
-  onStateChange: state => {},                // running, signed-out, other-user or blocked
+  onStateChange: state => {},                // running, signed-out, other-user, out-of-date or blocked
 });
 await queue.enqueue({kind: 'dig', centre, radiusMeters: 2});
 if ((await unconfirmedEdits(storage, userId)) > 0) {
@@ -82,6 +82,12 @@ outcome arrives, so whatever ends the page, the next `open` sends it again under
 - **Rejected.** A rejection takes every edit chained after it. Each is reported, with `after` naming
   the edit it fell with. A 400 or 413 does the same as `refused`: the service recorded nothing, but
   the same edit cannot do better.
+- **Out of date.** A 426, or an answer in another protocol version, means that the service has moved on
+  from this page. The queue stops as `out-of-date`, keeps every edit, and takes new ones without sending
+  them; no sign-in starts it again. It gives up the lock, so another tab sends if it is a newer page. A
+  reload is the other way out: the new page sends what is stored, each edit in the schema version it was
+  stored in, which the service accepts for at least the 30 days below. An edit that was applied, but whose
+  answer was lost just before the queue stopped, is reported by the new page too.
 - **Paused.** A 401 pauses until `signedIn(userId)`, or a new page. Any other client error pauses as
   `blocked` and gives nothing up, because "not found" is also how the service answers for a world
   that belongs to someone else.

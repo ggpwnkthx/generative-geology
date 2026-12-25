@@ -16,6 +16,7 @@ export {BrowserTabs, MemoryTabs, type EditTabs, type TabLink, type TabMessage} f
 export {
   EditRequestError,
   editTransport,
+  PageOutOfDateError,
   type EditTransport,
   type EditTransportOptions,
   type OutgoingEdit,

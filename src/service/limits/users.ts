@@ -98,14 +98,14 @@ export class UserLimits {
 
   /**
    * Counts an edit until the returned function is called. `work` is the bricks it changes: see
-   * `editWork`. An edit that was decided before makes none.
+   * `editWork`. An edit that was decided before is answered without asking here.
    */
   edit(userId: string, work: number): () => void {
     const use = this.#use(userId);
     if (use.edits >= this.limits.editsInFlight) {
       throw new LimitError('too many of your edits are awaiting an answer', BUSY_RETRY_MS);
     }
-    const wait = work === 0 ? 0 : use.editWork.take(work);
+    const wait = use.editWork.take(work);
     if (wait > 0) throw new LimitError('your edits change too much at once', wait);
     use.edits++;
     let counted = true;

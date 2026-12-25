@@ -25,7 +25,7 @@ import {DEBUG_MODES, debugAllowed, formatDebugModes, parseDebugModes, toggleDebu
 import {FrameTimes} from '../overlay/frame-time.ts';
 import {GpuTimer} from '../overlay/gpu-time.ts';
 import {formatOverlay, type OverlayStats} from '../overlay/stats.ts';
-import {Digger, DIG_INTERVAL_MS} from '../streaming/digging.ts';
+import {Digger, DIG_INTERVAL_MS, formatDigs} from '../streaming/digging.ts';
 import {heightOn} from '../streaming/ground.ts';
 import {groundDistance, REACH_METERS} from '../streaming/plan.ts';
 import {FixedLevelStream} from '../streaming/stream.ts';
@@ -226,7 +226,6 @@ async function start(): Promise<void> {
       bytesSent: stats.bytesSent,
       bytesReceived: stats.bytesReceived,
     };
-    const dug = digger.report;
     const lines = [
       formatOverlay(overlayStats),
       `ground   level ${level} around ${formatPlace(streaming.plan.centre)} · ${patches.loaded} of ${patches.wanted} patches · ` +
@@ -234,11 +233,7 @@ async function start(): Promise<void> {
         // What has come is not on screen before its mesh is built.
         (view.unbuilt === 0 ? '' : ` · ${view.unbuilt} still to draw`) +
         (failed === 0 ? '' : ` · ${failed} FAILED`),
-      `digs     ${dug.applied} applied · ${dug.waiting} waiting` +
-        (dug.lastMs === null
-          ? ''
-          : ` · the last drawn after ${dug.lastMs.toFixed(0)} ms, from ${dug.lastProducts} products in ${(dug.lastBytes / 1024).toFixed(0)} KB packed`) +
-        (dug.refused === null ? '' : ` · ${dug.refused}`),
+      formatDigs(digger.report),
       debugUsable
         ? `debug    ${debugModes.length === 0 ? 'off' : formatDebugModes(debugModes)} (keys 1-${DEBUG_MODES.length})`
         : 'debug    unavailable: the debug modes need a loopback origin',

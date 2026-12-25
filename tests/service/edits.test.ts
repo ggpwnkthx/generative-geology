@@ -160,8 +160,8 @@ describe('applying an edit', () => {
     for (const body of [
       'not json',
       [],
-      {...good, protocolVersion: '2'},
-      {...good, schemaVersion: 1},
+      {...good, protocolVersion: undefined},
+      {...good, schemaVersion: '2'},
       {...good, worldId: 'has a space'},
       {...good, operation: {kind: 'fill'}},
       {...good, predecessor: {kind: 'now'}},
@@ -181,6 +181,64 @@ describe('applying an edit', () => {
     });
     expect(unknownWorld.status).toBe(404);
     expect((await fetch(`${service.url}/edits`)).status).toBe(405);
+  });
+});
+
+describe('an edit of another version', () => {
+  const FIRST: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 0}};
+  const post = (service: Service, body: unknown): Promise<{status: number; body: EditResponse}> =>
+    postEdit(service, body as EditRequest);
+
+  test('that has no outcome is answered with 426, so that the browser keeps it, and nothing is recorded', async () => {
+    const service = start();
+    const world = await createWorld(service);
+    const good = dig(world.worldId, 'edit-1', FIRST);
+    for (const body of [
+      {...good, protocolVersion: '2'},
+      {...good, schemaVersion: 1},
+      {...good, schemaVersion: 3},
+      // What another version means by the rest, and how much room it takes, is not known here.
+      {...good, schemaVersion: 3, predecessor: null, operation: {kind: 'fill'}},
+      {...good, schemaVersion: 3, operation: 'x'.repeat(20_000)},
+    ]) {
+      expect((await post(service, body)).status).toBe(426);
+    }
+    expect(service.worlds.state(world.worldId).outcomes.size).toBe(0);
+    expect((await postEdit(service, good)).body.outcome.status).toBe('applied');
+  });
+
+  test('or one that would be refused today gets the outcome its id has, applied or rejected', async () => {
+    const service = start();
+    const world = await createWorld(service);
+    const applied = dig(world.worldId, 'edit-1', FIRST);
+    const rejected = dig(world.worldId, 'edit-2', FIRST);
+    const outcomes = [(await postEdit(service, applied)).body.outcome, (await postEdit(service, rejected)).body.outcome];
+    expect(outcomes.map(({status}) => status)).toEqual(['applied', 'rejected']);
+
+    for (const [index, edit] of [applied, rejected].entries()) {
+      for (const change of [
+        {protocolVersion: '2'},
+        {schemaVersion: 3},
+        {operation: TOO_LARGE},
+        {operation: {kind: 'fill'}},
+        {predecessor: null},
+        {operation: 'x'.repeat(20_000)},
+      ]) {
+        const {status, body} = await post(service, {...edit, ...change});
+        expect(status).toBe(200);
+        expect(parseEditResponse(body)).toEqual({ok: true, value: body});
+        expect(body).toMatchObject({
+          editId: edit.editId,
+          schemaVersion: EDIT_SCHEMA_VERSION,
+          outcome: outcomes[index]!,
+          worldRevision: {epoch: 0, sequence: 1},
+          indexChanges: [],
+          rebuiltProducts: [],
+        });
+      }
+    }
+    expect(service.worlds.state(world.worldId).applied.size).toBe(1);
+    expect(service.worlds.state(world.worldId).outcomes.size).toBe(2);
   });
 });
 

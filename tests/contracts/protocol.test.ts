@@ -9,6 +9,7 @@ import {
   compareRevisions,
   decodeBase64,
   EDIT_SCHEMA_VERSION,
+  EDIT_SCHEMAS,
   encodeBase64,
   formatBrickBox,
   formatEventMessage,
@@ -25,6 +26,7 @@ import {
   parseBrickId,
   parseCavitiesResponse,
   parseCreateWorldRequest,
+  parseEditIdentity,
   parseEditRequest,
   parseEditResponse,
   parseEventMessage,
@@ -51,7 +53,9 @@ import {
   type EventMessage,
   type ProductRef,
   type WorldResponse,
+  unknownEditVersion,
 } from '@planet/protocol';
+import {MADE_UP_VERSION, readMadeUp, toMadeUp} from '../fixtures/edit-schema.ts';
 
 const PLANET = 'a'.repeat(64);
 const PATCH: ProductRef = {type: 'patch', id: {face: 2, level: 3, x: 4, y: 5}, channels: ['height', 'material']};
@@ -321,6 +325,41 @@ describe('edit requests', () => {
     }
   });
 
+  test('are named by two ids that are read whatever the version and the rest', () => {
+    const named = {ok: true, value: {worldId: 'world-1', editId: 'edit-1'}} as const;
+    expect(parseEditIdentity({...dig, protocolVersion: '2', schemaVersion: 9, operation: {kind: 'fill'}})).toEqual(named);
+    expect(parseEditIdentity({worldId: 'world-1', editId: 'edit-1'})).toEqual(named);
+    for (const body of [null, [], 'edit-1', {...dig, worldId: 'has a space'}, {...dig, editId: 7}]) {
+      expect(parseEditIdentity(body).ok, JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  test('of an unknown version are told apart from those that have none', () => {
+    expect(unknownEditVersion(dig)).toBeNull();
+    expect(unknownEditVersion({...dig, protocolVersion: '2'})).toMatch(/unsupported protocol version/);
+    // A message of another protocol need not have a schema version where this one does.
+    expect(unknownEditVersion({...dig, protocolVersion: '2', schemaVersion: undefined})).toMatch(/unsupported protocol version/);
+    for (const schemaVersion of [1, 3]) expect(unknownEditVersion({...dig, schemaVersion})).toMatch(/unsupported edit schema version/);
+    for (const wrong of [{protocolVersion: undefined}, {protocolVersion: 1}, {schemaVersion: null}, {schemaVersion: '2'}, {schemaVersion: 0}, {schemaVersion: 2.5}]) {
+      const body = {...dig, ...wrong};
+      expect(unknownEditVersion(body), JSON.stringify(wrong)).toBeNull();
+      expect(parseEditRequest(body).ok, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  test('of every accepted version come out with today’s operation, and keep their own version', () => {
+    expect([...EDIT_SCHEMAS.keys()]).toContain(EDIT_SCHEMA_VERSION);
+    const schemas = new Map([...EDIT_SCHEMAS, [MADE_UP_VERSION, readMadeUp]]);
+    const old = {...dig, schemaVersion: MADE_UP_VERSION, operation: toMadeUp(dig.operation)};
+    expect(unknownEditVersion(old, schemas)).toBeNull();
+    expect(parseEditRequest(old, schemas)).toEqual({ok: true, value: {...dig, schemaVersion: MADE_UP_VERSION}});
+    // Each version is read by its own reader only.
+    expect(parseEditRequest({...old, operation: dig.operation}, schemas).ok).toBe(false);
+    expect(parseEditRequest({...dig, operation: old.operation}, schemas).ok).toBe(false);
+    // Without the entry it is a version like any other that this build does not know.
+    expect(unknownEditVersion(old)).toMatch(/unsupported edit schema version/);
+  });
+
   test('refuse malformed identifiers, predecessors and operations', () => {
     const cases: [string, unknown][] = [
       ['worldId', {...dig, worldId: 'has a space'}],
@@ -412,6 +451,12 @@ describe('edit responses', () => {
     expect(parseEditResponse(applied)).toEqual({ok: true, value: applied});
   });
 
+  test('parse a response about an edit of a version the client does not write', () => {
+    // A newer page may have sent it. Nothing in the answer is read by that version.
+    const newer = {...applied, schemaVersion: 7};
+    expect(parseEditResponse(newer)).toEqual({ok: true, value: newer});
+  });
+
   test('parse the two outcomes that are not an application', () => {
     const retry: EditResponse = {...applied, outcome: {status: 'retry', reason: 'predecessor missing'}};
     const rejected: EditResponse = {
@@ -426,7 +471,8 @@ describe('edit responses', () => {
     const cases: unknown[] = [
       {...applied, protocolVersion: '2'},
       {...applied, worldId: 'has a space'},
-      {...applied, schemaVersion: 7},
+      {...applied, schemaVersion: 0},
+      {...applied, schemaVersion: '2'},
       {...applied, outcome: {status: 'applied'}},
       {...applied, outcome: {status: 'maybe'}},
       {...applied, outcome: {status: 'retry'}},

@@ -36,6 +36,10 @@ export const editPage = {
     }
   },
 
+  state(): string {
+    return queue!.state.kind;
+  },
+
   waiting(): number {
     return queue!.unconfirmed.length;
   },

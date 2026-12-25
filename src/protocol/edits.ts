@@ -2,28 +2,19 @@
 //
 // BUILD_PLAN.md, "Service protocol": an edit is posted as {worldId, editId, predecessor,
 // operation} and carries a schemaVersion the service validates and preserves. The service looks
-// up (worldId, editId) before it checks the predecessor, so a retry returns the recorded outcome
-// instead of applying the edit twice, and an edit whose predecessor has not arrived gets a
-// retryable answer that is not recorded as an outcome.
+// up (worldId, editId) before it checks anything else about the edit, so a retry returns the recorded
+// outcome instead of applying the edit twice, whatever version it is written in, and an edit whose
+// predecessor has not arrived gets a retryable answer that is not recorded as an outcome.
 //
 // The one operation is the core's own: a dig, as a sphere in planet-fixed metres. Fluid levels are
 // not something a client sends; the service works them out from the digs.
-import type {BrickId, DigOperation} from '@planet/core';
+import type {BrickId} from '@planet/core';
 import {decodeBase64} from './base64.ts';
+import {EDIT_SCHEMAS, type EditOperation, type EditSchemas} from './edit-schemas.ts';
 import {isSigned32, isUnsigned32} from './numbers.ts';
 import {parseProductIdentity, parseProductKey, type ProductIdentity} from './products.ts';
 import {isRevision, type Revision} from './revision.ts';
-import {
-  isId,
-  isSupportedEditSchemaVersion,
-  parsed,
-  PROTOCOL_VERSION,
-  refused,
-  type ParseResult,
-} from './version.ts';
-
-/** Every operation an edit can carry. */
-export type EditOperation = DigOperation;
+import {isId, parsed, PROTOCOL_VERSION, refused, type ParseResult} from './version.ts';
 
 /**
  * What the client believes the world's latest edit is.
@@ -36,11 +27,15 @@ export type EditPredecessor =
   | {readonly kind: 'revision'; readonly revision: Revision}
   | {readonly kind: 'edit'; readonly editId: string};
 
+/** What names an edit, and is all that is needed to find what became of it. */
+export type EditIdentity = {readonly worldId: string; readonly editId: string};
+
 export type EditRequest = {
   readonly protocolVersion: string;
   readonly worldId: string;
   readonly editId: string;
   readonly predecessor: EditPredecessor;
+  /** The version the edit was sent in. The operation is in today's form whichever that was. */
   readonly schemaVersion: number;
   readonly operation: EditOperation;
 };
@@ -78,6 +73,12 @@ export type EditResponse = {
   readonly protocolVersion: string;
   readonly worldId: string;
   readonly editId: string;
+  /**
+   * The version the edit was sent in, when it was decided.
+   *
+   * It need not be one the client accepts: the page that sent the edit may have been a newer one.
+   * Nothing else in the answer depends on it.
+   */
   readonly schemaVersion: number;
   readonly outcome: EditOutcome;
   /** The world revision after this request, whether or not it applied the edit. */
@@ -92,27 +93,6 @@ export function parseBrickId(value: unknown): BrickId | null {
   const {level, i, j, k} = value as Record<string, unknown>;
   if (!isUnsigned32(level) || !isSigned32(i) || !isSigned32(j) || !isSigned32(k)) return null;
   return {level, i, j, k};
-}
-
-/** A number JSON can carry back unchanged: finite, and not -0, which would be printed as 0. */
-function isPlainNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0);
-}
-
-/**
- * Parses an operation. It checks the shape; whether the dig is allowed is `digBricks`'s to say.
- */
-export function parseOperation(value: unknown): ParseResult<EditOperation> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return refused('operation must be an object');
-  const {kind, centre, radiusMeters} = value as Record<string, unknown>;
-  if (kind !== 'dig') return refused(`unknown operation kind ${JSON.stringify(kind)}`);
-  if (typeof centre !== 'object' || centre === null || Array.isArray(centre)) return refused('a dig needs a centre {x, y, z}');
-  const {x, y, z} = centre as Record<string, unknown>;
-  if (!isPlainNumber(x) || !isPlainNumber(y) || !isPlainNumber(z)) {
-    return refused('the centre of a dig is x, y and z in metres, each finite and none of them -0');
-  }
-  if (!isPlainNumber(radiusMeters) || radiusMeters <= 0) return refused('a dig needs a radius in metres above 0');
-  return parsed({kind, centre: {x, y, z}, radiusMeters});
 }
 
 function parsePredecessor(value: unknown): ParseResult<EditPredecessor> {
@@ -131,32 +111,68 @@ function parsePredecessor(value: unknown): ParseResult<EditPredecessor> {
   return refused(`unknown predecessor kind ${JSON.stringify(predecessor['kind'])}`);
 }
 
-/** Parses an edit as the service receives it. */
-export function parseEditRequest(body: unknown): ParseResult<EditRequest> {
+/** An unknown version is still a version: a whole number from 1 on. */
+function isSchemaVersion(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+}
+
+/**
+ * Reads which edit a request is about and nothing else, so that it works for every version: the two
+ * ids have the same place and form in all of them.
+ */
+export function parseEditIdentity(body: unknown): ParseResult<EditIdentity> {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
     return refused('an edit must be a JSON object');
   }
+  const {worldId, editId} = body as Record<string, unknown>;
+  if (!isId(worldId)) return refused('worldId must be an identifier');
+  if (!isId(editId)) return refused('editId must be an identifier');
+  return parsed({worldId, editId});
+}
+
+/**
+ * Why this build cannot read an edit that another build may well read, or null when that is not so.
+ *
+ * Such an edit is not refused for good, as a malformed one is: nothing is known to be wrong with it.
+ * One without a version, or with something that is no version at all, is malformed.
+ */
+export function unknownEditVersion(body: unknown, schemas: EditSchemas = EDIT_SCHEMAS): string | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const {protocolVersion, schemaVersion} = body as Record<string, unknown>;
+  if (typeof protocolVersion !== 'string') return null;
+  // What the rest of a message in another protocol means is not for this build to say.
+  if (protocolVersion !== PROTOCOL_VERSION) return unsupportedProtocol(protocolVersion, 'service');
+  return isSchemaVersion(schemaVersion) && !schemas.has(schemaVersion) ? unsupportedSchema(schemaVersion) : null;
+}
+
+function unsupportedProtocol(version: unknown, receiver: 'service' | 'client'): string {
+  return `unsupported protocol version ${JSON.stringify(version)}; this ${receiver} speaks ${PROTOCOL_VERSION}`;
+}
+
+function unsupportedSchema(version: unknown): string {
+  return `unsupported edit schema version ${JSON.stringify(version)}`;
+}
+
+/** Parses an edit as the service receives it. The operation comes out in today's form. */
+export function parseEditRequest(body: unknown, schemas: EditSchemas = EDIT_SCHEMAS): ParseResult<EditRequest> {
+  const identity = parseEditIdentity(body);
+  if (!identity.ok) return identity;
   const request = body as Record<string, unknown>;
   if (request['protocolVersion'] !== PROTOCOL_VERSION) {
-    return refused(
-      `unsupported protocol version ${JSON.stringify(request['protocolVersion'])}; this service speaks ${PROTOCOL_VERSION}`,
-    );
+    return refused(unsupportedProtocol(request['protocolVersion'], 'service'));
   }
-  if (!isId(request['worldId'])) return refused('worldId must be an identifier');
-  if (!isId(request['editId'])) return refused('editId must be an identifier');
-  if (!isSupportedEditSchemaVersion(request['schemaVersion'])) {
-    return refused(`unsupported edit schema version ${JSON.stringify(request['schemaVersion'])}`);
-  }
+  const schemaVersion = request['schemaVersion'];
+  const readOperation = isSchemaVersion(schemaVersion) ? schemas.get(schemaVersion) : undefined;
+  if (!isSchemaVersion(schemaVersion) || readOperation === undefined) return refused(unsupportedSchema(schemaVersion));
   const predecessor = parsePredecessor(request['predecessor']);
   if (!predecessor.ok) return predecessor;
-  const operation = parseOperation(request['operation']);
+  const operation = readOperation(request['operation']);
   if (!operation.ok) return operation;
   return parsed({
     protocolVersion: PROTOCOL_VERSION,
-    worldId: request['worldId'],
-    editId: request['editId'],
+    ...identity.value,
     predecessor: predecessor.value,
-    schemaVersion: request['schemaVersion'],
+    schemaVersion,
     operation: operation.value,
   });
 }
@@ -221,13 +237,11 @@ export function parseEditResponse(body: unknown): ParseResult<EditResponse> {
   }
   const response = body as Record<string, unknown>;
   if (response['protocolVersion'] !== PROTOCOL_VERSION) {
-    return refused(
-      `unsupported protocol version ${JSON.stringify(response['protocolVersion'])}; this client speaks ${PROTOCOL_VERSION}`,
-    );
+    return refused(unsupportedProtocol(response['protocolVersion'], 'client'));
   }
   if (!isId(response['worldId'])) return refused('worldId must be an identifier');
   if (!isId(response['editId'])) return refused('editId must be an identifier');
-  if (!isSupportedEditSchemaVersion(response['schemaVersion'])) return refused('unsupported edit schema version');
+  if (!isSchemaVersion(response['schemaVersion'])) return refused('schemaVersion must be a whole number from 1 on');
   const outcome = parseOutcome(response['outcome']);
   if (!outcome.ok) return outcome;
   if (!isRevision(response['worldRevision'])) return refused('worldRevision must be {epoch, sequence}');

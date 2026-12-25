@@ -1,5 +1,5 @@
-// What every message on the wire agrees on: the protocol version, the edit schema versions this
-// build understands, and the header names.
+// What every message on the wire agrees on: the protocol version, the header names and the form of an
+// identifier. The versions of the edit schema are in edit-schemas.ts.
 //
 // Header names are lowercase because HTTP header names are case-insensitive and `fetch` lowercases
 // what it sends; naming them once here keeps the service and the client from drifting apart.
@@ -8,28 +8,10 @@
  * The version of the wire protocol.
  *
  * Every request and response carries it. A shape that changes incompatibly bumps it, and a
- * receiver that does not know the version refuses the message rather than guessing.
+ * receiver that does not know the version refuses the message rather than guessing. An edit is the
+ * one request a client must not lose to that: see `unknownEditVersion`.
  */
 export const PROTOCOL_VERSION = '1';
-
-/**
- * The edit schema versions this build accepts.
- *
- * BUILD_PLAN.md, "Decisions": every edit carries a schemaVersion, the service validates it,
- * rejects unknown versions, and preserves it in the log, checkpoints and exports.
- *
- * Version 1 was sprint 03's placeholder, a brick and a reach in bricks. Every world is disposable
- * until the first release, so it is gone rather than converted.
- */
-export const EDIT_SCHEMA_VERSIONS: readonly number[] = [2];
-
-/** The version a client writes. */
-export const EDIT_SCHEMA_VERSION = 2;
-
-/** True when this build understands the edit schema version. */
-export function isSupportedEditSchemaVersion(value: unknown): value is number {
-  return typeof value === 'number' && EDIT_SCHEMA_VERSIONS.includes(value);
-}
 
 /** The header names the protocol uses. */
 export const HEADERS = {

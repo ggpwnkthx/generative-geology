@@ -108,8 +108,14 @@ starting points.
 - **What a refusal means.** 429 with `Retry-After`: nothing was done, no outcome was recorded, and the
   same request, with the same edit ID, may succeed later. 400 and 413 are only for an edit that can
   never be applied — malformed, too large, changing more than `maxEditReachBricks` bricks or off the
-  brick lattice — because the browser drops such an edit and all that follow it. What only the world as
-  it is forbids is not a refusal but an outcome, `rejected`, and is recorded.
+  brick lattice — because the browser drops such an edit and all that follow it. 426 is for an edit of a
+  protocol or schema version this service does not know: the browser keeps it, says that the page is out
+  of date and sends it again from a newer page. What only the world as it is forbids is not a refusal but
+  an outcome, `rejected`, and is recorded.
+- **An edit that was decided before** gets its outcome, whatever the version, the size or the operation of
+  the copy that asks, and whatever today's limits are, egress included: an earlier build may have applied
+  it. Only being signed in, the request rate and `authorize` come first, so an edit ID says nothing about
+  a world that is not the user's. The body must still be JSON of at most 64 KiB with both IDs in it.
 - **When they are asked.** The request rate comes right after the session, before anything is read or
   looked up, and is the same whichever world is named. Everything else comes after `authorize` and
   before generation.
@@ -138,7 +144,7 @@ starting points.
 | `GET /worlds/:id/export` | The refusal: 403 for a `dev` world, 501 until sprint 21 |
 | `GET /worlds/:id/cavities?cell=…` | The bricks natural cavities may open under a surface cell, `<face>.<level>.<x>.<y>`. With the edited bricks of the index these are all the bricks there is anything to see in |
 | `GET /products?key=…` | One patch, brick or feature set by key, with its content hash; a stale key answers 409 and the current one |
-| `POST /edits` | One edit: the outcome, the new revision, the index changes and the rebuilt products near it |
+| `POST /edits` | One edit: the outcome, the new revision, the index changes and the rebuilt products near it; for one decided before, the recorded outcome alone |
 | `GET /events?worldId=…` | One long-lived stream: the snapshot, then live updates, then keep-alives; the idle timeout does not apply to it |
 | `POST /jobs` | The placeholder checksum job the skeleton ran |
 

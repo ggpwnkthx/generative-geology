@@ -7,6 +7,7 @@ import {
   editTransport,
   IndexedDbEditStorage,
   EditQueue,
+  type EditQueueState,
   type EditSettlement,
   type EditStorage,
   type EditTabs,
@@ -26,6 +27,8 @@ export type DigReport = {
   readonly applied: number;
   /** The reason the last dig that was not applied was not. */
   readonly refused: string | null;
+  /** Why no digs are being sent, for the person to read, or null while they are. None is lost by it. */
+  readonly paused: string | null;
   readonly waiting: number;
   /** From the click to the frame that shows it, for the last dig that has been drawn. */
   readonly lastMs: number | null;
@@ -33,6 +36,25 @@ export type DigReport = {
   readonly lastProducts: number;
   readonly lastBytes: number;
 };
+
+/** What to tell the person about the state of the queue, or null when it is sending. */
+export function describePause(state: EditQueueState): string | null {
+  if (state.kind === 'running') return null;
+  if (state.kind === 'out-of-date') return 'this page is out of date: reload it, and the digs that wait are sent';
+  return `digging is paused: ${state.kind}`;
+}
+
+/** The overlay's line about digging. */
+export function formatDigs({applied, waiting, lastMs, lastProducts, lastBytes, refused, paused}: DigReport): string {
+  return [
+    `digs     ${applied} applied · ${waiting} waiting`,
+    ...(lastMs === null
+      ? []
+      : [`the last drawn after ${lastMs.toFixed(0)} ms, from ${lastProducts} products in ${(lastBytes / 1024).toFixed(0)} KB packed`]),
+    ...(refused === null ? [] : [refused]),
+    ...(paused === null ? [] : [paused]),
+  ].join(' · ');
+}
 
 export type DiggerOptions = {
   readonly baseUrl: string;
@@ -73,9 +95,6 @@ export class Digger {
         return response;
       },
       onSettled: settlement => digger.#settled(settlement),
-      onStateChange: state => {
-        if (state.kind !== 'running') digger.#refused = `digging is paused: ${state.kind}`;
-      },
     });
     return digger;
   }
@@ -93,6 +112,7 @@ export class Digger {
     return {
       applied: this.#applied,
       refused: this.#refused,
+      paused: this.#queue === null ? null : describePause(this.#queue.state),
       waiting: this.waiting,
       lastMs: this.#lastMs,
       lastProducts: this.#lastProducts,

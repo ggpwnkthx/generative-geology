@@ -6,11 +6,20 @@
 export {decodeBase64, encodeBase64} from './base64.ts';
 export {parseCavitiesResponse, type CavitiesResponse} from './cavities.ts';
 export {
-  parseBrickId,
-  parseEditRequest,
-  parseEditResponse,
+  EDIT_SCHEMA_VERSION,
+  EDIT_SCHEMAS,
+  isSupportedEditSchemaVersion,
   parseOperation,
   type EditOperation,
+  type EditSchemas,
+} from './edit-schemas.ts';
+export {
+  parseBrickId,
+  parseEditIdentity,
+  parseEditRequest,
+  parseEditResponse,
+  unknownEditVersion,
+  type EditIdentity,
   type EditOutcome,
   type EditPredecessor,
   type EditRequest,
@@ -66,12 +75,9 @@ export {
   type Revision,
 } from './revision.ts';
 export {
-  EDIT_SCHEMA_VERSION,
-  EDIT_SCHEMA_VERSIONS,
   HEADERS,
   ID_PATTERN,
   isId,
-  isSupportedEditSchemaVersion,
   parsed,
   PROTOCOL_VERSION,
   refused,
