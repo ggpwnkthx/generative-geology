@@ -45,6 +45,7 @@ bun run test             # bun test
 bun run demo             # start the service, run one job through the worker pool
 bun run demo:02          # the sprint 02 demo: self-test, two engines, kernel, lint rule
 bun run demo:03          # the sprint 03 demo: encoding, a product over HTTP, edits, the stream, camera paths
+bun run demo:04          # the sprint 04 demo: projection, ownership, neighbours, brick IDs, creases, debug modes
 bun run dev:service      # http://127.0.0.1:8787/health
 bun run dev:viewer       # http://localhost:5173/
 ```
