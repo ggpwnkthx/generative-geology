@@ -32,7 +32,7 @@ The owner is the project owner unless a sprint is named.
 | 4 | Which channels, feature types, families and codes are reserved now for sprints 15 to 19 | Reserve the assay channel and the known feature types, and say whether adding a code at the end is a new version | Owner, with sprints 15, 18 and 19 |
 | 5 | Does `generatorVersion` stay part of every random key | Decide knowingly: today a version that fixes one rounding error gives another planet for every seed | Owner |
 | 6 | Is a change to cache keys, revisions or the edit schema a new `generatorVersion`, as sprint 10 says | No. They live in `src/protocol`, outside the bundle, and have versions of their own | Owner; it changes sprint 10 and the plan |
-| 7 | May sprint 10 start while sprint 05 is open | Sprint 10 says its values were settled in 05, 07 and 09, but depends on 07 and 09 only. Add 05, or accept decision 0002 with ARM64 pending | Owner |
+| 7 | May sprint 10 start while sprint 05 is open | Sprint 10 says its values were settled in 05, 07 and 09, but depends on 07 and 09 only. Add 05, or accept decision 0002 with ARM64 pending | Owner **No longer a question:** sprint 05 closed on 2026-12-25 |
 
 ## Faults found
 
@@ -394,9 +394,8 @@ the freeze should say so. "The IDs are frozen" otherwise reads as if their conte
 
 ## What 3a has not shown
 
-- **No CI run covers the slice.** The last run on GitHub, 51693952255 at `64f5f09`, is older than sprints 06
-  and 07. ARM64, Firefox, WebKit and Safari have not made one product of it.
-- **Two instances on two architectures** have not been compared, for the same reason. Two on one machine agree.
+- ~~No CI run covers the slice~~: [CI run 51814735994](https://github.com/ggpwnkthx/generative-geology/actions/runs/51814735994) does, on ARM64 and in four browsers, and
+  two instances on two architectures agree in it.
 - **No `release` planet has been generated.** The slice is `dev`, and says nothing about the hashes, the limits or the
   time of a `release` domain.
 - **One region, with one river, one fault and one rift.** Two of the six faces meet there. Projection and IDs are
@@ -404,7 +403,7 @@ the freeze should say so. "The IDs are frozen" otherwise reads as if their conte
 
 ## Before sprint 10 starts
 
-1. Get a CI run over the slice, with ARM64 and the browsers.
+1. ~~Get a CI run over the slice, with ARM64 and the browsers~~: done.
 2. Take decisions 1 to 7.
 3. ~~Correct faults 1, 2 and 3~~: done, with 5 and 6, and the snapshot with a younger fault exists. Fault 7 is sprint 19's.
 4. ~~Settle fault 4~~: accepted in writing until sprint 19.

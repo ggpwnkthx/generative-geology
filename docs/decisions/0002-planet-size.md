@@ -1,6 +1,6 @@
 # 0002 — Planet size: 500,000 samples, 125 steps, TypeScript
 
-**Date:** 2026-12-25 · **Sprint:** 05 · **Gate:** G2 (planet size) · **Status:** decided on x86_64; **ARM64 pending**
+**Date:** 2026-12-25 · **Sprint:** 05 · **Gate:** G2 (planet size) · **Status:** decided; confirmed on ARM64
 
 ## Question
 
@@ -27,7 +27,7 @@ world creation, and the real simulation will use some of it.
 
 ## What was run
 
-`spikes/run-all.ts`, on 2026-12-25. The raw summary is
+`spikes/run-all.ts`, on 2026-12-25. The code was throwaway and is deleted; it is in the history at `1744b5b`. The raw summary is
 [0002-timing-spike-x64.json](../measurements/0002-timing-spike-x64.json).
 
 | | |
@@ -176,26 +176,56 @@ needs 64 corner values, so the noise alone would take about 0.5 s per domain job
 sub-basin job (arithmetic from the measured call). The spike hashes a seed once per octave with
 `randomWords` and mixes the corners with integer arithmetic. The core will need such a function.
 
-## ARM64: pending
+## ARM64: the decision stands
 
-ARM64 is a required reference architecture. **It has not been measured, and no figure here is an
-estimate for it.** `.github/workflows/timing-spike.yml` runs both spikes on `ubuntu-24.04` and
-`ubuntu-24.04-arm` and uploads the results. It is started by hand, and GitHub offers that only once
-the file is on the default branch.
+Measured on 2026-12-25 by [run 51814733342](https://github.com/ggpwnkthx/generative-geology/actions/runs/51814733342)
+at `1744b5b`, on GitHub's `ubuntu-24.04-arm` and `ubuntu-24.04`. Each has 4 logical CPUs and 16 GB, and each part of the run
+had a machine of its own. The raw summaries are
+[0002-timing-spike-ci-arm64.json](../measurements/0002-timing-spike-ci-arm64.json) and
+[0002-timing-spike-ci-x64.json](../measurements/0002-timing-spike-ci-x64.json). No run was rejected.
 
-What an ARM64 result would have to show to change this decision:
+| 125 steps, wall | ARM64, Neoverse-N2 | x64 runner, Xeon 6975P-C | Limit |
+|---|---|---|---|
+| 60,000 samples | 9.2 s | 8.6 s | 600 s |
+| 250,000 samples | 43.5 s | 38.9 s | 600 s |
+| **500,000 samples** | **91.8 s** | 84.9 s | 600 s |
+| One step at 500,000, median (p95) | 681 ms (714) | 618 ms (653) | |
+| Peak memory at 500,000 | 2.19 GB | 2.14 GB | 4 GB |
+| Snapshot at 500,000 | 185 MB | 185 MB | 200 MB |
 
-| ARM64 result | Change |
-|---|---|
-| 500,000-sample total over 600 s (7.2 times the time here) | Use 250,000 samples, keeping the domain at ~32,000 km² with ~16 samples, if that total is under 600 s |
-| 250,000-sample total also over 600 s (16 times) | WebAssembly core, or a shorter history |
-| 500,000-sample total between 300 and 600 s | The size stands, but less than a factor of 2 is left for the real simulation. Decide on WebAssembly before the freeze in sprint 10, not in sprint 13 |
-| Either inner-loop p95 over 500 ms with 8 jobs at once (5.8 times) | WebAssembly core for refinement, before the freeze |
-| Fewer than about 10 erosion passes fit in 500 ms | The same: the real job would have no room to iterate |
-| Peak memory or snapshot size differs materially | Not expected, since both follow from the arrays. Investigate before trusting the run |
+**The snapshots are the same bytes.** At all three sizes the SHA-256 on both runners equals the one recorded above on the
+development host.
 
-The 300 s and 10-pass rows are judgements about margin, not limits from the plan. The snapshot hashes
-should equal those in the raw summary. If they differ, that is a numerics fault and comes first.
+| Refinement, inner loops, ms | ARM64, Neoverse-N2 | x64 runner, EPYC 7763 (2 cores, 4 threads) | Limit |
+|---|---|---|---|
+| Domain, one job at a time: median (highest p95) | 39.5 (41) | 44.3 (53) | 500 |
+| Sub-basin, one job at a time | 73.5 (76) | 80.1 (84) | 500 |
+| Domain, 8 at once | 79.5 (154) | 144.5 (221) | 500 |
+| Sub-basin, 8 at once | 150.2 (292) | 272.8 (**806**) | 500 |
+| First sub-basin job of a process, 8 at once: median (highest) | 407 (492) | 551 (683) | |
+| Erosion passes that fit, domain and sub-basin, one at a time | 92 and 37 | 80 and 36 | |
+| The same, 8 at once | 40 and 13 | 18 and **4** | |
+
+Against what would have changed the decision:
+
+| ARM64 result | Change | Seen |
+|---|---|---|
+| 500,000-sample total over 600 s (7.2 times the time here) | Use 250,000 samples, keeping the domain at ~32,000 km² with ~16 samples, if that total is under 600 s | No: 91.8 s |
+| 250,000-sample total also over 600 s (16 times) | WebAssembly core, or a shorter history | No: 43.5 s |
+| 500,000-sample total between 300 and 600 s | The size stands, but less than a factor of 2 is left for the real simulation. Decide on WebAssembly before the freeze in sprint 10, not in sprint 13 | No: 91.8 s |
+| Either inner-loop p95 over 500 ms with 8 jobs at once (5.8 times) | WebAssembly core for refinement, before the freeze | No: the highest is 292 ms |
+| Fewer than about 10 erosion passes fit in 500 ms | The same: the real job would have no room to iterate | No: 40 and 13 with 8 jobs at once, 92 and 37 alone |
+| Peak memory or snapshot size differs materially | Not expected, since both follow from the arrays. Investigate before trusting the run | No: 2.19 GB and 185 MB, and equal hashes |
+
+The 300 s and 10-pass rows are judgements about margin, not limits from the plan.
+
+**Eight jobs need more than four logical CPUs.** Both runners had twice as many jobs as CPUs, unlike the development host with
+its 16. ARM64 still kept the limits, with little to spare: 13 passes for a sub-basin against the 10 asked for. The x64 runner,
+whose four CPUs are two cores, did not: two processes of eight had a p95 of 790 and 806 ms and no room for a pass, the others 316 to 334 ms and
+room for four. The table above asks about ARM64, and the loops themselves are fast enough on that machine, so this changes neither the
+planet nor the language. It is a condition on the hosting: **choose the machine, or the number of workers, so that no more
+jobs run at once than it has cores.** The service starts one worker fewer than the logical CPUs, so four of them give it three; no such
+machine was timed with three. Sprint 08 chooses it, sprint 09 measures it, and sprint 16 designs its passes to it.
 
 A shared CI runner is not the hosted service. Sprint 14 confirms these rows on the real simulation.
 
@@ -205,11 +235,10 @@ A shared CI runner is not the hosted service. Sprint 14 confirms these rows on t
   progress, cancellation and storage.
 - Any geological plausibility.
 - The whole refinement job, or its inner loops on the partition's own point set.
-- The cost on ARM64 or on the hosted service.
+- The cost on the hosted service.
 
 ## What would reopen this
 
-- An ARM64 result in the table above.
 - The real 60,000-sample run at the start of milestone 5 costing more than about 7 times the 7.8 s
   here.
 - An event log that cannot stay under about 145 MB.

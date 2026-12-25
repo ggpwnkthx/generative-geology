@@ -26,6 +26,8 @@ The same slice runs on an internet-hosted service behind a proxy that speaks HTT
 | Discord sign-in test | `tests/auth/discord.test.ts`, `docs/reviews/discord-signin.md` | A real Discord login is executed and recorded early, alongside 3a, because Discord's responses may not suit Dex's generic connector |
 | Fallback note | `docs/decisions/0003-transport.md` | Records how HTTP/3 is verified, and the fallback if Bun's experimental HTTP/3 proves faulty: the proxy speaks HTTP/3 and Bun receives HTTP/1.1 |
 
+From sprint 05, for the choice of host: with 8 refinement jobs at once on an x64 machine of two cores (four logical CPUs), sub-basin jobs missed the 500 ms limit. Choose a machine with as many cores as workers, eight for the per-user cap ([decision 0002](../docs/decisions/0002-planet-size.md)).
+
 ## Acceptance
 
 - The hosted service reproduces the 3a hashes.

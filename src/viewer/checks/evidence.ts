@@ -106,6 +106,14 @@ export const EVIDENCE: Readonly<Record<string, readonly Evidence[]>> = {
       tests: ['tests/contracts/core-platform.test.ts', 'tests/viewer/partition.test.ts'],
     },
   ],
+  '05': [
+    {item: 'Estimated world-creation time', limit: 'a written decision, docs/decisions/0002-planet-size.md; read it to check it'},
+    {item: 'The projected cost of one domain', limit: 'a written decision, docs/decisions/0002-planet-size.md; read it to check it'},
+    {item: 'If 500,000 misses a limit', limit: 'a written decision, docs/decisions/0002-planet-size.md; read it to check it'},
+    {item: 'If the refinement loops miss', limit: 'a written decision, docs/decisions/0002-planet-size.md; read it to check it'},
+    {item: 'The decision is made now', limit: 'a written decision, docs/decisions/0002-planet-size.md; read it to check it'},
+    {item: 'The spike directories are removed', limit: 'spikes/ is deleted and ignored by git; look for it to check it'},
+  ],
   '06': [
     {
       item: 'The slice generates and draws locally',
@@ -135,7 +143,7 @@ export const EVIDENCE: Readonly<Record<string, readonly Evidence[]>> = {
       item: 'cross-runtime hashes',
       page: ['runtime-rows'],
       tests: ['tests/cross-runtime/slice-hashes.test.ts'],
-      limit: 'compares Bun, Node and this browser here; ARM64 and the other browsers are left to CI, which has not run on the slice',
+      limit: 'compares Bun, Node and this browser here; CI covers ARM64 and the other browsers',
     },
     {item: 'cache-independent patch hashes', tests: ['tests/determinism/cache-independence.test.ts']},
     {item: 'unchanged reloaded tunnel', tests: ['tests/persistence/restart.test.ts']},
@@ -145,7 +153,7 @@ export const EVIDENCE: Readonly<Record<string, readonly Evidence[]>> = {
     {
       item: 'identical hashes from two instances',
       tests: ['tests/service/two-instances.test.ts'],
-      limit: 'compares two instances on this machine; x64 against ARM64 is left to CI, which has not run on the slice',
+      limit: 'compares two instances on this machine; CI compares x64 with ARM64',
     },
     {item: 'fault at its present-day position', tests: ['tests/geology/slice.test.ts']},
     {item: 'matching vein halves', tests: ['tests/geology/slice.test.ts']},
