@@ -385,10 +385,15 @@ export class ProductClient {
     if (!response.ok) throw new Error(`the service answered ${response.status} for edit ${request.editId}`);
     const parsed = parseEditResponse(await response.json());
     if (!parsed.ok) throw new Error(`the service answered an edit unreadably: ${parsed.error}`);
+    this.applyEditResponse(parsed.value);
+    return parsed.value;
+  }
 
-    this.#worldRevision = newerRevision(this.#worldRevision, parsed.value.worldRevision);
-    this.applyIndexChanges(parsed.value.indexChanges);
-    for (const product of parsed.value.rebuiltProducts) {
+  /** Learns from the answer to an edit, whoever posted it: see `postEdit`. */
+  applyEditResponse(response: EditResponse): void {
+    this.#worldRevision = newerRevision(this.#worldRevision, response.worldRevision);
+    this.applyIndexChanges(response.indexChanges);
+    for (const product of response.rebuiltProducts) {
       const bytes = decodeBase64(product.bytes);
       if (bytes === null) throw new Error(`rebuilt product ${product.key} is not canonical base64`);
       if (contentHash(bytes) !== product.contentHash) {
@@ -397,7 +402,11 @@ export class ProductClient {
       this.#bytesReceived += bytes.length;
       if (this.#isCurrent(product.key)) this.#cache.set(product.key, bytes);
     }
-    return parsed.value;
+  }
+
+  /** Counts bytes that were sent to the service for this client by someone else. */
+  recordBytesSent(bytes: number): void {
+    this.#bytesSent += bytes;
   }
 
   /**
