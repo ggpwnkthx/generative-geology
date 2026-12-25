@@ -73,7 +73,7 @@ These make the plan testable. Sizes and sample counts are generator parameters, 
 | Planet radius | 6,371 km | — | 07 |
 | History | 250 million years in 125 steps of 2 million years | 05 | 14 |
 | Cave-level substeps | Up to 4 pauses within each 2-million-year step | — | 19 |
-| Global samples | 500,000 (~32 km spacing), or 250,000 (~45 km) if world creation is too slow; `dev` profile at 60,000 | 05 | 14 |
+| Global samples | 500,000 (~32 km spacing); 250,000 (~45 km) only if the ARM64 timing or the real simulation misses the world-creation limit; `dev` profile at 60,000 | 05 | 14 |
 | Drainage domain | ~32 global samples (~32,000 km²), refined at ~1.1 km: ~27,000 samples | — | 07 |
 | Sub-basin | ~1,000 km², refined at ~140 m: ~52,000 samples | — | 07 |
 | Coastal domains | Seabed out to ~200 m depth, at least 1 and at most 2 global samples beyond the shore | 07 | 14 |

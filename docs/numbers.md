@@ -21,9 +21,9 @@ A number may change; leaving one undefined may not. Every confirmed or revised r
 | Quantity | Provisional value | Estimated in | Confirmed in | Measured value | Reason | Source |
 |---|---|---|---|---|---|---|
 | Planet radius | 6,371 km | — | 07 | | | |
-| History | 250 million years in 125 steps of 2 million years | 05 | 14 | | | |
+| History | 250 million years in 125 steps of 2 million years | 05 | 14 | | Estimate, x64 only, ARM64 pending: a step costs 0.6 s at 500,000 samples and does not grow with time, so a shorter history is not needed | [Decision 0002](decisions/0002-planet-size.md) |
 | Cave-level substeps | Up to 4 pauses within each 2-million-year step | — | 19 | | | |
-| Global samples | 500,000 (~32 km spacing), or 250,000 (~45 km) if world creation is too slow; `dev` profile at 60,000 | 05 | 14 | | | |
+| Global samples | 500,000 (~32 km spacing); 250,000 (~45 km) only if the ARM64 timing or the real simulation misses the world-creation limit; `dev` profile at 60,000 | 05 | 14 | | Estimate, x64 only, ARM64 pending: the sprint 05 workload at 500,000 samples meets every limit | [Decision 0002](decisions/0002-planet-size.md) |
 | Drainage domain | ~32 global samples (~32,000 km²), refined at ~1.1 km: ~27,000 samples | — | 07 | | | |
 | Sub-basin | ~1,000 km², refined at ~140 m: ~52,000 samples | — | 07 | | | |
 | Coastal domains | Seabed out to ~200 m depth, at least 1 and at most 2 global samples beyond the shore | 07 | 14 | | | |
@@ -36,7 +36,7 @@ A number may change; leaving one undefined may not. Every confirmed or revised r
 | Reference connection | 50 ms round trip, 50 Mbit/s; also tested with 1% packet loss and with UDP blocked | — | 09 | | | |
 | Frame time | p99 ≤ 16.7 ms and no frame over 50 ms, with ≤ 4 ms of main-thread streaming work | 07 (slice), 09 (hosted) | 12 | | | |
 | Patch request to drawable | p95 ≤ 200 ms generated, ≤ 120 ms from service cache, ≤ 20 ms from client memory; measured with regional data ready — a first visit to a sub-basin needs its refinement job first, and parent terrain is shown meanwhile | 09 | 12 | | | |
-| Drainage refinement | p95 ≤ 500 ms per domain and ≤ 500 ms per sub-basin; a first visit may need both; parent terrain shown meanwhile | 05 (inner loops), 07 (slice), 16 (job) | 17 | | | |
+| Drainage refinement | p95 ≤ 500 ms per domain and ≤ 500 ms per sub-basin; a first visit may need both; parent terrain shown meanwhile | 05 (inner loops), 07 (slice), 16 (job) | 17 | | Estimate of the inner loops only, x64 only, ARM64 pending: one pass has a median of 31 ms per domain and 55 ms per sub-basin (highest p95 32 and 58 ms); each further erosion and routing pass adds 4 and 8 ms | [Decision 0002](decisions/0002-planet-size.md) |
 | New view, nothing cached | Complete coarse view p95 ≤ 1 s; everything in view fully refined p95 ≤ 5 s, however many domains and sub-basins it needs; surroundings follow in the background | 12 | 17 | | | |
 | Edit to updated mesh | p95 ≤ 200 ms including the round trip when playing near the home region; ≤ 500 ms when 200 ms away from it, with the rebuilt products returned in the edit response | 09 | 22, and a real distant region in 26 | | | |
 | Maximum edit reach | At most 8 bricks (a 32 m cube) per operation; a larger reach is split into several edits | 09 | 22 | | | |
@@ -55,8 +55,8 @@ A number may change; leaving one undefined may not. Every confirmed or revised r
 | Copy delay to another region | p95 ≤ 5 s; alert at 10 s | — | 25 | | | |
 | Write lease | 30 s, renewed every 10 s | — | 25 | | | |
 | Download while travelling | p95 ≤ 20 Mbit/s | — | 12 | | | |
-| World creation | ≤ 10 min, with progress and cancel | 05 | 14 | | | |
-| Global snapshot | ≤ 200 MB | 05 | 14 | | | |
+| World creation | ≤ 10 min, with progress and cancel | 05 | 14 | | Estimate from a throwaway workload, x64 only, ARM64 pending: 83 s and 2.3 GB peak at 500,000 samples, 37 s and 1.3 GB at 250,000, single-threaded | [Decision 0002](decisions/0002-planet-size.md) |
+| Global snapshot | ≤ 200 MB | 05 | 14 | | Estimate: 185 MB at 500,000 samples and 123 MB at 250,000, uncompressed; 131 MB of the 185 is event geometry, which sprint 13 must keep thinned | [Decision 0002](decisions/0002-planet-size.md) |
 | Mass-balance tolerance | Definition pending: to be set from the measurement noise of the coarse erosion budget; owner sprint 14 | — | 14 | | | |
 | Plausibility targets | Definition pending: calibration ranges to be stated in decision record 0006; owner sprint 13 | — | 14 | | | |
 | Resident generated data | ≤ 1.5 GB on the client; ≤ 4 GB per active world on the service | 12 | 23 | | | |
