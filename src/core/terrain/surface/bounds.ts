@@ -46,7 +46,7 @@ function sum(a: Interval, b: Interval): Interval {
 const ZERO: Interval = {low: 0, high: 0};
 
 /** The centre of a cell at the planet's radius, and how far from it the cell can reach. */
-function cellSphere(planet: Planet, id: PatchId): {centre: Vec3; within: number} {
+export function cellSphere(planet: Planet, id: PatchId): {centre: Vec3; within: number} {
   const {radius} = planet;
   const middle = cellPoint(id, 0.5, 0.5);
   let widest = 0;

@@ -186,6 +186,11 @@ export function groundFunction(
   };
 }
 
+/** True where water lies on the ground, which is then sediment whatever the rock below it is. */
+export function isCovered(planet: Planet, {height, river}: Ground): boolean {
+  return height <= planet.snapshot.seaLevelMeters || (river !== null && river.land === 0);
+}
+
 /** The domain that owns a domain sample, or 0: the one its centre lies in. */
 export function cellOwner(planet: Planet, face: number, x: number, y: number): number {
   const position = cellPosition(planet, planet.domainSampleLevel, face, x, y);

@@ -23,3 +23,4 @@ export type {DomainRefinement, ErosionField, Refinements, SubBasinRefinement} fr
 export {refineDomain} from './refine-domain.ts';
 export {refineSubBasin} from './refine-sub-basin.ts';
 export {domainAt, subBasinAt} from './resolve.ts';
+export {waterTable} from './water-table.ts';

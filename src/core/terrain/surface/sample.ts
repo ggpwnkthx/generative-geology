@@ -2,36 +2,33 @@
 import type {Channel, PatchId, PatchProduct} from '../../encoding/products.ts';
 import {PATCH_CHANNELS} from '../../encoding/products.ts';
 import {canonicalZero} from '../../math/canonical.ts';
+import {length3} from '../../math/roots.ts';
 import {scaleVector, surfaceNormal, tangentStencil, unitVector, type Vec3} from '../../partition/geometry.ts';
 import {assertPatchId} from '../../partition/ids.ts';
 import type {EdgeDirection} from '../../partition/neighbors.ts';
 import {cellPoint} from '../../partition/quadtree.ts';
+import {applyDeposits, depositedRock} from '../../deposits/evaluate.ts';
+import {depositsNear} from '../../deposits/place.ts';
 import {materialCode, rockAt} from '../materials.ts';
+import {levelSpacing} from '../planet.ts';
+import {digReaches} from '../volume/edited.ts';
 import {authoritativeTiers, tiersOfLevel, type SurfaceTiers} from '../tiers.ts';
 import type {SurfaceContext} from './context.ts';
-import {groundFunction} from './evaluate.ts';
+import {groundFunction, isCovered} from './evaluate.ts';
 
 /** One value per point for every requested channel, null for the others. */
 export type SurfaceSamples = {
   /** Metres above the planet's radius: the ground, which under water is the bed. */
   readonly height: Float64Array | null;
-  /** Codes of `MATERIAL_NAMES`. */
+  /**
+   * Codes of `MATERIAL_NAMES`: what the volume holds at the ground. `void` marks an opening, where
+   * a cavity or a dig meets the surface and the ground is to be drawn from bricks.
+   */
   readonly material: Uint8Array | null;
 };
 
-function sampleTiers(
-  points: readonly Vec3[],
-  tiers: SurfaceTiers,
-  channels: readonly Channel[],
-  context: SurfaceContext,
-): SurfaceSamples {
-  for (const channel of channels) {
-    if (!PATCH_CHANNELS.includes(channel)) throw new RangeError(`the surface has no channel "${channel}"`);
-  }
-  const {planet, refinements} = context;
-  const {radius, snapshot} = planet;
-  const places = points.map(point => scaleVector(unitVector(point), radius));
-  // A sphere around the batch, so that each point looks only at what can matter to one of them.
+/** A sphere around some positions, so that each looks only at what can matter to one of them. */
+export function boundingSphere(places: readonly Vec3[]): {readonly centre: Vec3; readonly within: number} {
   const centre = {x: 0, y: 0, z: 0};
   for (const {x, y, z} of places) {
     centre.x += x / places.length;
@@ -46,19 +43,66 @@ function sampleTiers(
     const squared = dx * dx + dy * dy + dz * dz;
     if (squared > within) within = squared;
   }
-  const ground = groundFunction(planet, tiers, refinements, centre, Math.sqrt(within) + 1);
+  return {centre, within: Math.sqrt(within) + 1};
+}
+
+function sampleTiers(
+  points: readonly Vec3[],
+  tiers: SurfaceTiers,
+  channels: readonly Channel[],
+  context: SurfaceContext,
+): SurfaceSamples {
+  for (const channel of channels) {
+    if (!PATCH_CHANNELS.includes(channel)) throw new RangeError(`the surface has no channel "${channel}"`);
+  }
+  const {planet, refinements, edits} = context;
+  const {radius, parameters} = planet;
+  const places = points.map(point => scaleVector(unitVector(point), radius));
+  const {centre, within} = boundingSphere(places);
+  const ground = groundFunction(planet, tiers, refinements, centre, within);
 
   const height = channels.includes('height') ? new Float64Array(points.length) : null;
   const material = channels.includes('material') ? new Uint8Array(points.length) : null;
   if (height === null && material === null) return {height, material};
   const sediment = materialCode('sediment');
+  // Like every other detail, a vein or an opening narrower than the quads is left out.
+  const authoritative = tiers.quadLevel === authoritativeTiers(parameters).quadLevel;
+  const narrowest = authoritative ? 0 : levelSpacing(tiers.quadLevel, radius);
+  const {voxelMeters} = parameters;
+  const deposits =
+    material === null
+      ? []
+      : depositsNear(
+          planet.deposits.filter(({shape}) => shape.spanMeters >= narrowest),
+          centre,
+          within,
+          -Infinity,
+          Infinity,
+        );
+  const digs =
+    material === null || edits === undefined
+      ? []
+      : edits.digs.filter(({centre: middle, radiusMeters}) => {
+          if (2 * radiusMeters < narrowest) return false;
+          // The ground over the batch lies within its sphere, higher or lower by its elevation.
+          const scale = radius / length3(middle.x, middle.y, middle.z);
+          const below = {x: middle.x * scale, y: middle.y * scale, z: middle.z * scale};
+          return digReaches({kind: 'dig', centre: below, radiusMeters}, centre, within, voxelMeters);
+        });
+  const rock = depositedRock();
   places.forEach(({x, y, z}, i) => {
-    const {height: elevation, river} = ground(x, y, z);
-    if (height !== null) height[i] = canonicalZero(elevation);
-    if (material !== null) {
-      const covered = elevation <= snapshot.seaLevelMeters || (river !== null && river.land === 0);
-      material[i] = covered ? sediment : rockAt(planet, x, y, z, elevation);
-    }
+    const at = ground(x, y, z);
+    if (height !== null) height[i] = canonicalZero(at.height);
+    if (material === null) return;
+    applyDeposits(deposits, isCovered(planet, at) ? sediment : rockAt(planet, x, y, z, at.height), x, y, z, at.height, voxelMeters, rock);
+    const scale = 1 + at.height / radius;
+    const dug = digs.some(({centre: middle, radiusMeters}) => {
+      const dx = x * scale - middle.x;
+      const dy = y * scale - middle.y;
+      const dz = z * scale - middle.z;
+      return dx * dx + dy * dy + dz * dz < radiusMeters * radiusMeters;
+    });
+    material[i] = dug || rock.cavity !== null ? 0 : isCovered(planet, at) ? sediment : rock.material;
   });
   return {height, material};
 }

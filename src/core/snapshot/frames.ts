@@ -83,8 +83,19 @@ export type Frames = {
    * Carries a present-day direction back into the frame of a crust at a step, or gives null when
    * the rock there today was not part of that crust.
    */
-  readonly toCrustFrame: (direction: Vec3, crust: number, step: number) => Carried | null;
+  readonly toCrustFrame: (direction: Vec3, crust: number, step: number) => Present | null;
+  /**
+   * Every piece a crust has broken into by today, each with the motion that carries a place of the
+   * crust at a step to where it would lie if that piece held it. Use it to bound what formed on the
+   * crust; `toCrustFrame` says which piece really holds a place.
+   */
+  readonly placements: (crust: number, step: number) => readonly Placement[];
+  /** How far the rock of a present-day piece of crust has risen since a step it or a parent lived in. */
+  readonly upliftSince: (crust: number, step: number) => number;
 };
+
+/** The motion of one present-day piece of crust since a step. */
+export type Placement = {readonly crust: number; readonly carry: (direction: Vec3) => Vec3};
 
 type CrustRecord = {
   readonly crust: Crust;
@@ -239,7 +250,7 @@ export function crustFrames(snapshot: GlobalSnapshot): Frames {
   };
 
   /** Follows a leaf crust's parents back to a crust and step; null when that crust is no ancestor. */
-  const carryBack = (leaf: CrustRecord, id: number, step: number, present: Vec3): Carried | null => {
+  const carryBack = (leaf: CrustRecord, id: number, step: number, present: Vec3): Present | null => {
     let record = leaf;
     let place = present;
     let upliftMeters = 0;
@@ -251,14 +262,41 @@ export function crustFrames(snapshot: GlobalSnapshot): Frames {
     }
     checkedStep(record, step);
     return {
+      crust: leaf.crust.id,
       direction: fromEnd(record, step, place),
       upliftMeters: upliftMeters + record.upliftToEnd[step - record.crust.firstStep]!,
     };
   };
 
+  const placements = (id: number, step: number): Placement[] => {
+    const record = recordOf(id);
+    checkedStep(record, step);
+    const {rift, lastStep} = record;
+    if (rift === null) return [{crust: id, carry: direction => toEnd(record, step, direction)}];
+    return [rift.left, rift.right].flatMap(side =>
+      placements(side, lastStep).map(({crust, carry}) => ({
+        crust,
+        carry: (direction: Vec3) => carry(toEnd(record, step, direction)),
+      })),
+    );
+  };
+
+  const upliftSince = (id: number, step: number): number => {
+    let record = recordOf(id);
+    let upliftMeters = 0;
+    while (step < record.crust.firstStep && record.crust.parent !== null) {
+      upliftMeters += record.upliftToEnd[0]!;
+      record = recordOf(record.crust.parent);
+    }
+    checkedStep(record, step);
+    return upliftMeters + record.upliftToEnd[step - record.crust.firstStep]!;
+  };
+
   const rootRecord = recordOf(root.id);
   return {
     toPresent,
+    placements,
+    upliftSince,
     crustAt: direction => locate(rootRecord, direction).crust.crust.id,
     toCrustFrame: (direction, crust, step) => {
       checkedStep(recordOf(crust), step);

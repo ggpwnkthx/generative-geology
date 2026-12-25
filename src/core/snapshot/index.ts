@@ -20,7 +20,7 @@ export {
 } from './format.ts';
 export {depositId} from './deposits.ts';
 export {SnapshotError} from './schema.ts';
-export {crustFrames, pointDirection, type Carried, type Frames, type Present} from './frames.ts';
+export {crustFrames, pointDirection, type Carried, type Frames, type Placement, type Present} from './frames.ts';
 export {
   FEATURE_FAMILIES,
   domainIdFromString,

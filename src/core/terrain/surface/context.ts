@@ -8,8 +8,17 @@ import {refineSubBasin} from '../../drainage/refine-sub-basin.ts';
 import type {DomainRefinement, Refinements, SubBasinRefinement} from '../../drainage/refinement.ts';
 import {subBasinIdToString, domainIdToString} from '../../snapshot/ids.ts';
 import type {Planet} from '../planet.ts';
+import type {VolumeEdits} from '../volume/state.ts';
 
-export type SurfaceContext = {readonly planet: Planet; readonly refinements: Refinements};
+export type SurfaceContext = {
+  readonly planet: Planet;
+  readonly refinements: Refinements;
+  /**
+   * The digging done so far, none when absent. It never moves the ground's height. It opens the
+   * ground, which a surface sample shows as the material `void`.
+   */
+  readonly edits?: VolumeEdits;
+};
 
 /**
  * Where a caller keeps refinements of one planet, by the text form of their ID. A `Map` will do.
