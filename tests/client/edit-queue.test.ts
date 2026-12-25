@@ -7,6 +7,7 @@ import {
   EditRequestError,
   MAX_UNANSWERED_EDITS,
   MemoryEditStorage,
+  PageOutOfDateError,
   unconfirmedEdits,
   type EditStorage,
   type EditStorageChange,
@@ -391,6 +392,51 @@ describe('sign-in', () => {
     await ada.request(2);
     expect(first.queue.state.kind).toBe('running');
     expect(second.queue.state.kind).toBe('other-user');
+  });
+});
+
+describe('a page the service has moved on from', () => {
+  test('sends nothing more and keeps every edit, whoever signs in', async () => {
+    const service = new HandService();
+    const page = await browser().open({send: service.send});
+    await digAll(page, 1, 3);
+    (await service.request(2)).fail(new PageOutOfDateError('another version'));
+    await until(() => page.queue.state.kind === 'out-of-date', 'the pause');
+    // The answer to one that was under way still counts.
+    (await service.request(1)).answer(applied(1));
+    await until(() => page.settled.length === 1, 'the outcome');
+    (await service.request(3)).fail(new EditRequestError(502, 'bad gateway'));
+
+    await page.queue.enqueue(digAt(4));
+    page.queue.signedIn('ada');
+    page.queue.signedIn('grace');
+    page.queue.signedIn('ada');
+    await quiet();
+    expect(service.digs).toEqual([1, 2, 3]);
+    expect(settledDigs(page)).toEqual([1]);
+    expect(waitingDigs(page)).toEqual([2, 3, 4]);
+    expect(page.states).toEqual(['out-of-date']);
+  });
+
+  test('lets the next tab send, which stops as well when it is as old', async () => {
+    const shared = browser();
+    const [first, second, third] = [new HandService(), new HandService(), new HandService()];
+    const old = await shared.open({send: first.send});
+    const asOld = await shared.open({send: second.send});
+    await old.queue.enqueue(digAt(1));
+    (await first.request(1)).fail(new PageOutOfDateError('another version'));
+    (await second.request(1)).fail(new PageOutOfDateError('another version'));
+    await until(() => asOld.queue.state.kind === 'out-of-date', 'the second pause');
+
+    // A tab of the right version, while the old ones are still open.
+    const right = await shared.open({send: third.send});
+    (await third.request(1)).answer(applied(1));
+    await until(() => [old, asOld, right].every(page => page.settled.length === 1), 'every tab to be told');
+    // What is dug on an old page goes through the new one.
+    await old.queue.enqueue(digAt(2));
+    await third.request(2);
+    await quiet();
+    expect([first.digs, second.digs, third.digs]).toEqual([[1], [1], [1, 2]]);
   });
 });
 

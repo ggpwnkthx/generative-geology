@@ -6,8 +6,9 @@
 import {afterEach, describe, expect, setDefaultTimeout, test} from 'bun:test';
 import {EditQueue, editTransport, ProductClient, type EditTransport} from '@planet/client';
 import {DEV_SEED} from '@planet/core';
-import {EDIT_SCHEMA_VERSION} from '@planet/protocol';
-import {DEVELOPMENT_CALLER, startService, type Service} from '@planet/service';
+import {EDIT_SCHEMA_VERSION, EDIT_SCHEMAS, type EditOperation} from '@planet/protocol';
+import {DEVELOPMENT_CALLER, startService, type Service, type ServiceOptions} from '@planet/service';
+import {MADE_UP_VERSION, readMadeUp, toMadeUp} from '../fixtures/edit-schema.ts';
 import {deepBrick, PLANET_DATA, TOO_LARGE} from '../service/digging.ts';
 import {Browser, digAt, digNumber, until, type Page} from './edit-queue-pages.ts';
 
@@ -23,8 +24,9 @@ afterEach(async () => {
 
 type Setting = {service: Service; worldId: string; browser: Browser};
 
-function setting(): Setting {
-  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA}, {holdMs: 15});
+function setting(options: ServiceOptions = {}): Setting {
+  const config = {host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA};
+  const service = startService(config, {holdMs: 15, ...options});
   const browser = new Browser();
   cleanUp.push(() => service.stop(), () => browser.close());
   return {service, worldId: service.worlds.createWorld(DEV_SEED, 'dev', DEVELOPMENT_CALLER.user.id).worldId, browser};
@@ -225,6 +227,99 @@ describe('against the real service', () => {
     await page.queue.enqueue(digAt(1));
     await until(() => page.settled.length === 2, 'the next edit');
     expect(inWorld(world)).toEqual([1]);
+  });
+
+  test.each([
+    ['schemaVersion', 1],
+    ['protocolVersion', '2'],
+  ])('a deploy with another %s loses no dig, and one that was applied is reported as applied', async (field, unknown) => {
+    const world = setting();
+    let deployed = false;
+    let requests = 0;
+    let lost = false;
+    const network: Fetch = async (input, init) => {
+      requests++;
+      const edit = JSON.parse(init?.body as string) as {operation: EditOperation};
+      if (deployed) return fetch(input, {...init, body: JSON.stringify({...edit, [field]: unknown})});
+      if (digNumber(edit.operation) === 1) {
+        await fetch(input, init);
+        lost = true;
+      }
+      throw new TypeError('no answer came');
+    };
+    // The answer is waited for, so that it is the version that decides and no timeout.
+    const page = await openPage(world, network, 10_000);
+    for (const n of upTo(3)) await page.queue.enqueue(digAt(n));
+    await until(() => lost && requests >= 3, 'the first to be applied, and every answer lost');
+    expect(inWorld(world)).toEqual([1]);
+    expect(page.settled).toEqual([]);
+    deployed = true;
+    await until(() => page.queue.state.kind === 'out-of-date' && page.settled.length === 1, 'the pause and the outcome');
+    expect(page.settled[0]).toMatchObject({status: 'applied', revision: {epoch: 0, sequence: 1}, operation: digAt(1)});
+    expect(page.queue.unconfirmed.map(edit => digNumber(edit.operation))).toEqual([2, 3]);
+    const asked = requests;
+    await Bun.sleep(100);
+    expect(requests).toBe(asked);
+
+    // Loading the old page again asks once for each, and gives nothing up either.
+    page.queue.close();
+    const again = await openPage(world, network, 10_000);
+    await until(() => again.queue.state.kind === 'out-of-date', 'the second pause');
+    await Bun.sleep(100);
+    expect(requests).toBe(asked + 2);
+    expect(again.settled).toEqual([]);
+    expect(again.queue.unconfirmed.length).toBe(2);
+
+    // A page the service understands goes on, with the old one still open.
+    const fresh = await openPage(world, fetch);
+    await until(() => fresh.settled.length === 2, 'the outcomes');
+    expect(fresh.settled.every(({status}) => status === 'applied')).toBe(true);
+    expect(inWorld(world)).toEqual([1, 2, 3]);
+  });
+
+  test('an outcome in another protocol, which this page cannot read, leaves the edit to a page that can', async () => {
+    const world = setting();
+    let requests = 0;
+    const page = await openPage(world, async (input, init) => {
+      requests++;
+      const response = await fetch(input, init);
+      return Response.json({...((await response.json()) as object), protocolVersion: '2'});
+    }, 10_000);
+    await page.queue.enqueue(digAt(1));
+    await until(() => page.queue.state.kind === 'out-of-date', 'the pause');
+    await Bun.sleep(100);
+    expect(requests).toBe(1);
+    expect(page.queue.unconfirmed.length).toBe(1);
+
+    const fresh = await openPage(world, fetch);
+    await until(() => fresh.settled.length === 1, 'the outcome');
+    expect(fresh.settled[0]).toMatchObject({status: 'applied', revision: {epoch: 0, sequence: 1}});
+    expect(inWorld(world)).toEqual([1]);
+  });
+
+  test('an edit stored under an older schema is applied as today’s, for a service that still accepts it', async () => {
+    const world = setting({editSchemas: new Map([...EDIT_SCHEMAS, [MADE_UP_VERSION, readMadeUp]])});
+    // What a page of the older version left in the browser.
+    await world.browser.storage.update('ada', world.worldId, () => ({
+      result: undefined,
+      put: [{
+        userId: 'ada',
+        worldId: world.worldId,
+        editId: 'old',
+        position: 1,
+        predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
+        schemaVersion: MADE_UP_VERSION,
+        operation: toMadeUp(digAt(1)) as EditOperation,
+        createdAt: Date.now(),
+      }],
+    }));
+    const page = await openPage(world, fetch, 10_000);
+    await page.queue.enqueue(digAt(2));
+    await until(() => page.settled.length === 2, 'the outcomes');
+    expect(page.settled.map(({status}) => status)).toEqual(['applied', 'applied']);
+    const {edits, applied} = world.service.worlds.state(world.worldId);
+    expect(edits.digs).toEqual([digAt(1), digAt(2)]);
+    expect([...applied.values()].map(({schemaVersion}) => schemaVersion)).toEqual([MADE_UP_VERSION, EDIT_SCHEMA_VERSION]);
   });
 
   test('every request carries the header another site cannot send, and the client learns from the answer', async () => {

@@ -7,7 +7,8 @@
 // `--connect` uses a Playwright server instead of a local browser, for a machine that cannot launch
 // one. It runs the rules of edit-storage-rules.ts on IndexedDB, and then opens two tabs on a real
 // service: both dig, the one that sends is killed in the middle, and the service's log must hold
-// every dig once. It exits with an error when anything fails or no browser starts.
+// every dig once. Last, a tab whose version the service does not know digs beside a newer one, which
+// has to send for it while both stay open. It exits with an error when anything fails or no browser starts.
 import {resolve} from 'node:path';
 import {chromium, firefox, webkit, type BrowserType, type Page} from 'playwright';
 import {DEV_SEED} from '@planet/core';
@@ -36,7 +37,10 @@ if (!built.success) throw new Error(`browser bundle failed:\n${built.logs.map(St
 const script = await built.outputs[0]!.text();
 
 const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA}, {holdMs: 50});
-const {worldId} = service.worlds.createWorld(DEV_SEED, 'dev', DEVELOPMENT_CALLER.user.id);
+const newWorld = (): string => service.worlds.createWorld(DEV_SEED, 'dev', DEVELOPMENT_CALLER.user.id).worldId;
+const worldId = newWorld();
+/** The query of a page that is to be out of date. */
+const OLD = '?old';
 /** The page and the service on one origin, as the proxy has them. */
 const site = Bun.serve({
   hostname: '127.0.0.1',
@@ -52,6 +56,7 @@ const site = Bun.serve({
     const body = request.method === 'POST' ? await request.text() : null;
     // Slow enough that the tab that sends dies with edits on their way.
     if (pathname === '/edits') await Bun.sleep(30);
+    if (pathname === '/edits' && request.headers.get('referer')?.endsWith(OLD) === true) return new Response(null, {status: 426});
     return fetch(`${service.url}${pathname}`, {method: request.method, headers: {'content-type': 'application/json'}, body});
   },
 });
@@ -62,10 +67,10 @@ const browser =
   connect === undefined ? await browserType.launch() : await browserType.connect(connect, {exposeNetwork: '<loopback>'});
 try {
   const context = await browser.newContext();
-  const open = async (): Promise<Page> => {
+  const open = async (query = ''): Promise<Page> => {
     const page = await context.newPage();
     page.on('pageerror', error => console.error(`page error: ${error.message}`));
-    await page.goto(site.url.href);
+    await page.goto(site.url.href + query);
     await page.waitForFunction(() => 'editPage' in globalThis);
     return page;
   };
@@ -81,9 +86,9 @@ try {
   const dig = (page: Page, from: number): Promise<void> =>
     page.evaluate(first => (globalThis as unknown as Scope).editPage.dig(first, 15), from);
   await Promise.all([dig(left, 1), dig(right, 101)]);
-  const log = (): number[] =>
+  const log = (of = worldId): number[] =>
     service.worlds
-      .state(worldId)
+      .state(of)
       .edits.digs.map(digNumber);
   // In the middle: some are in the world and others are not.
   const deadline = performance.now() + 10_000;
@@ -102,9 +107,23 @@ try {
     if (own.some((n, index) => index > 0 && n < own[index - 1]!)) throw new Error(`out of order: ${own.join(', ')}`);
   }
   if (before === digs.length) throw new Error('the sending tab had nothing left when it closed, so nothing was shown');
+
+  const second = newWorld();
+  // The old one first, so that it is the one that sends.
+  const [old, fresh] = [await open(OLD), await open()];
+  for (const page of [old, fresh]) {
+    await page.evaluate(id => (globalThis as unknown as Scope).editPage.openQueue(id), second);
+  }
+  await dig(old, 1);
+  await old.waitForFunction(() => (globalThis as unknown as Scope).editPage.state() === 'out-of-date', null, {timeout: 20_000});
+  await old.waitForFunction(() => (globalThis as unknown as Scope).editPage.waiting() === 0, null, {timeout: 20_000});
+  if (log(second).join() !== [...Array(15).keys()].map(n => n + 1).join()) {
+    throw new Error(`the newer tab sent ${log(second).join(', ')} for the one that is out of date`);
+  }
   console.log(
     `${name} ${browser.version()}: every storage rule holds; two tabs made ${digs.length} digs, ` +
-      `one closed after ${before} were applied, and the world holds each once and in order`,
+      `one closed after ${before} were applied, and the world holds each once and in order; ` +
+      'a tab that was out of date had its digs sent by a newer one',
   );
 } finally {
   await browser.close();

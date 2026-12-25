@@ -1,6 +1,6 @@
 import type {Server} from 'bun';
 import type {ProfileName} from '@planet/core';
-import {isId, PROTOCOL_VERSION} from '@planet/protocol';
+import {EDIT_SCHEMAS, isId, PROTOCOL_VERSION, type EditSchemas} from '@planet/protocol';
 import {createAuthorize} from '../auth/authorize.ts';
 import {worldTotal} from '../auth/delete.ts';
 import {openOperatorSocket} from '../auth/operator.ts';
@@ -68,6 +68,8 @@ export type ServiceOptions = {
   readonly signIn?: SignInOptions;
   /** The clock the limits refill by. */
   readonly limitsClock?: Clock;
+  /** The edit schema versions to accept, for a test that needs one that does not exist. */
+  readonly editSchemas?: EditSchemas;
 };
 
 export type Service = {
@@ -147,6 +149,7 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     limits: userLimits,
     loginLimits,
     storedBytes,
+    editSchemas: options.editSchemas ?? EDIT_SCHEMAS,
   };
 
   // The handler needs the server to read the caller's address and to exempt event streams from the

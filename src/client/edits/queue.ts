@@ -8,6 +8,7 @@
 //   - when no answer arrives, or an error of a proxy, it is sent again with the same edit id, and
 //     the service applies each id once;
 //   - when an edit is rejected, so is every edit chained after it;
+//   - a page the service has moved on from keeps its edits for the page that replaces it;
 //   - an edit older than the retry window is not sent again, and none is ever sent for a user who
 //     did not make it.
 //
@@ -28,7 +29,7 @@ import {
 } from '@planet/protocol';
 import {afterChange, type EditStorage, type EditStorageChange, type StoredEdit} from './storage.ts';
 import type {EditTabs, TabLink, TabMessage} from './tabs.ts';
-import {EditRequestError, type EditTransport} from './transport.ts';
+import {EditRequestError, PageOutOfDateError, type EditTransport} from './transport.ts';
 
 /** docs/numbers.md, "Continuous digging": at most 8 edits awaiting an answer. */
 export const MAX_UNANSWERED_EDITS = 8;
@@ -71,6 +72,11 @@ export type EditQueueState =
   | {readonly kind: 'signed-out'}
   /** Someone else is signed in. Edits wait until this queue's user is back. */
   | {readonly kind: 'other-user'}
+  /**
+   * The service speaks another version than this page. Nothing more is sent from here. The edits wait
+   * for a page the service understands, which is this one after a reload, or another tab.
+   */
+  | {readonly kind: 'out-of-date'}
   /** The service will not hear of this world or this page. Edits wait for `signedIn` or a reload. */
   | {readonly kind: 'blocked'; readonly reason: string};
 
@@ -322,6 +328,10 @@ export class EditQueue {
   }
 
   async #fail(editId: string, error: unknown, round: number, session: number): Promise<void> {
+    if (error instanceof PageOutOfDateError) {
+      this.#retire();
+      return;
+    }
     const status = error instanceof EditRequestError ? error.status : null;
     if (status === null || status < 400 || status >= 500 || PASSING.has(status)) {
       this.#backOff(round);
@@ -412,14 +422,27 @@ export class EditQueue {
       return;
     }
     this.#session++;
-    if (this.#state.kind === 'running') return;
+    if (this.#state.kind === 'running' || this.#state.kind === 'out-of-date') return;
     this.#setState({kind: 'running'});
     this.#recover();
     this.#pump();
   }
 
+  /**
+   * Stops sending for good: no sign-in makes this page a newer one. Another tab may be one already, so
+   * it is let to send. If it is as old as this one, it finds out with one round of requests.
+   */
+  #retire(): void {
+    if (this.#closed) return;
+    this.#endWait();
+    this.#leading = false;
+    this.#setState({kind: 'out-of-date'});
+    this.#link.stepDown();
+  }
+
   /** Stops sending until the user is known again. The first reason stands. */
   #pause(state: EditQueueState): void {
+    if (this.#state.kind === 'out-of-date') return;
     if (this.#state.kind !== 'running' && state.kind !== 'other-user') return;
     this.#endWait();
     this.#setState(state);

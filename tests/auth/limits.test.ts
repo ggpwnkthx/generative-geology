@@ -431,6 +431,9 @@ describe('the egress budget', () => {
     expect((await edit(alice, dig(hers.worldId))).status).toBe(200);
     // The answer to the edit counts as well.
     expectRefused(await brick(alice, hers, 1));
+    // What became of an edit is told all the same.
+    expect((await edit(alice, dig(hers.worldId))).status).toBe(200);
+    expectRefused(await edit(alice, dig(hers.worldId, 'edit-2', 'edit-1')));
   });
 
   test('is charged for what a stream carries, which does not close it', async () => {

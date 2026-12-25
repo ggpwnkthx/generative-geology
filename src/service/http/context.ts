@@ -1,5 +1,5 @@
 // What every HTTP handler is given, and the responses they share.
-import {PROTOCOL_VERSION, HEADERS} from '@planet/protocol';
+import {PROTOCOL_VERSION, HEADERS, type EditSchemas} from '@planet/protocol';
 import type {Authorize} from '../auth/authorize.ts';
 import type {SignIn} from '../auth/sign-in.ts';
 import type {ServiceConfig} from '../config.ts';
@@ -38,6 +38,8 @@ export type ServiceContext = {
   readonly limits: UserLimits;
   readonly loginLimits: LoginLimits;
   readonly storedBytes: StoredBytes;
+  /** The edit schema versions the service accepts. */
+  readonly editSchemas: EditSchemas;
 };
 
 /**
@@ -77,6 +79,18 @@ export function signInRequired(): Response {
 
 export function forbidden(message: string): Response {
   return jsonError(message, 403);
+}
+
+/**
+ * 426: the request is written in a version this service does not know, so the page that sent it is out
+ * of date. The browser keeps the edit, which it would drop after a 400, until a page that the service
+ * understands sends it again.
+ *
+ * HTTP wants an `Upgrade` header with this status. It is left out: that header names a protocol to
+ * switch the connection to, which is not what is out of date, and HTTP/2 and 3 do not allow it.
+ */
+export function outOfDate(message: string): Response {
+  return jsonError(message, 426);
 }
 
 /**

@@ -30,6 +30,8 @@ export interface TabLink {
   post(message: TabMessage): void;
   /** Calls `onLead` once this is the only link holding `name`, and holds it until `close`. */
   lead(name: string, onLead: () => void): void;
+  /** Lets the next tab lead, or stops waiting to. This link never leads after it. */
+  stepDown(): void;
   close(): void;
 }
 
@@ -50,8 +52,9 @@ export class BrowserTabs implements EditTabs {
     const channel = new BroadcastChannel(CHANNEL);
     channel.onmessage = (event: {data: unknown}): void => onMessage(event.data as TabMessage);
     const closing = new AbortController();
-    const closed = new Promise<void>(resolve => {
-      closing.signal.addEventListener('abort', () => resolve());
+    const leading = new AbortController();
+    const steppedDown = new Promise<void>(resolve => {
+      leading.signal.addEventListener('abort', () => resolve());
     });
     return {
       post(message) {
@@ -66,14 +69,18 @@ export class BrowserTabs implements EditTabs {
         }
         const hold = (): Promise<void> => {
           onLead();
-          return closed;
+          return steppedDown;
         };
-        locks.request(`${CHANNEL}:${name}`, {signal: closing.signal}, hold).catch(() => {
-          if (!closing.signal.aborted) onLead();
+        locks.request(`${CHANNEL}:${name}`, {signal: leading.signal}, hold).catch(() => {
+          if (!leading.signal.aborted) onLead();
         });
+      },
+      stepDown() {
+        leading.abort();
       },
       close() {
         closing.abort();
+        leading.abort();
         channel.close();
       },
     };
@@ -104,13 +111,16 @@ export class MemoryTabs implements EditTabs {
         line.push({link, onLead});
         if (line.length === 1) onLead();
       },
-      close: () => {
-        this.#links.delete(link);
+      stepDown: () => {
         for (const [name, line] of this.#waiting) {
           const rest = line.filter(entry => entry.link !== link);
           this.#waiting.set(name, rest);
           if (rest[0] !== undefined && rest[0] !== line[0]) rest[0].onLead();
         }
+      },
+      close: () => {
+        this.#links.delete(link);
+        link.stepDown();
       },
     };
     this.#links.set(link, onMessage);
