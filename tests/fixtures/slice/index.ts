@@ -11,9 +11,9 @@ import {
   type Planet,
   type PlanetDescriptor,
 } from '@planet/core';
-import drainageData from './drainage.json';
-import snapshotData from './snapshot.json';
-import tunnelData from './tunnels.json';
+import drainageData from './drainage.json' with {type: 'json'};
+import snapshotData from './snapshot.json' with {type: 'json'};
+import tunnelData from './tunnels.json' with {type: 'json'};
 
 /** The slice is a `dev` planet of the development seed. */
 export const SLICE_DESCRIPTOR: PlanetDescriptor = describePlanet(normalizeSeed(DEV_SEED), 'dev');
