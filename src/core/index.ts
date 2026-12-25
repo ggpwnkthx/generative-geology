@@ -16,6 +16,7 @@ export {
   type SelfTestResult,
 } from './selftest.ts';
 export * from './encoding/index.ts';
+export * from './partition/index.ts';
 export {
   DESCRIPTOR_VERSION,
   DEV_PARAMETERS,
