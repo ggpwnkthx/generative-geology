@@ -14,7 +14,7 @@ import {
   type Vec3,
   type VolumeContext,
   type VolumeEdits,
-} from '@planet/core';
+} from '../../../src/core/index.ts';
 import {SLICE_TUNNELS} from './index.ts';
 import {place, sliceContext} from './places.ts';
 
@@ -58,7 +58,7 @@ export function tunnelDigs(name: string): DigOperation[] {
 }
 
 /** A slice context that keeps its refinements and natural bricks. */
-export function volumeContext(): VolumeContext & {naturalBricks: Map<string, NaturalBrick>} {
+export function volumeContext(): ReturnType<typeof sliceContext> & {naturalBricks: Map<string, NaturalBrick>} {
   return {...sliceContext(), naturalBricks: new Map()};
 }
 

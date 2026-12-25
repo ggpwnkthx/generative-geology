@@ -1,5 +1,5 @@
 // Named places of the slice, and a store its tests share within one file.
-import {pointDirection, surfaceContext, type DomainRefinement, type SubBasinRefinement, type SurfaceContext, type Vec3} from '@planet/core';
+import {pointDirection, surfaceContext, type DomainRefinement, type SubBasinRefinement, type SurfaceContext, type Vec3} from '../../../src/core/index.ts';
 import {openSlice} from './index.ts';
 
 export const UPLAND = 1;

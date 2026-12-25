@@ -16,6 +16,9 @@ that geometry faults are found first.
 
 The core never reads these files. It is given the parsed JSON.
 
+`index.ts`, `places.ts` and `digging.ts` import the core by its path, not as a package: the cross-runtime harness uses
+them, and CI runs that under Node without an install.
+
 ## Map
 
 Latitude and longitude in degrees, present day. One degree is 111 km. The region is centred on 45° E because

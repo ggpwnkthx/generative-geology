@@ -10,7 +10,7 @@ import {
   type GlobalSnapshot,
   type Planet,
   type PlanetDescriptor,
-} from '@planet/core';
+} from '../../../src/core/index.ts';
 import drainageData from './drainage.json' with {type: 'json'};
 import snapshotData from './snapshot.json' with {type: 'json'};
 import tunnelData from './tunnels.json' with {type: 'json'};
