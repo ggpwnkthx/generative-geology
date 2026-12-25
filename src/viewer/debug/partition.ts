@@ -32,14 +32,14 @@ import {
   type Vec3,
 } from '@planet/core';
 import * as THREE from 'three';
-import {toScene} from '../src/globe.ts';
+import type {Placed} from '../streaming/view.ts';
 import type {DebugMode} from './modes.ts';
 
-/** The quadtree level the IDs and neighbours are drawn at: the level of the patches on screen. */
+/** The quadtree level the IDs and neighbours are drawn at. */
 export const SHOWN_LEVEL = 2;
 
-/** How far above the bare globe the lines run, clear of the highest placeholder ground. */
-const LINE_LIFT = 0.14;
+/** How far above sea level the lines run, in metres: clear of the highest ground, and of the sag between two points of a line. */
+export const LINE_LIFT_METERS = 20_000;
 
 export const FACE_COLORS: readonly number[] = [0x4c6ef5, 0x38d9a9, 0xffd43b, 0xff8787, 0xb197fc, 0xffa94d];
 const CROSSING_COLOR = 0xffffff;
@@ -180,19 +180,15 @@ export function neighborLinks(level: number): Link[] {
   );
 }
 
-// The brick lattice. A brick is 16 m on a planet 12,742 km across, so it cannot be seen on the
-// globe. What is drawn is a real piece of the lattice, magnified: the bricks the ground passes
-// through around the point where faces 0, 1 and 4 meet. A lattice with seams would show them there.
+// The brick lattice. A brick is 16 m on a planet 12,742 km across, so it cannot be seen from far off.
+// What is drawn is a real piece of the lattice, in its place: the bricks that sea level passes through
+// around the point where faces 0, 1 and 4 meet. A lattice with seams would show them there.
 
 /** How many bricks the piece reaches from its middle. */
 const BRICK_REACH = 4;
 
-/** The size of the piece in the scene, from its middle to its rim, and where it stands. */
-const BRICK_VIEW_RADIUS = 0.36;
-export const BRICK_VIEW_CENTER: readonly [number, number, number] = [0, -0.95, 0];
-
 /** The direction the piece is taken at. */
-const BRICK_ANCHOR: Vec3 = qscInverse({face: 0, u: 1, v: 1});
+export const BRICK_ANCHOR: Vec3 = qscInverse({face: 0, u: 1, v: 1});
 
 type LatticeParameters = BrickSize & Pick<ProfileParameters, 'planetRadiusMeters'>;
 
@@ -268,24 +264,7 @@ export function brickPiece(parameters: LatticeParameters): BrickPiece {
   return {middle, bricks, strokes};
 }
 
-/** Where a planet-fixed position near the anchor is in the magnified piece: ground up, tilted to the camera. */
-function magnify(parameters: LatticeParameters): (position: Vec3) => readonly [number, number, number] {
-  const anchor = scaleVector(BRICK_ANCHOR, parameters.planetRadiusMeters);
-  const scale = BRICK_VIEW_RADIUS / (BRICK_REACH * brickMeters(parameters));
-  const {a, b, up} = tangentFrame(BRICK_ANCHOR);
-  const along = (axis: Vec3, v: Vec3): number =>
-    scale * (axis.x * (v.x - anchor.x) + axis.y * (v.y - anchor.y) + axis.z * (v.z - anchor.z));
-  return position => {
-    const [ahead, height] = [along(b, position), along(up, position)];
-    return [
-      BRICK_VIEW_CENTER[0] + along(a, position),
-      BRICK_VIEW_CENTER[1] + 0.8 * ahead + 0.6 * height,
-      BRICK_VIEW_CENTER[2] - 0.6 * ahead + 0.8 * height,
-    ];
-  };
-}
-
-/** A small ring on the globe around the place the bricks were taken from. */
+/** A ring around the place the bricks are at, to find them by from far off. */
 function anchorRing(): Stroke {
   const {a, b, up} = tangentFrame(BRICK_ANCHOR);
   const points = Array.from({length: 33}, (_unused, index) => {
@@ -295,41 +274,31 @@ function anchorRing(): Stroke {
   return {points, color: CROSSING_COLOR};
 }
 
-/** Strokes as one object, each point put in the scene by `place` in doubles before it is rounded. */
-function lines(strokes: readonly Stroke[], place: (point: Vec3) => readonly [number, number, number]): THREE.LineSegments {
+/**
+ * Strokes as one object. Their points are measured from `origin`, in doubles, before they are rounded;
+ * `anchor` is where that is on the planet, the same place for strokes in planet-fixed metres.
+ */
+export function lines(strokes: readonly Stroke[], origin: Vec3, anchor: Vec3 = origin): Placed {
   const positions: number[] = [];
   const colors: number[] = [];
   const color = new THREE.Color();
   for (const stroke of strokes) {
     color.setHex(stroke.color);
     for (let index = 1; index < stroke.points.length; index++) {
-      positions.push(...place(stroke.points[index - 1]!), ...place(stroke.points[index]!));
-      colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+      for (const {x, y, z} of [stroke.points[index - 1]!, stroke.points[index]!]) {
+        positions.push(x - origin.x, y - origin.y, z - origin.z);
+        colors.push(color.r, color.g, color.b);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry()
     .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     .setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({vertexColors: true}));
+  return {object: new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({vertexColors: true})), anchor};
 }
 
-/**
- * A sphere just under the lines that hides their far side and is not itself seen. It is drawn after
- * the ground and before the lines, so it covers nothing else.
- */
-function farSideMask(radius: number): THREE.Mesh {
-  const mask = new THREE.Mesh(new THREE.SphereGeometry(radius, 96, 48), new THREE.MeshBasicMaterial({colorWrite: false}));
-  mask.renderOrder = 1;
-  return mask;
-}
-
-/** The objects the partition's modes draw, on a globe of a radius and beside it. */
-export function partitionObjects(
-  modes: readonly DebugMode[],
-  globeRadius: number,
-  globeCenter: readonly [number, number, number],
-  parameters: LatticeParameters,
-): THREE.Object3D[] {
+/** The objects the partition's modes draw, around the planet. */
+export function partitionObjects(modes: readonly DebugMode[], parameters: LatticeParameters): Placed[] {
   const strokes: Stroke[] = [];
   if (modes.includes('faces')) strokes.push(...faceStrokes());
   if (modes.includes('face-diagonals')) strokes.push(...diagonalStrokes());
@@ -337,11 +306,12 @@ export function partitionObjects(
   if (modes.includes('neighbors')) strokes.push(...neighborLinks(SHOWN_LEVEL).map(link => link.stroke));
   if (modes.includes('bricks')) strokes.push(anchorRing());
   if (strokes.length === 0) return [];
-  const lineRadius = globeRadius + LINE_LIFT;
-  const onGlobe = lines(strokes, point => toScene(scaleVector(point, lineRadius)));
-  onGlobe.renderOrder = 2;
-  const mask = farSideMask(lineRadius - 0.01);
-  for (const object of [onGlobe, mask]) object.position.set(...globeCenter);
-  if (!modes.includes('bricks')) return [onGlobe, mask];
-  return [onGlobe, mask, lines(brickPiece(parameters).strokes, magnify(parameters))];
+  const radius = parameters.planetRadiusMeters;
+  const raised = strokes.map(({points, color}) => ({
+    points: points.map(point => scaleVector(point, radius + LINE_LIFT_METERS)),
+    color,
+  }));
+  const aroundPlanet = lines(raised, {x: 0, y: 0, z: 0});
+  if (!modes.includes('bricks')) return [aroundPlanet];
+  return [aroundPlanet, lines(brickPiece(parameters).strokes, scaleVector(BRICK_ANCHOR, radius))];
 }
