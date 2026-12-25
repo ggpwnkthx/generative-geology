@@ -41,7 +41,7 @@ describe('the plan', () => {
   test('a disagreement is reported', () => {
     const changed = {...FILES, '04-partition-and-ids.md': FILES['04-partition-and-ids.md']!.replace(/\*\*Status:\*\* [^·\n]+/, '**Status:** in progress')};
     expect(parsePlan(FILES['README.md']!, changed).problems).toEqual([
-      'sprint 04: status is "not started" in the index, "in progress" in its file',
+      'sprint 04: status is "complete" in the index, "in progress" in its file',
     ]);
     const {['04-partition-and-ids.md']: _removed, ...missing} = FILES;
     expect(parsePlan(FILES['README.md']!, missing).problems).toContain('sprint 04: 04-partition-and-ids.md is missing');
