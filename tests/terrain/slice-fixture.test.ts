@@ -8,6 +8,7 @@ import {
   MATERIAL_NAMES,
   RELEASE_PARAMETERS,
   SnapshotError,
+  assertNetworkSubBasins,
   cavityBricks,
   cellAt,
   cellBounds,
@@ -15,6 +16,7 @@ import {
   faultOffset,
   featureIdFromString,
   networkIdFromString,
+  normalizeSeed,
   openPlanet,
   pointDirection,
   readSnapshot,
@@ -25,12 +27,14 @@ import {
   sampleSurfaceBatch,
   snapshotHash,
   subBasinAt,
+  surfaceContext,
   type DepositDescriptor,
   type GeoPoint,
   type Vec3,
 } from '@planet/core';
 import {SLICE_DATA, SLICE_DESCRIPTOR, SLICE_DRAINAGE, SLICE_SNAPSHOT, SLICE_TUNNELS} from '../fixtures/slice/index.ts';
 import {volumeContext} from '../fixtures/slice/digging.ts';
+import {openFaulted} from '../fixtures/slice/faulted.ts';
 import {LOWLAND, UPLAND, place, sliceContext} from '../fixtures/slice/places.ts';
 import {RADIUS, angleBetween} from '../partition/helpers.ts';
 
@@ -235,7 +239,7 @@ describe('snapshot data', () => {
     plates: {motion: {steps: number}[]}[];
     crusts: {parent: number | null; plate: number}[];
     events: {id: {step: number}}[];
-    deposits: {anchor: number[]; owner: {event: {step: number}}; fill: {step: number}[]}[];
+    deposits: {anchor: number[]; owner: {event: {step: number}; domain?: number; subBasin?: number}; fill: {step: number}[]}[];
     samples: {point: GeoPoint | number[]}[];
   };
   const altered = (change: (draft: Draft) => void): unknown => {
@@ -260,6 +264,8 @@ describe('snapshot data', () => {
     ['two events with one ID', d => void (d.events[1]!.id.step = 20), /two events/],
     ['a deposit without its event', d => void (d.deposits[1]!.owner.event.step = 7), /no event/],
     ['a cave that fills before it forms', d => void (d.deposits[1]!.fill[0]!.step = 3), /out of order/],
+    ['a network of a domain that does not exist', d => void (d.deposits[1]!.owner.domain = 99), /domain 99, which does not exist/],
+    ['a network of a domain it is not in', d => void (d.deposits[1]!.owner.domain = UPLAND), /names domain 1 but lies in domain 2/],
   ];
   for (const [name, change, message] of cases) {
     test(`refuses ${name}`, () => {
@@ -268,6 +274,34 @@ describe('snapshot data', () => {
       expect(open).toThrow(message);
     });
   }
+});
+
+describe('the sub-basins that networks name', () => {
+  /** The slice with another sub-basin in the drained cave's ID. */
+  const naming = (subBasin: number, seed = SLICE_DESCRIPTOR.seed): ReturnType<typeof openPlanet> => {
+    const data = structuredClone(SLICE_DATA.snapshot) as unknown as {deposits: {owner: {subBasin?: number}}[]};
+    data.deposits[1]!.owner.subBasin = subBasin;
+    return openPlanet({...SLICE_DESCRIPTOR, seed}, readSnapshot(data), SLICE_DRAINAGE);
+  };
+
+  test('are the ones the networks lie in, on the slice and with a young fault', () => {
+    expect(() => assertNetworkSubBasins(planet, context.refinements)).not.toThrow();
+    // A fault of the deposits moves no water, so the refinements are the slice's.
+    expect(() => assertNetworkSubBasins(openFaulted(), context.refinements)).not.toThrow();
+  });
+
+  test('are refused by the explicit check when they do not exist or lie elsewhere; opening does not look', () => {
+    expect(() => assertNetworkSubBasins(naming(9999), context.refinements)).toThrow(/sub-basin 9999 of domain 2, which does not exist/);
+    expect(() => assertNetworkSubBasins(naming(64), context.refinements)).toThrow(/sub-basin 64 of domain 2 but lies in 65/);
+  });
+
+  test('have other numbers under another seed, which is why opening cannot refuse them', () => {
+    const other = naming(65, normalizeSeed('hello'));
+    const {direction} = presentNodes(named('Drained cave'))[0]!;
+    const {refinements} = surfaceContext(other, new Map());
+    expect(subBasinAt(other, refinements, direction)!.subBasin).not.toBe(65);
+    expect(() => assertNetworkSubBasins(other, refinements)).toThrow(SnapshotError);
+  });
 });
 
 describe('the profile and the cost', () => {

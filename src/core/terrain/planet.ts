@@ -10,6 +10,7 @@ import {pow} from '../math/exponential.ts';
 import type {Vec3} from '../partition/geometry.ts';
 import {domainDivides, type Divides} from '../drainage/divides.ts';
 import {assertGraphMatches, type DrainageGraph} from '../drainage/graph.ts';
+import {assertNetworkDomains} from '../drainage/networks.ts';
 import {riverCourses, riverPieces, type RiverCourse, type RiverPiece} from '../drainage/river.ts';
 import {assertDeposits} from '../snapshot/deposits.ts';
 import type {EventId, GlobalSnapshot} from '../snapshot/format.ts';
@@ -162,7 +163,7 @@ export function preparePlanet(descriptor: PlanetDescriptor, snapshot: GlobalSnap
     faults.push({event: event.id, trace, throwMeters: event.throwMeters, reachMeters: event.reachMeters});
   }
 
-  return {
+  const planet: Planet = {
     descriptor,
     parameters,
     snapshot,
@@ -187,4 +188,6 @@ export function preparePlanet(descriptor: PlanetDescriptor, snapshot: GlobalSnap
     faults,
     deposits: placeDeposits(snapshot, frames, faults, radius, parameters.formationCellLevel),
   };
+  assertNetworkDomains(planet);
+  return planet;
 }

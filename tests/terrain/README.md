@@ -5,7 +5,7 @@ bricks and the ground arrive in sprints 17 and 20.
 
 | File | What it holds |
 |---|---|
-| `slice-fixture.test.ts` | The slice contains what it says it does: plates, fault, split vein, caves, tunnels |
+| `slice-fixture.test.ts` | The slice contains what it says it does: plates, fault, split vein, caves, tunnels; its networks lie in the domains and sub-basins their IDs name |
 | `stages.test.ts` | Every detail stage declares an amplitude limit and is held to it |
 | `tiers.test.ts` | A patch's level alone fixes its tiers, through cut-offs read from the profile |
 | `tier-cutoffs.test.ts` | The `dev` cut-offs are the ones the amplitude limits and the visible-error budget give, in the profile and in `docs/numbers.md` |

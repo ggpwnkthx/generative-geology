@@ -23,6 +23,10 @@ export function depositId(deposit: DepositDescriptor, formationCellLevel: number
 /**
  * Checks that events and deposits refer to what exists.
  *
+ * It looks at the snapshot alone. That a network lies in the domain its ID names is checked against the
+ * drainage graph, by `assertNetworkDomains` when a planet is opened; its sub-basin only where
+ * `assertNetworkSubBasins` is called. Both are in drainage/networks.ts.
+ *
  * @throws {SnapshotError} for two events with one ID, a deposit without its event or on another
  * crust, a fill history out of order or before the deposit formed, or a passage to no node.
  */

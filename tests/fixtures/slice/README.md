@@ -12,6 +12,7 @@ that geometry faults are found first.
 | `index.ts` | Reads the three files; `openSlice()` returns the opened planet |
 | `places.ts` | Named places and a context with a store, for tests |
 | `digging.ts` | The tunnels as digs, and helpers that apply them |
+| `faulted.ts` | A second planet: the slice with one more fault, younger than every deposit |
 | `sites.ts` | Places to dig in the open sea, where nothing has to be refined |
 
 The core never reads these files. It is given the parsed JSON.
@@ -73,6 +74,20 @@ the step of the event**; the plates' rotations carry them to the places below.
 | 118 | The upper cave forms full of water, at 175 m | Risen 56 m to 231 m |
 | 122 | It drains | |
 | 124 | The lower cavity forms full of water, at 189 m | Risen 8 m to 197 m |
+
+## The faulted slice
+
+`faulted.ts` derives a second snapshot in code: the slice, and a fault of step 124 that comes after the flooded cavity.
+It runs from north to south, throws the rock 40 m up on its east side and 40 m down on its west side, and fades over 5 km. It
+moves rock and deposits, not the ground's height.
+
+| | Where the fault passes | What it does |
+|---|---|---|
+| Split vein | 45.6° E, on the western half | Cuts it |
+| Caves, `openFaulted()` | 45.0012° E, 133 m east of the cube edge | Cuts the drained cave; lifts the flooded cavity whole, to 230 to 242 m, above the river |
+| Caves, `openFaulted(THROUGH_CAVITY)` | 45.0017° E, 189 m east of it | Cuts the flooded cavity: 80 m between its halves, one below the river and one above |
+
+The raised part of the drained cave would lie above today's ground, so nothing of it is open there.
 
 ## Caves and tunnels
 
