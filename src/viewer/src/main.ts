@@ -3,11 +3,12 @@
 // A page load creates a dev world (unless the URL names one), connects the client to it, fetches the
 // placeholder region's patches, verifies their hashes, draws them, and reports what that cost in the
 // stats overlay. The debug modes and the camera-path replay are available on a loopback origin only.
-import {DEV_SEED, profileParameters, type PatchId} from '@planet/core';
+import {brickIdToString, brickMeters, DEV_SEED, profileParameters, type PatchId, type ProfileParameters} from '@planet/core';
 import {ProductClient, type ProductResult} from '@planet/client';
 import {PROTOCOL_VERSION, type ProductRef, type WorldResponse} from '@planet/protocol';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {brickPiece} from '../debug/partition.ts';
 import {buildDebugGroup, type DebugTile} from '../debug/scene.ts';
 import {DEBUG_MODES, debugAllowed, formatDebugModes, parseDebugModes, toggleDebugMode} from '../debug/modes.ts';
 import {FrameTimes} from '../overlay/frame-time.ts';
@@ -17,6 +18,9 @@ import {CameraPathPlayer, ORBIT_PATH} from './camera-path.ts';
 import {globeGeometry} from './globe.ts';
 import {describePlaceholderPlanet} from './placeholder-planet.ts';
 import {tileGeometry, tilePlacement, type TileGeometry} from './tiles.ts';
+
+/** The vertices a patch was drawn with on the globe, for the checks. */
+type PatchOnGlobe = {readonly id: PatchId; readonly positions: Float32Array};
 
 const params = new URLSearchParams(location.search);
 const requestedWorld = params.get('world');
@@ -85,9 +89,12 @@ scene.add(tiles);
 let debugGroup: THREE.Group | null = null;
 let debugModes = parseDebugModes(params.get('debug'));
 let debugUsable = false;
+/** What the brick lattice's line in the overlay says; empty while the mode is off. */
+let bricksLine = '';
 const drawn: DebugTile[] = [];
 const drawnProducts: ProductResult[] = [];
 const drawnKeys = new Map<string, string>();
+const onGlobe: PatchOnGlobe[] = [];
 
 const frameTimes = new FrameTimes();
 const gpuTimer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
@@ -108,7 +115,8 @@ async function worldFor(): Promise<WorldResponse> {
   }
   const response = await fetch('./api/worlds', {
     method: 'POST',
-    headers: {'content-type': 'application/json'},
+    // A service with sign-in refuses a POST without the last one, which another site cannot send.
+    headers: {'content-type': 'application/json', 'x-planet-request': '1'},
     body: JSON.stringify({protocolVersion: PROTOCOL_VERSION, seed: DEV_SEED, profile: 'dev'}),
   });
   if (!response.ok) throw new Error(`the service answered ${response.status} while creating a world`);
@@ -122,14 +130,26 @@ function tierOf(level: number, cutOffs: {readonly domain: number; readonly subBa
   return 'global';
 }
 
-function rebuildDebug(): void {
+function rebuildDebug(parameters: ProfileParameters): void {
   if (debugGroup !== null) {
     scene.remove(debugGroup);
+    debugGroup.traverse(object => {
+      if (!(object instanceof THREE.Line || object instanceof THREE.Mesh)) return;
+      object.geometry.dispose();
+      object.material.dispose();
+    });
     debugGroup = null;
   }
+  bricksLine = '';
   if (!debugUsable || debugModes.length === 0) return;
-  debugGroup = buildDebugGroup(debugModes, drawn, planet.radius, GLOBE_CENTER);
+  debugGroup = buildDebugGroup(debugModes, drawn, planet.radius, parameters, GLOBE_CENTER);
   scene.add(debugGroup);
+  if (debugModes.includes('bricks')) {
+    const {middle, bricks} = brickPiece(parameters);
+    bricksLine =
+      `bricks   ${bricks.length} of ${brickMeters(parameters)} m along the ground around ${brickIdToString(middle)}, ` +
+      'where faces 0, 1 and 4 meet (ringed on the globe)';
+  }
 }
 
 function patchMesh(geometry: Omit<TileGeometry, 'bounds'>): THREE.Mesh {
@@ -152,7 +172,8 @@ async function drawTile(client: ProductClient, id: PatchId, cutOffs: {domain: nu
   const placement = tilePlacement(id);
   const geometry = tileGeometry(result.product, placement);
   tiles.add(patchMesh(geometry));
-  globe.add(patchMesh(globeGeometry(result.product, planet.radius)));
+  const globePatch = globeGeometry(result.product, planet.radius);
+  globe.add(patchMesh(globePatch));
   renderer.render(scene, camera);
   const drawnAt = performance.now();
   // Building the buffers and the first draw that uploads them is what this sprint can measure; a
@@ -167,6 +188,7 @@ async function drawTile(client: ProductClient, id: PatchId, cutOffs: {domain: nu
     cacheState: result.source === 'client-cache' ? 'client' : result.source === 'service-cache' ? 'service' : 'generated',
   });
   drawnProducts.push(result);
+  onGlobe.push({id, positions: globePatch.positions});
   drawnKeys.set(result.key, `${id.face}.${id.level}.${id.x}.${id.y}`);
 }
 
@@ -199,7 +221,7 @@ async function start(): Promise<void> {
       console.warn(`patch ${id.face}.${id.level}.${id.x}.${id.y} was not drawn: ${(error as Error).message}`);
     }
   }
-  rebuildDebug();
+  rebuildDebug(parameters);
   renderer.render(scene, camera);
   const triangles = renderer.info.render.triangles;
 
@@ -207,7 +229,7 @@ async function start(): Promise<void> {
     const index = Number.parseInt(event.key, 10) - 1;
     if (!debugUsable || Number.isNaN(index) || index < 0 || index >= DEBUG_MODES.length) return;
     debugModes = toggleDebugMode(debugModes, DEBUG_MODES[index]!);
-    rebuildDebug();
+    rebuildDebug(parameters);
   });
 
   const player = requestedPath === 'orbit' ? new CameraPathPlayer(ORBIT_PATH) : null;
@@ -252,7 +274,7 @@ async function start(): Promise<void> {
       ? `debug    ${debugModes.length === 0 ? 'off' : formatDebugModes(debugModes)} (keys 1-${DEBUG_MODES.length})`
       : 'debug    unavailable: the debug modes need a loopback origin';
     const idsLine = debugUsable && debugModes.includes('ids') ? `ids      ${[...drawnKeys.values()].join(' ')}` : '';
-    overlay.textContent = [formatOverlay(overlayStats), debugLine, idsLine].filter(line => line !== '').join('\n');
+    overlay.textContent = [formatOverlay(overlayStats), debugLine, idsLine, bricksLine].filter(line => line !== '').join('\n');
   });
 
   // The checks read the sprint files and the test fixtures, so they exist in development only; the
@@ -264,6 +286,7 @@ async function start(): Promise<void> {
       client,
       requested,
       drawn: drawnProducts,
+      onGlobe,
       overlayText: () => overlay.textContent ?? '',
       triangles,
     });

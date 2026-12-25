@@ -4,9 +4,9 @@
 // this module turns the decoded product into the vertices and colours a mesh is drawn from. It is
 // pure — no renderer, no DOM — so the geometry a product produces can be checked without a GPU.
 //
-// The placement is a placeholder. Until sprint 04 gives a patch a place on the planet, tiles are
-// laid out on a plane: a patch at level L is 1/2^L of the plane, and the four by four block of level
-// 2 patches covers it exactly.
+// The placement is a flat sheet, for looking at a face's relief straight on: a patch at level L is
+// 1/2^L of the plane, and the four by four block of level 2 patches covers it exactly. Where a patch
+// lies on the planet is the partition's to say; see globe.ts.
 import type {PatchId, PatchProduct} from '@planet/core';
 
 /** Where a tile sits and how big it is, in scene units. */
@@ -25,7 +25,7 @@ export function tileSize(level: number): number {
   return 1 / (1 << level);
 }
 
-/** The placement of a patch on the placeholder plane. */
+/** The placement of a patch on the sheet. */
 export function tilePlacement(id: PatchId): TilePlacement {
   const size = tileSize(id.level);
   return {
