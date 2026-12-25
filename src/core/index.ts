@@ -20,6 +20,7 @@ export * from './encoding/index.ts';
 export * from './partition/index.ts';
 export * from './snapshot/index.ts';
 export * from './drainage/index.ts';
+export * from './deposits/index.ts';
 export * from './terrain/index.ts';
 export {
   DESCRIPTOR_VERSION,

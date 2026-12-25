@@ -182,7 +182,19 @@ function generatePatch(request: PlaceholderRequest): PatchProduct {
     }
   }
 
-  return {type: 'patch', id, channels: ref.channels, quads, height, material};
+  // The placeholder has no coarser neighbours to meet, so its edges are its own.
+  const edgeHeights = (at: (i: number) => number): Float64Array =>
+    Float64Array.from({length: samples}, (_unused, i) => height![at(i)]!);
+  const coarserEdges =
+    height === null || id.level === 0
+      ? null
+      : {
+          e: edgeHeights(i => i * samples + quads),
+          n: edgeHeights(i => quads * samples + i),
+          w: edgeHeights(i => i * samples),
+          s: edgeHeights(i => i),
+        };
+  return {type: 'patch', id, channels: ref.channels, quads, height, coarserEdges, material};
 }
 
 function generateBrick(request: PlaceholderRequest): BrickProduct {

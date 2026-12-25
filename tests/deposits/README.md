@@ -1,3 +1,9 @@
 # deposits
 
-Stratigraphy, minerals, fluids and caves. Arrives in sprints 18 and 19.
+Deposits on the hand-written slice, since sprint 06. Mineral systems and cave networks of a generated planet arrive in
+sprints 18 and 19.
+
+| File | What it holds |
+|---|---|
+| `fill.test.ts` | What a fill history leaves: fluids, drainage to a level, what hardened, uplift |
+| `caves.test.ts` | The drained cave and the flooded cavity differ in descriptor and history alone; each storage type on one shape |

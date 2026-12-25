@@ -69,6 +69,7 @@ describe('product references', () => {
       'patch:0.0.0.0:height',
       'brick:0.-3.4.-5:material+density',
       'brick:0.2147483647.-2147483648.0:density',
+      'features:2.3.4.5:features',
     ];
     for (const text of accepted) {
       const ref = parseRefText(text);
@@ -87,6 +88,9 @@ describe('product references', () => {
       'brick:0.2147483648.0.0:material', // outside the field range
       'patch:-1.3.4.5:height', // an unsigned field with a sign
       'patch:2.3.4.5:height+unknown',
+      'features:2.3.4.5:height', // a feature set has one channel of its own
+      'patch:2.3.4.5:features',
+      'features:2.-3.4.5:features',
       'quux:2.3.4.5:height',
       'patch:2.3.4.5',
       '',
@@ -103,6 +107,12 @@ describe('product references', () => {
       channels: ['material', 'height'],
       quads: 1,
       height: Float64Array.of(1, 2, 3, 4),
+      coarserEdges: {
+        e: Float64Array.of(2, 4),
+        n: Float64Array.of(3, 4),
+        w: Float64Array.of(1, 3),
+        s: Float64Array.of(1, 2),
+      },
       material: Uint8Array.of(1, 2, 3, 4),
     };
     expect(refText(productRef(product))).toBe('patch:0.1.0.1:height+material');
@@ -141,6 +151,19 @@ describe('product references', () => {
     // A client builds the key it needs from the identity and its own channel list.
     expect(refText(refOf(identityOf(PATCH), ['material', 'height']))).toBe('patch:2.3.4.5:height+material');
     expect(() => refOf(identityOf(PATCH), ['density'])).toThrow(/not a valid subset/);
+  });
+
+  test('a feature set is named like the patch over it, and is another product', () => {
+    const ref = parseRefText('features:2.3.4.5:features')!;
+    expect(ref).toEqual({type: 'features', id: PATCH.id, channels: ['features']});
+    expect(identityText(identityOf(ref))).toBe('features:2.3.4.5');
+    expect(parseIdentityText('features:2.3.4.5')).toEqual({type: 'features', id: PATCH.id});
+    expect(parseProductIdentity({type: 'features', id: PATCH.id})).toEqual({type: 'features', id: PATCH.id});
+    expect(parseProductIdentity({type: 'features', id: {level: 0, i: 1, j: 2, k: 3}})).toBeNull();
+    expect(sameIdentity(identityOf(ref), identityOf(PATCH))).toBe(false);
+    const key = formatProductKey(planetKey(PLANET, ref));
+    expect(parseProductKey(key)).toEqual({scope: 'planet', planetId: PLANET, ref});
+    expect(productRef({type: 'features', id: PATCH.id, channels: ['features'], features: []})).toEqual(ref);
   });
 
   test('two references are the same when they name the same product', () => {

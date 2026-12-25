@@ -61,6 +61,7 @@ export function unservableReason(identity: ProductIdentity): string | null {
     }
     return null;
   }
+  if (identity.type === 'features') return 'feature sets are not served yet';
   const {face, level, x, y} = identity.id;
   if (face !== PLACEHOLDER_FACE) {
     return `the placeholder geometry serves face ${PLACEHOLDER_FACE} only; the partition that places a patch on a face arrives in sprint 04`;

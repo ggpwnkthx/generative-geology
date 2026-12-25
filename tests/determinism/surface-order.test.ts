@@ -69,7 +69,7 @@ describe('patches', () => {
     const id = PATCHES[7]!;
     const both = requestPatch(id, ['height', 'material'], warm);
     expect(requestPatch(id, ['height'], warm)).toEqual({...both, channels: ['height'], material: null});
-    expect(requestPatch(id, ['material'], warm)).toEqual({...both, channels: ['material'], height: null});
+    expect(requestPatch(id, ['material'], warm)).toEqual({...both, channels: ['material'], height: null, coarserEdges: null});
   });
 });
 

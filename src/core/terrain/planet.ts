@@ -12,7 +12,8 @@ import {domainDivides, type Divides} from '../drainage/divides.ts';
 import {assertGraphMatches, type DrainageGraph} from '../drainage/graph.ts';
 import {riverCourses, riverPieces, type RiverCourse, type RiverPiece} from '../drainage/river.ts';
 import {assertDeposits} from '../snapshot/deposits.ts';
-import type {GlobalSnapshot} from '../snapshot/format.ts';
+import type {EventId, GlobalSnapshot} from '../snapshot/format.ts';
+import {placeDeposits, type PlacedDeposit} from '../deposits/place.ts';
 import {crustFrames, pointDirection, type Frames} from '../snapshot/frames.ts';
 import {SnapshotError} from '../snapshot/schema.ts';
 import {FEATURE_KINDS} from './features.ts';
@@ -29,6 +30,7 @@ export type Octave = {
 
 /** A fault's trace today, at the planet's radius. */
 export type PresentFault = {
+  readonly event: EventId;
   readonly trace: readonly Vec3[];
   readonly throwMeters: number;
   readonly reachMeters: number;
@@ -63,6 +65,8 @@ export type Planet = {
   readonly courses: readonly RiverCourse[];
   readonly rivers: readonly RiverPiece[];
   readonly faults: readonly PresentFault[];
+  /** Every deposit, in order of age. */
+  readonly deposits: readonly PlacedDeposit[];
 };
 
 /** Metres between cell centres at a level, on average. */
@@ -155,7 +159,7 @@ export function preparePlanet(descriptor: PlanetDescriptor, snapshot: GlobalSnap
       const {direction} = frames.toPresent(event.crust, event.id.step, pointDirection(point));
       return {x: direction.x * radius, y: direction.y * radius, z: direction.z * radius};
     });
-    faults.push({trace, throwMeters: event.throwMeters, reachMeters: event.reachMeters});
+    faults.push({event: event.id, trace, throwMeters: event.throwMeters, reachMeters: event.reachMeters});
   }
 
   return {
@@ -181,5 +185,6 @@ export function preparePlanet(descriptor: PlanetDescriptor, snapshot: GlobalSnap
     courses,
     rivers: riverPieces(courses, radius),
     faults,
+    deposits: placeDeposits(snapshot, frames, faults, radius, parameters.formationCellLevel),
   };
 }

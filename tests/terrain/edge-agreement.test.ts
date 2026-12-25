@@ -102,6 +102,35 @@ describe('patches one level apart', () => {
     }
   }, 60_000);
 
+  test('meet exactly when the client puts a patch’s ready-made edge in place, at a cut-off and across the cube edge', () => {
+    const {domainCutOffLevel, subBasinCutOffLevel} = context.planet.parameters;
+    let [otherFace, cutOffs] = [0, 0];
+    for (const level of [domainCutOffLevel, subBasinCutOffLevel, 12]) {
+      // Its parent touches the cube edge from the west, so its east neighbour is on face 1.
+      const id = cellAt(place(0.86, 44.9999999), level);
+      const fine = requestPatch(id, ['height'], context);
+      const {quads} = fine;
+      const next = cellNeighbor(cellAt(place(0.86, 44.9999999), level - 1), 'e');
+      if (next.kind !== 'cell') throw new Error('an edge neighbour always exists');
+      const coarse = requestPatch(next.id, ['height'], context);
+      const back = EDGES[(2 + (next.turns as QuarterTurns)) % 4]!;
+      if (next.id.face !== id.face) otherFace++;
+      // Both from south to north; the finer patch covers one half of the coarser edge.
+      const drawn = edgeOf(coarse.height!, quads, back).reverse();
+      const from = (id.y % 2) * (quads / 2);
+      const own = edgeOf(fine.height!, quads, 'e');
+      const variant = [...fine.coarserEdges!.e];
+      if (variant.some((height, i) => height !== own[i])) cutOffs++;
+      for (let i = 0; i <= quads; i++) {
+        const at = from + i / 2;
+        const [low, high] = [drawn[Math.floor(at)]!, drawn[Math.ceil(at)]!];
+        // Where the coarser patch has no sample, its quad's edge runs straight between two.
+        expect(variant[i]).toBe((low + high) / 2);
+      }
+    }
+    expect([otherFace, cutOffs]).toEqual([3, 3]);
+  }, 60_000);
+
   test('differ at a cut-off by no more than the limits of what the coarser leaves out', () => {
     const {limits} = context.planet;
     const points = line([0.84, 44.98], [0.88, 45.02], 400);

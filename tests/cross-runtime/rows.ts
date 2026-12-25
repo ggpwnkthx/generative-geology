@@ -8,6 +8,7 @@
 // Every row must agree on every leg. A row nobody has classified cannot appear here: compare.ts
 // keeps the list of rows it expects and fails on anything else.
 import {
+  BRICK_CHANNELS,
   CanonicalWriter,
   DEV_SEED,
   FACE_COUNT,
@@ -35,6 +36,9 @@ import {
   planetId,
   qscForward,
   qscInverse,
+  requestBrick,
+  requestFeatures,
+  requestPatch,
   scaleVector,
   selfTestHash,
   sin,
@@ -48,10 +52,12 @@ import {
   type Vec3,
 } from '../../src/core/index.ts';
 import {VECTORS, evaluateVector} from '../numerics/vectors.ts';
+import {at, dig, tunnelDigs, volumeContext} from '../fixtures/slice/digging.ts';
+import {place} from '../fixtures/slice/places.ts';
 import {sha256Hex} from './sha256.ts';
 
 /** The rows, in the order they are reported. */
-export const ROW_NAMES = ['seed-normalize', 'kernel-vectors', 'selftest', 'encoding-vectors', 'partition-vectors'] as const;
+export const ROW_NAMES = ['seed-normalize', 'kernel-vectors', 'selftest', 'encoding-vectors', 'partition-vectors', 'slice-products'] as const;
 
 export type RowName = (typeof ROW_NAMES)[number];
 
@@ -160,12 +166,14 @@ function patchFixture(
   salt: number,
 ): PatchProduct {
   const samples = (quads + 1) * (quads + 1);
+  const edge = (at: number): Float64Array => sampleValues(quads + 1, salt + at);
   return {
     type: 'patch',
     id,
     channels,
     quads,
     height: channels.includes('height') ? sampleValues(samples, salt) : null,
+    coarserEdges: channels.includes('height') && id.level > 0 ? {e: edge(1), n: edge(2), w: edge(3), s: edge(4)} : null,
     material: channels.includes('material') ? materialValues(samples, salt) : null,
   };
 }
@@ -189,7 +197,7 @@ function brickFixture(
 }
 
 /**
- * Products covering both types, every channel combination, and identity fields at their extremes.
+ * Products covering every type, every channel combination, and identity fields at their extremes.
  * The encoding row is what proves that a product's bytes — and therefore its content hash — are
  * the same on every runtime.
  */
@@ -199,6 +207,21 @@ export const ENCODING_FIXTURES: readonly Product[] = [
   brickFixture({level: 0, i: -1, j: 0, k: 1}, ['material', 'density', 'fluid'], 2, 2),
   brickFixture({level: 0, i: 2147483647, j: -2147483648, k: 0}, ['density'], 1, 3),
   brickFixture({level: 0, i: 0, j: 0, k: 0}, ['fluid'], 1, 4),
+  {
+    type: 'features',
+    id: {face: 3, level: 9, x: 511, y: 0},
+    channels: ['features'],
+    features: [
+      {
+        id: 'e0000500000',
+        type: 'fault',
+        step: 5,
+        ordinal: 0,
+        pieces: [{crust: 1, lowMeters: -Infinity, highMeters: Infinity, points: [{x: 1.5, y: -2, z: 0, radiusMeters: 0}]}],
+      },
+      {id: 'é', type: 'cavity', step: 4294967295, ordinal: 1, pieces: []},
+    ],
+  },
 ];
 
 /** 1 when encoding the product throws, 0 when it does not. */
@@ -235,6 +258,37 @@ function encodingRow(): string {
   withNegativeZero.height![0] = -0;
   parts.push(Uint8Array.of(rejects(withNaN), rejects(withNegativeZero)));
   return sha256Hex(message(parts));
+}
+
+/**
+ * Generated geology: hashes of a few products of the hand-written slice, natural and dug, and the
+ * level at which the water came to rest. Everything the surface and the volume are computed from
+ * goes into these, so an engine that rounds one step differently cannot give the same row.
+ *
+ * All but one lie at the caves, so that a single sub-basin has to be refined.
+ */
+function sliceRow(): string {
+  const context = volumeContext();
+  const {planet} = context;
+  const {edits, results} = dig(context, tunnelDigs('Joining shaft'));
+  const products: Product[] = [];
+  for (const level of [3, 6, 13, 17]) {
+    products.push(requestPatch(cellAt(place(0.86, 45.0005), level), ['height', 'material'], {...context, edits}));
+  }
+  products.push(requestFeatures(cellAt(place(0.8602, 45.0017), 12), planet));
+  for (const point of [
+    at(0.86, 45.00045, 231), // the mouth of the cave, at the ground
+    at(0.8602518, 45.0016639, 207), // the shaft, where the water stands
+    at(0.8602248, 45.0017988, 196.5), // the flooded cavity
+  ]) {
+    const id = brickAt(point, planet.parameters);
+    products.push(requestBrick(id, BRICK_CHANNELS, context), requestBrick(id, BRICK_CHANNELS, {...context, edits}));
+  }
+  const writer = new CanonicalWriter();
+  for (const {body, bricks, fluidBricks, patches} of results) {
+    writer.u32(bricks.length).u32(fluidBricks.length).u32(patches.length).f64(body?.levelMeters ?? Infinity);
+  }
+  return sha256Hex(message([writer.finish(), ...products.map(product => encodeUtf8(hashProduct(product)))]));
 }
 
 /** Grid lines per half side in the partition row: 2/24 is not dyadic, so most points are inexact. */
@@ -327,5 +381,6 @@ export function harnessRows(): Record<RowName, string> {
     selftest: selfTestHash(),
     'encoding-vectors': encodingRow(),
     'partition-vectors': partitionRow(),
+    'slice-products': sliceRow(),
   };
 }

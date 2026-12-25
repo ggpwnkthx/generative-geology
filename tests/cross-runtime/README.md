@@ -23,8 +23,9 @@ bun  tests/cross-runtime/compare.ts --browsers out/cross-runtime-*/cross-runtime
 | `seed-normalize` | The NFC bytes of sixteen seed texts, each length-prefixed. The layout is the one sprint 01 used, so the hash is unchanged |
 | `kernel-vectors` | Every vector of the full set in `tests/numerics/vectors.ts`: its position, its arguments and its result |
 | `selftest` | The startup self-test's own hash, so a runtime whose kernel disagrees shows up here as well as in the self-test |
-| `encoding-vectors` | The canonical bytes and content hashes of products covering both types, every channel and extreme identity fields; both profiles' planetIds; and whether the encoder still refuses NaN and negative zero |
+| `encoding-vectors` | The canonical bytes and content hashes of products covering every type, every channel and extreme identity fields; both profiles' planetIds; and whether the encoder still refuses NaN and negative zero |
 | `partition-vectors` | Directions, face coordinates, owning cells (also a few ulps off), packed and text IDs, neighbours, bricks, normals, slopes and flow directions, over a grid on all six faces that includes every edge, corner and diagonal |
+| `slice-products` | Content hashes of patches, a feature set and bricks of the hand-written slice, before and after digging the shaft that joins its two cavities, and the level the water settles at |
 
 The rows are built in `rows.ts`, which uses no platform API at all — not `process`, not
 `node:crypto`. That is what lets the browser leg report exactly the same rows: the browser leg

@@ -4,10 +4,11 @@
 // volume uses below it, so an outcrop matches what digging reveals.
 import type {PresentFault, Planet} from './planet.ts';
 import {smoothstep} from './noise.ts';
+import {nearestOnTrace} from './trace.ts';
 
 /** Every material, in the order of its code. A code is never reused; new ones are appended. */
 export const MATERIAL_NAMES = [
-  /** Code 0: no material at all, as in a cavity. No surface sample carries it. */
+  /** Code 0: no material, as in a cavity. A surface sample carries it where the ground is open. */
   'void',
   'sediment',
   'sandstone',
@@ -25,6 +26,15 @@ export function materialCode(name: MaterialName): number {
   return MATERIAL_NAMES.indexOf(name);
 }
 
+/** What can stand in open space or in pores, in the order of its code. Code 0: air. */
+export const FLUID_NAMES = ['none', 'water', 'lava'] as const;
+export type FluidName = (typeof FLUID_NAMES)[number];
+
+/** The code of a fluid, as products carry it. */
+export function fluidCode(name: FluidName): number {
+  return FLUID_NAMES.indexOf(name);
+}
+
 /**
  * How far faults have raised the rock at a position at the planet's radius, in metres.
  *
@@ -34,30 +44,8 @@ export function materialCode(name: MaterialName): number {
 export function faultOffset(faults: readonly PresentFault[], x: number, y: number, z: number): number {
   let offset = 0;
   for (const {trace, throwMeters, reachMeters} of faults) {
-    let nearest = Infinity;
-    let side = 0;
-    for (let i = 1; i < trace.length; i++) {
-      const a = trace[i - 1]!;
-      const b = trace[i]!;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const dz = b.z - a.z;
-      const px = x - a.x;
-      const py = y - a.y;
-      const pz = z - a.z;
-      let t = (px * dx + py * dy + pz * dz) / (dx * dx + dy * dy + dz * dz);
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const ex = px - dx * t;
-      const ey = py - dy * t;
-      const ez = pz - dz * t;
-      const squared = ex * ex + ey * ey + ez * ez;
-      if (squared < nearest) {
-        nearest = squared;
-        // The plane through the piece and the planet's centre; positive is left of the trace.
-        side = x * (a.y * b.z - a.z * b.y) + y * (a.z * b.x - a.x * b.z) + z * (a.x * b.y - a.y * b.x);
-      }
-    }
-    const left = 1 - smoothstep(Math.sqrt(nearest) / reachMeters);
+    const {squared, side} = nearestOnTrace(trace, x, y, z);
+    const left = 1 - smoothstep(Math.sqrt(squared) / reachMeters);
     offset += (side >= 0 ? throwMeters : -throwMeters) * left;
   }
   return offset;
