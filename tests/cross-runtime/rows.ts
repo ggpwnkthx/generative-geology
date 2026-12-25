@@ -8,25 +8,50 @@
 // Every row must agree on every leg. A row nobody has classified cannot appear here: compare.ts
 // keeps the list of rows it expects and fails on anything else.
 import {
+  CanonicalWriter,
   DEV_SEED,
+  FACE_COUNT,
+  MAX_BRICK_INDEX,
+  MAX_PATCH_LEVEL,
+  MIN_BRICK_INDEX,
   PROFILE_NAMES,
+  RELEASE_PARAMETERS,
+  brickAt,
+  brickHalo,
+  brickIdToString,
+  brickOrigin,
+  cellAt,
+  cellNeighbors,
+  cellsPerSide,
   describePlanet,
   encodeProduct,
   encodeUtf8,
+  flowDirection,
   hashProduct,
   normalizeSeed,
+  packBrickId,
+  packPatchId,
+  patchIdToString,
   planetId,
+  qscForward,
+  qscInverse,
+  scaleVector,
   selfTestHash,
+  sin,
+  surfaceNormal,
+  surfaceSlope,
+  tangentStencil,
   type BrickProduct,
   type Channel,
   type PatchProduct,
   type Product,
+  type Vec3,
 } from '../../src/core/index.ts';
 import {VECTORS, evaluateVector} from '../numerics/vectors.ts';
 import {sha256Hex} from './sha256.ts';
 
 /** The rows, in the order they are reported. */
-export const ROW_NAMES = ['seed-normalize', 'kernel-vectors', 'selftest', 'encoding-vectors'] as const;
+export const ROW_NAMES = ['seed-normalize', 'kernel-vectors', 'selftest', 'encoding-vectors', 'partition-vectors'] as const;
 
 export type RowName = (typeof ROW_NAMES)[number];
 
@@ -212,6 +237,86 @@ function encodingRow(): string {
   return sha256Hex(message(parts));
 }
 
+/** Grid lines per half side in the partition row: 2/24 is not dyadic, so most points are inexact. */
+const PARTITION_STEPS = 24;
+
+/** The levels the partition row asks for an owner at: a face, the plan's levels, and the finest. */
+const PARTITION_LEVELS: readonly number[] = [0, 1, 7, 17, MAX_PATCH_LEVEL];
+
+/** A bumpy planet built from the core's own sine, for the normals in the partition row. */
+function bumpyPosition(direction: Vec3): Vec3 {
+  const height = 2000 * sin(17 * direction.x - 5 * direction.y + 1) + 300 * sin(90 * direction.z + 40 * direction.y);
+  return scaleVector(direction, RELEASE_PARAMETERS.planetRadiusMeters + height);
+}
+
+/**
+ * The partition: directions, face coordinates, owners, packed IDs, neighbours, bricks and surface
+ * geometry, over a grid on all six faces that includes every edge, corner, diagonal and centre.
+ *
+ * Every double goes in bit for bit, through the canonical writer, which would refuse a negative
+ * zero. Each point is also asked for a few ulps away, where an engine that rounded differently
+ * would be the first to pick another owner.
+ */
+function partitionRow(): string {
+  const writer = new CanonicalWriter();
+  const vector = (v: Vec3): void => {
+    writer.f64(v.x).f64(v.y).f64(v.z);
+  };
+  const nudge = 1 + 4 * Number.EPSILON;
+  for (let face = 0; face < FACE_COUNT; face++) {
+    for (let column = -PARTITION_STEPS; column <= PARTITION_STEPS; column++) {
+      for (let row = -PARTITION_STEPS; row <= PARTITION_STEPS; row++) {
+        const direction = qscInverse({face, u: column / PARTITION_STEPS, v: row / PARTITION_STEPS});
+        vector(direction);
+        const point = qscForward(direction);
+        writer.u8(point.face).f64(point.u).f64(point.v);
+        const nudged = {x: direction.x * nudge, y: direction.y, z: direction.z};
+        for (const level of PARTITION_LEVELS) {
+          writer.u64(packPatchId(cellAt(direction, level)));
+          writer.u64(packPatchId(cellAt(nudged, level)));
+        }
+        const position = bumpyPosition(direction);
+        const brick = brickAt(position, RELEASE_PARAMETERS);
+        writer.u64(packBrickId(brick));
+        vector(brickOrigin(brick, RELEASE_PARAMETERS));
+
+        const [east, north, west, south] = tangentStencil(direction, 1e-5);
+        const normal = surfaceNormal(
+          bumpyPosition(east),
+          bumpyPosition(north),
+          bumpyPosition(west),
+          bumpyPosition(south),
+        );
+        vector(normal);
+        writer.f64(surfaceSlope(normal, direction));
+        const flow = flowDirection(normal, direction);
+        writer.u8(flow === null ? 0 : 1);
+        if (flow !== null) vector(flow);
+      }
+    }
+    for (const level of PARTITION_LEVELS) {
+      const last = cellsPerSide(level) - 1;
+      for (const id of [
+        {face, level, x: 0, y: 0},
+        {face, level, x: last, y: 0},
+        {face, level, x: last, y: last},
+        {face, level, x: 0, y: Math.floor(last / 3)},
+        {face, level, x: Math.floor(last / 3), y: last},
+      ]) {
+        writer.text(patchIdToString(id));
+        for (const neighbor of cellNeighbors(id)) {
+          if (neighbor.kind === 'missing') writer.u8(0);
+          else writer.u8(1).u64(packPatchId(neighbor.id)).u8(neighbor.turns);
+        }
+      }
+    }
+  }
+  for (const index of [MIN_BRICK_INDEX + 1, -1, 0, MAX_BRICK_INDEX - 1]) {
+    for (const brick of brickHalo({level: 0, i: index, j: -index - 1, k: 0})) writer.text(brickIdToString(brick));
+  }
+  return sha256Hex(writer.finish());
+}
+
 /** Every row this harness reports, keyed by name. */
 export function harnessRows(): Record<RowName, string> {
   return {
@@ -221,5 +326,6 @@ export function harnessRows(): Record<RowName, string> {
     // shows up here as well as in the self-test.
     selftest: selfTestHash(),
     'encoding-vectors': encodingRow(),
+    'partition-vectors': partitionRow(),
   };
 }
