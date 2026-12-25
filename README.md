@@ -56,8 +56,8 @@ Requires Bun 1.5.0. With both dev servers running, the viewer proxies `/api` to 
 `bun run dev` starts both dev servers with their output prefixed, prints where the project is at —
 the branch, the sprint statuses read from `sprints/README.md`, the sprints ready to start, and the
 startup self-test on this machine — waits until the service answers `/health`, then prints the URLs
-to open. It then runs typecheck, lint, the numbers check, the build and the tests, about half a
-minute in all, and the page shows them beside the checks it runs itself. Ctrl-C stops everything. It reads `PGS_HOST` and `PGS_PORT` like the service does, and the viewer's proxy follows
+to open. It then runs typecheck, lint, the numbers check, the build and the tests, one to two
+minutes in all, and the page shows them beside the checks it runs itself. Ctrl-C stops everything. It reads `PGS_HOST` and `PGS_PORT` like the service does, and the viewer's proxy follows
 them; `PGS_PORT=9000 bun run dev` moves the whole stack. If the port is already taken it says so
 and starts nothing.
 
