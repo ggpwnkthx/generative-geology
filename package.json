@@ -26,7 +26,8 @@
     "demo": "bun tools/demo/sprint-01.ts",
     "demo:02": "bun tools/demo/sprint-02.ts",
     "demo:03": "bun tools/demo/sprint-03.ts",
-    "demo:04": "bun tools/demo/sprint-04.ts"
+    "demo:04": "bun tools/demo/sprint-04.ts",
+    "demo:06": "bun tools/demo/sprint-06.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
