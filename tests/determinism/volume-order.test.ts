@@ -14,7 +14,7 @@ import {
   type VolumeEdits,
 } from '@planet/core';
 import {alongPath, at, dig, tunnelDigs, tunnelPath, volumeContext} from '../fixtures/slice/digging.ts';
-import {randomSequence} from '../partition/helpers.ts';
+import {randomSequence, shuffled} from '../partition/helpers.ts';
 
 const context = volumeContext();
 const {parameters} = context.planet;
@@ -26,15 +26,6 @@ const BRICKS: readonly BrickId[] = [
   at(0.8602248, 45.0017988, 196.5),
   at(0.8602518, 45.0016639, 208),
 ].map(point => brickAt(point, parameters));
-
-function shuffled<T>(items: readonly T[], random: () => number): T[] {
-  const list = [...items];
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [list[i], list[j]] = [list[j]!, list[i]!];
-  }
-  return list;
-}
 
 const hash = (id: BrickId, using: VolumeContext): string => hashProduct(requestBrick(id, BRICK_CHANNELS, using));
 
