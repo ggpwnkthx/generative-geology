@@ -12,6 +12,9 @@
     "./selftest": "./selftest.ts",
     "./encoding": "./encoding/index.ts",
     "./partition": "./partition/index.ts",
+    "./snapshot": "./snapshot/index.ts",
+    "./drainage": "./drainage/index.ts",
+    "./terrain": "./terrain/index.ts",
     "./parameters": "./parameters.ts"
   }
 }
