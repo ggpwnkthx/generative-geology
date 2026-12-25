@@ -157,8 +157,8 @@ describe('frame times', () => {
 });
 
 describe('the debug modes', () => {
-  test('are the seven the deliverables name', () => {
-    expect([...DEBUG_MODES]).toEqual(['faces', 'ids', 'neighbors', 'face-diagonals', 'tiers', 'bounds', 'cache']);
+  test('are the ones the deliverables name, each at the place of its number key', () => {
+    expect([...DEBUG_MODES]).toEqual(['faces', 'ids', 'neighbors', 'face-diagonals', 'tiers', 'bounds', 'cache', 'bricks']);
   });
 
   test('need a loopback origin and a service that agrees', () => {
@@ -200,15 +200,16 @@ describe('the debug modes', () => {
         cacheState: 'generated',
       },
     ];
-    expect(buildDebugGroup([], tiles, 1).children.length).toBe(0);
+    expect(buildDebugGroup([], tiles, 1, DEV_PARAMETERS).children.length).toBe(0);
     for (const mode of DEBUG_MODES) {
-      const group = buildDebugGroup([mode], tiles, 1, [-1.6, 0, 0]);
+      const group = buildDebugGroup([mode], tiles, 1, DEV_PARAMETERS, [-1.6, 0, 0]);
       expect(group.children.length).toBeGreaterThan(0);
     }
-    // With everything on: the faces group, a bounds box, four neighbour outlines and one outline
-    // for the tile itself, which the cache mode colours in preference to tiers and ids.
-    const everything = buildDebugGroup([...DEBUG_MODES], tiles, 1);
-    expect(everything.children.length).toBeGreaterThanOrEqual(DEBUG_MODES.length);
+    // With everything on: the partition's lines on the globe and the mask that hides their far
+    // side, the magnified bricks, a bounds box, and one outline for the tile itself, which the
+    // cache mode colours in preference to tiers and ids.
+    const everything = buildDebugGroup([...DEBUG_MODES], tiles, 1, DEV_PARAMETERS);
+    expect(everything.children.length).toBe(5);
   });
 });
 

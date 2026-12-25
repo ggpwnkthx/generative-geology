@@ -73,6 +73,39 @@ export const EVIDENCE: Readonly<Record<string, readonly Evidence[]>> = {
     },
     {item: 'The protocol layer behaves identically', page: ['stream'], tests: ['tests/service/events.test.ts']},
   ],
+  '04': [
+    {
+      item: 'Round-trip, cell-area, edge/corner ownership',
+      page: ['partition-round-trip', 'partition-areas', 'partition-neighbors', 'globe', 'runtime-rows'],
+      tests: [
+        'tests/partition/qsc.test.ts',
+        'tests/partition/quadtree.test.ts',
+        'tests/partition/neighbors.test.ts',
+        'tests/viewer/partition.test.ts',
+      ],
+      limit: 'compares this browser with Bun here; the other browsers and ARM64 are left to CI',
+    },
+    {
+      item: 'The smooth test surface shows no shading',
+      page: ['partition-creases'],
+      tests: ['tests/partition/crease.test.ts', 'tests/partition/geometry.test.ts'],
+    },
+    {
+      item: 'Brick IDs survive packing',
+      page: ['brick-ids'],
+      tests: ['tests/partition/bricks.test.ts', 'tests/partition/ids.test.ts'],
+    },
+    {
+      item: 'A point on a shared edge or corner',
+      page: ['partition-shared-points'],
+      tests: ['tests/partition/edge-agreement.test.ts'],
+    },
+    {
+      item: 'Nothing in this sprint reads a clock',
+      gates: ['lint'],
+      tests: ['tests/contracts/core-platform.test.ts', 'tests/viewer/partition.test.ts'],
+    },
+  ],
 };
 
 /** The evidence for one item, or undefined when nobody has said what proves it. */

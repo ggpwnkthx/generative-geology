@@ -1,9 +1,9 @@
-// A fetched patch on the globe.
+// A fetched patch on the globe, where the partition puts it.
 //
-// Where a patch belongs on the planet is decided by the partition in sprint 04. Until then this
-// lays face 0 on the front of the globe with the plainest cube-to-sphere mapping there is: enough
-// to see what the service generates as part of a planet, and not a statement about QSC.
-import type {PatchProduct} from '@planet/core';
+// Every vertex is a grid point of the patch's own cell, taken from the core's inverse projection
+// (`cellPoint`), so the globe shows the real QSC cells and two patches that share a grid point
+// place it in the same direction. The heights are still the placeholder's.
+import {cellPoint, type PatchProduct, type Vec3} from '@planet/core';
 import {tileGeometry, tilePlacement, type TileGeometry} from './tiles.ts';
 
 /** How far the patches' mean surface stands clear of the bare globe, so low ground stays visible. */
@@ -12,19 +12,34 @@ const LIFT = 0.08;
 /** How much of a tile's relief the globe shows; the tile sheet beside it shows all of it. */
 const RELIEF = 0.5;
 
-/** The geometry of a patch laid on the +z side of a globe centred on the origin. */
+/**
+ * A planet-fixed vector in scene axes: north (+z) is up and face 0 (+x) looks at the camera, which
+ * puts that face's u to the right and its v up, as on the tile sheet. A rotation, so nothing is
+ * mirrored.
+ */
+export function toScene(v: Vec3): readonly [number, number, number] {
+  return [v.y, v.z, v.x];
+}
+
+/** The planet-fixed vector of a point given in scene axes: the inverse of `toScene`. */
+export function fromScene(x: number, y: number, z: number): Vec3 {
+  return {x: z, y: x, z: y};
+}
+
+/** The geometry of a patch laid on a globe centred on the origin. */
 export function globeGeometry(product: PatchProduct, radius: number): Omit<TileGeometry, 'bounds'> {
   const flat = tileGeometry(product, tilePlacement(product.id));
   const positions = new Float32Array(flat.positions.length);
-  for (let at = 0; at < positions.length; at += 3) {
-    // The tile sheet spans [-0.5, 0.5]; a cube face spans [-1, 1] at distance 1.
-    const x = flat.positions[at]! * 2;
-    const y = flat.positions[at + 1]! * 2;
-    const length = Math.sqrt(x * x + y * y + 1);
-    const distance = radius + LIFT + flat.positions[at + 2]! * RELIEF;
-    positions[at] = (x / length) * distance;
-    positions[at + 1] = (y / length) * distance;
-    positions[at + 2] = distance / length;
+  const samples = product.quads + 1;
+  for (let row = 0; row < samples; row++) {
+    for (let column = 0; column < samples; column++) {
+      const at = (row * samples + column) * 3;
+      const [x, y, z] = toScene(cellPoint(product.id, column / product.quads, row / product.quads));
+      const distance = radius + LIFT + flat.positions[at + 2]! * RELIEF;
+      positions[at] = x * distance;
+      positions[at + 1] = y * distance;
+      positions[at + 2] = z * distance;
+    }
   }
   return {positions, colors: flat.colors, indices: flat.indices};
 }

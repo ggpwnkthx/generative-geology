@@ -5,6 +5,7 @@
 // generates nothing: products come from the service, and the kernel runs only on test vectors.
 import {ProductClient, type ProductResult} from '@planet/client';
 import {
+  cellAt,
   contentHash,
   DEV_SEED,
   encodeProduct,
@@ -22,12 +23,16 @@ import {ENCODING_FIXTURES, harnessRows} from '../../../tests/cross-runtime/rows.
 import {CAMERA_PATHS, pathHash} from '../../../tests/fixtures/camera-paths/index.ts';
 import {evaluateVector, VECTORS} from '../../../tests/numerics/vectors.ts';
 import {CameraPathPlayer} from '../src/camera-path.ts';
+import {fromScene} from '../src/globe.ts';
+import {checkAreas, checkBrickIds, checkCreases, checkNeighbors, checkRoundTrip, checkSharedPoints} from './partition.ts';
 
 /** What the page has on screen, for the checks that are about the page itself. */
 export type Shown = {
   readonly client: ProductClient;
   readonly requested: readonly PatchId[];
   readonly drawn: readonly ProductResult[];
+  /** The vertices each patch was drawn with on the globe, in scene axes around its centre. */
+  readonly onGlobe: readonly {readonly id: PatchId; readonly positions: Float32Array}[];
   readonly overlayText: () => string;
   /** Triangles in the first complete frame, as the renderer counted them. */
   readonly triangles: number;
@@ -81,7 +86,8 @@ const ALL_PATCHES: readonly ProductRef[] = [0, 1, 2].flatMap(level =>
 async function createWorld(baseUrl: string, profile: ProfileName): Promise<WorldResponse> {
   const response = await fetch(`${baseUrl}/worlds`, {
     method: 'POST',
-    headers: {'content-type': 'application/json'},
+    // A service with sign-in refuses a POST without the last one, which another site cannot send.
+    headers: {'content-type': 'application/json', 'x-planet-request': '1'},
     body: JSON.stringify({protocolVersion: PROTOCOL_VERSION, seed: DEV_SEED, profile}),
   });
   must(response.ok, `the service answered ${response.status} while creating a ${profile} world`);
@@ -337,4 +343,33 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
       return 'the same conversation gets the same answers with a stream open and without';
     },
   },
+  {
+    id: 'globe',
+    run({shown}) {
+      must(shown.onGlobe.length === shown.requested.length, `${shown.onGlobe.length} of ${shown.requested.length} patches are on the globe`);
+      let points = 0;
+      for (const {id, positions} of shown.onGlobe) {
+        const samples = Math.sqrt(positions.length / 3);
+        // Not the outermost vertices: they are on the cell's sides, and a float cannot say which side of one.
+        for (let row = 1; row < samples - 1; row += 3) {
+          for (let column = 1; column < samples - 1; column += 3) {
+            const at = (row * samples + column) * 3;
+            const owner = cellAt(fromScene(positions[at]!, positions[at + 1]!, positions[at + 2]!), id.level);
+            must(
+              owner.face === id.face && owner.x === id.x && owner.y === id.y,
+              `patch ${id.face}.${id.level}.${id.x}.${id.y} is drawn over cell ${owner.face}.${owner.level}.${owner.x}.${owner.y}`,
+            );
+            points++;
+          }
+        }
+      }
+      return `${shown.onGlobe.length} patches lie on the globe inside their own cells, at ${points.toLocaleString('en')} vertices`;
+    },
+  },
+  {id: 'partition-round-trip', run: checkRoundTrip},
+  {id: 'partition-areas', run: checkAreas},
+  {id: 'partition-neighbors', run: checkNeighbors},
+  {id: 'partition-shared-points', run: checkSharedPoints},
+  {id: 'partition-creases', run: checkCreases},
+  {id: 'brick-ids', run: checkBrickIds},
 ];
