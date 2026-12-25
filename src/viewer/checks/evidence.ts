@@ -130,6 +130,34 @@ export const EVIDENCE: Readonly<Record<string, readonly Evidence[]>> = {
       tests: ['tests/terrain/slice-fixture.test.ts', 'tests/drainage/refinement.test.ts'],
     },
   ],
+  '07': [
+    {
+      item: 'cross-runtime hashes',
+      page: ['runtime-rows'],
+      tests: ['tests/cross-runtime/slice-hashes.test.ts'],
+      limit: 'compares Bun, Node and this browser here; ARM64 and the other browsers are left to CI, which has not run on the slice',
+    },
+    {item: 'cache-independent patch hashes', tests: ['tests/determinism/cache-independence.test.ts']},
+    {item: 'unchanged reloaded tunnel', tests: ['tests/persistence/restart.test.ts']},
+    {item: 'edit key locality', page: ['dig-keys'], tests: ['tests/service/edit-keys.test.ts']},
+    {item: 'order-independent domain joins', tests: ['tests/drainage/domain-join.test.ts']},
+    {item: 'no seams at shoreline', page: ['slice-cut-offs'], tests: ['tests/drainage/seams.test.ts']},
+    {
+      item: 'identical hashes from two instances',
+      tests: ['tests/service/two-instances.test.ts'],
+      limit: 'compares two instances on this machine; x64 against ARM64 is left to CI, which has not run on the slice',
+    },
+    {item: 'fault at its present-day position', tests: ['tests/geology/slice.test.ts']},
+    {item: 'matching vein halves', tests: ['tests/geology/slice.test.ts']},
+    {item: 'one deposit code', tests: ['tests/geology/slice.test.ts']},
+    {item: 'one fluid level after the join', tests: ['tests/geology/slice.test.ts']},
+    {
+      item: 'numbers confirmed or revised',
+      gates: ['numbers'],
+      tests: ['tests/terrain/tier-cutoffs.test.ts', 'tests/terrain/slice-fixture.test.ts'],
+      limit: 'the measured values are a written record, docs/numbers.md; read it to check it',
+    },
+  ],
 };
 
 /** The evidence for one item, or undefined when nobody has said what proves it. */
