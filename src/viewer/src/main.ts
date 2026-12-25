@@ -7,6 +7,7 @@
 import {
   cellAt,
   cellPoint,
+  patchIdToString,
   DEV_SEED,
   PATCH_CHANNELS,
   pointDirection,
@@ -165,7 +166,7 @@ async function start(): Promise<void> {
     if (state === debugDrawn) return;
     debugDrawn = state;
     const patches = streaming.loadedPatches.flatMap(({planned: {id}, result}) => {
-      const drawn = view.patches.get(`${id.face}.${id.level}.${id.x}.${id.y}`);
+      const drawn = view.patches.get(patchIdToString(id));
       return drawn === undefined ? [] : [{id, geometry: drawn.geometry, source: result.source}];
     });
     view.debug = debugObjects(modes, patches, streaming.loadedBricks.map(({id}) => id), parameters);

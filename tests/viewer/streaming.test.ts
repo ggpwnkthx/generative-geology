@@ -48,7 +48,7 @@ describe('the plan', () => {
         for (const {id} of patches.values()) {
           area += cellSolidAngle(id.level);
           for (let up = 1; up <= id.level; up++) {
-            expect(patches.has(`${id.face}.${id.level - up}.${id.x >> up}.${id.y >> up}`)).toBe(false);
+            expect(patches.has(patchIdToString({face: id.face, level: id.level - up, x: id.x >> up, y: id.y >> up}))).toBe(false);
           }
         }
         expect(area).toBeCloseTo(4 * Math.PI, 9);

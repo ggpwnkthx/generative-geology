@@ -32,7 +32,7 @@ the tests of those three packages.
 | `load/` | Queues and per-user limits under load | 12 |
 | `client-generation/` | The client generation trial | 24 |
 | `client/` | The browser client: what it asks for, what it verifies, what it caches | 03 |
-| `viewer/` | Viewer smoke test, the overlay, the debug modes and the tile geometry | 01, 03 |
+| `viewer/` | Viewer smoke test, the overlay, the debug modes and the streamed slice | 01, 03, 04, 06 |
 | `tools/` | Repository tools | 01 |
 | `fixtures/camera-paths/` | The named camera paths and their hashes | 03 |
 | `fixtures/slice/` | The hand-written slice | 06 |

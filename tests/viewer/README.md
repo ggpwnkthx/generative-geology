@@ -4,7 +4,8 @@ The viewer's parts that need no GPU.
 
 | File | What it holds |
 |---|---|
-| `viewer-smoke.test.ts` | The bare globe is a function of the fixed seed; the page's entry generates nothing |
-| `overlay.test.ts` | The stats overlay, the debug modes and their gate, and the tiles on the sheet |
-| `partition.test.ts` | What the partition's debug modes draw, and the patches on the globe, held against the partition itself |
+| `viewer-smoke.test.ts` | The page loads the viewer's entry, and neither it nor the streaming generates anything |
+| `overlay.test.ts` | The stats overlay, the debug modes and their gate, and what they draw of a patch |
+| `streaming.test.ts` | The plan of levels, patches and cave walls as triangles, and the slice streamed from a real service, moved over and dug in |
+| `partition.test.ts` | What the partition's debug modes draw, held against the partition itself |
 | `checks.test.ts` | The sprint board reads the real plan, and nothing but a result makes an item pass |

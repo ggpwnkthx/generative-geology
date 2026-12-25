@@ -30,7 +30,7 @@ This is a research-informed implementation plan, not an implemented or benchmark
 
 ## Running it locally
 
-The build began with [sprint 01](sprints/01-tooling-and-skeletons.md): a workspace holding the shared core, the Bun service skeleton, the Vite/Three.js viewer and the test harness. No planet is generated yet.
+The build began with [sprint 01](sprints/01-tooling-and-skeletons.md): a workspace holding the shared core, the Bun service skeleton, the Vite/Three.js viewer and the test harness. What it generates today is the hand-written slice of [sprint 06](sprints/06-slice-fixture-and-local-generation.md): one small region with a cave, a flooded cavity and a tunnel to dig. No whole planet is generated yet.
 
 The [sprint index](sprints/README.md) records each sprint's status. `bun run dev` tests those records: its page shows the generated world beside every sprint and milestone, with a result for each acceptance item.
 
@@ -46,6 +46,7 @@ bun run demo             # start the service, run one job through the worker poo
 bun run demo:02          # the sprint 02 demo: self-test, two engines, kernel, lint rule
 bun run demo:03          # the sprint 03 demo: encoding, a product over HTTP, edits, the stream, camera paths
 bun run demo:04          # the sprint 04 demo: projection, ownership, neighbours, brick IDs, creases, debug modes
+bun run demo:06          # the sprint 06 demo: the slice generated, dug, saved, forgotten, reloaded and compared
 bun run dev:service      # http://127.0.0.1:8787/health
 bun run dev:viewer       # http://localhost:5173/
 ```
