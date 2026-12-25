@@ -18,7 +18,7 @@ import {
   type PatchId,
   type ProfileName,
 } from '@planet/core';
-import {identityText, PROTOCOL_VERSION, refText, type EditRequest, type ProductRef, type WorldResponse} from '@planet/protocol';
+import {HEADERS, identityText, PROTOCOL_VERSION, refText, type EditRequest, type ProductRef, type WorldResponse} from '@planet/protocol';
 import {ENCODING_FIXTURES, harnessRows} from '../../../tests/cross-runtime/rows.ts';
 import {CAMERA_PATHS, pathHash} from '../../../tests/fixtures/camera-paths/index.ts';
 import {evaluateVector, VECTORS} from '../../../tests/numerics/vectors.ts';
@@ -87,7 +87,7 @@ async function createWorld(baseUrl: string, profile: ProfileName): Promise<World
   const response = await fetch(`${baseUrl}/worlds`, {
     method: 'POST',
     // A service with sign-in refuses a POST without the last one, which another site cannot send.
-    headers: {'content-type': 'application/json', 'x-planet-request': '1'},
+    headers: {'content-type': 'application/json', [HEADERS.request]: '1'},
     body: JSON.stringify({protocolVersion: PROTOCOL_VERSION, seed: DEV_SEED, profile}),
   });
   must(response.ok, `the service answered ${response.status} while creating a ${profile} world`);

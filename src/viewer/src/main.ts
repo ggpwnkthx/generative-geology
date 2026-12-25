@@ -5,7 +5,7 @@
 // stats overlay. The debug modes and the camera-path replay are available on a loopback origin only.
 import {brickIdToString, brickMeters, DEV_SEED, profileParameters, type PatchId, type ProfileParameters} from '@planet/core';
 import {ProductClient, type ProductResult} from '@planet/client';
-import {PROTOCOL_VERSION, type ProductRef, type WorldResponse} from '@planet/protocol';
+import {HEADERS, PROTOCOL_VERSION, type ProductRef, type WorldResponse} from '@planet/protocol';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {brickPiece} from '../debug/partition.ts';
@@ -116,7 +116,7 @@ async function worldFor(): Promise<WorldResponse> {
   const response = await fetch('./api/worlds', {
     method: 'POST',
     // A service with sign-in refuses a POST without the last one, which another site cannot send.
-    headers: {'content-type': 'application/json', 'x-planet-request': '1'},
+    headers: {'content-type': 'application/json', [HEADERS.request]: '1'},
     body: JSON.stringify({protocolVersion: PROTOCOL_VERSION, seed: DEV_SEED, profile: 'dev'}),
   });
   if (!response.ok) throw new Error(`the service answered ${response.status} while creating a world`);
