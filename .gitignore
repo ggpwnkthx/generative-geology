@@ -13,9 +13,8 @@ build/
 generators/*/build/
 generators/*/tmp/
 
-# Timing results. The spikes themselves are committed for now, because the ARM64 run of
-# .github/workflows/timing-spike.yml needs them; spikes/README.md says when to delete them.
-spikes/**/out/
+# Throwaway timing code is never committed.
+spikes/
 
 # Local environment and secrets
 .env

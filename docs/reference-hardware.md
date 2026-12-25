@@ -53,12 +53,19 @@ The job `cross-runtime browser` runs Chromium, Firefox and WebKit on `ubuntu-24.
 (safari)` runs weekly and on demand, because it needs a macOS runner and Safari has no headless
 mode.
 
+## The ARM64 reference
+
+| | |
+|---|---|
+| Machine | GitHub's `ubuntu-24.04-arm` runner, as [run 51814733342](https://github.com/ggpwnkthx/generative-geology/actions/runs/51814733342) had it on 2026-12-25 |
+| CPU | Arm Neoverse-N2, 4 cores, 128 MB L3 |
+| Memory | 16 GB |
+| Kernel | Linux 7.0.0-1020-azure |
+
+It is a shared machine and GitHub may change it. Its timings are in [decision 0002](decisions/0002-planet-size.md).
+
 ## Not recorded yet
 
-- **ARM64.** CI runs the workspace on `ubuntu-24.04-arm`, but nobody has recorded that runner's
-  CPU or memory. The engine check and the cross-runtime harness have run there and agree with x64
-  (see [verify-before-implementing.md](verify-before-implementing.md)), and the kernel vectors hash
-  the same on ARM64 as on x64 in [CI run 51489740591](https://github.com/ggpwnkthx/generative-geology/actions/runs/51489740591). The runner's hardware is still unrecorded.
 - **The hosted service and the reference connection** (50 ms round trip, 50 Mbit/s): sprint 09.
 
 ## How these were read

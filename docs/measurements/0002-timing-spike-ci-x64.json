@@ -1,0 +1,943 @@
+{
+ "note": "Sprint 05 timing workload on the GitHub x64 runner, run 51814733342 at 1744b5b. The two parts ran on different machines; each names its own. See docs/decisions/0002-planet-size.md.",
+ "sim": {
+  "quick": false,
+  "machine": {
+   "arch": "x64",
+   "cpu": "Intel(R) Xeon(R) 6975P-C",
+   "logicalCpus": 4,
+   "l3": "480 MiB (1 instance)",
+   "memoryBytes": 16464277504,
+   "kernel": "7.0.0-1018-aws",
+   "bun": "1.5.0",
+   "bunRevision": "9749a871ac9f4fec0bc51eea60116890314e5e37"
+  },
+  "startedAt": "2026-12-25T16:29:51.756Z",
+  "simulations": [
+   {
+    "samples": 60000,
+    "full": {
+     "steps": 125,
+     "totalWallMs": 8630.465702,
+     "totalCpuMs": 8614.317,
+     "totalProcessCpuMs": 9540.092,
+     "stepWall": {
+      "median": 59.12911200000008,
+      "min": 50.68973499999993,
+      "max": 129.371595,
+      "p95": 64.72964499999989,
+      "runs": 125
+     },
+     "stepCpu": {
+      "median": 59.00099999999975,
+      "min": 49.991999999999734,
+      "max": 124.844,
+      "p95": 64.27999999999975,
+      "runs": 125
+     },
+     "stepCpuMsByQuarter": [
+      61.752290322580635,
+      57.870000000000026,
+      59.796387096774225,
+      58.9598125
+     ],
+     "phaseWallMsPerStep": {
+      "plate motion": 1.4494505039999839,
+      "index build": 3.4989441759999744,
+      "neighbour search": 16.86367321600008,
+      "boundary tests": 5.244401135999965,
+      "front distance": 10.339607271999968,
+      "uplift and collision": 2.5378137680000266,
+      "sea level and rain": 11.819686903999983,
+      "drainage ordering": 3.7852128560000033,
+      "erosion and deposition": 3.8502114399999905,
+      "per-step storage": 0.24948233600000458
+     },
+     "oceanCrustWall": {
+      "median": 36.09347600000001,
+      "min": 32.77445699999953,
+      "max": 45.89198499999998,
+      "p95": 45.89198499999998,
+      "runs": 13
+     },
+     "riftWall": {
+      "median": 9.862487000000328,
+      "min": 8.013471999999638,
+      "max": 13.551572000000306,
+      "p95": 13.551572000000306,
+      "runs": 13
+     },
+     "setupWallMs": 195.620332,
+     "finishWallMs": {
+      "final drainage": 19.827802999998312,
+      "domains": 10.183914000001096,
+      "river-level histories": 2.76581299999998,
+      "snapshot encoding": 40.986235000000306,
+      "snapshot hash": 275.0918270000002
+     },
+     "memory": {
+      "peakResidentBytes": 406605824,
+      "peakBeforeSnapshotBytes": 275759104,
+      "workingArrayBytes": 24060000,
+      "temporaryStepBytes": 63120000
+     },
+     "snapshot": {
+      "bytes": 38093036,
+      "sections": {
+       "positions": 1440032,
+       "sample scalars": 3360028,
+       "sample identity": 420012,
+       "drainage graph and domains": 482372,
+       "river-level histories": 592368,
+       "plate rotations": 211700,
+       "event log": 31586524
+      },
+      "hash": "2e58212c085879602f71b0679215ebb90185d3851134c876d8792c50f45a4b6a"
+     },
+     "workload": {
+      "first": {
+       "alive": 59958,
+       "land": 21102,
+       "boundary": 9478,
+       "plates": 40,
+       "closedBasins": 40,
+       "unreached": 0
+      },
+      "middle": {
+       "alive": 57882,
+       "land": 20276,
+       "boundary": 12760,
+       "plates": 52,
+       "closedBasins": 502,
+       "unreached": 0
+      },
+      "last": {
+       "alive": 56674,
+       "land": 19896,
+       "boundary": 11892,
+       "plates": 66,
+       "closedBasins": 477,
+       "unreached": 1
+      },
+      "domains": 590,
+      "samplesPerDomain": 35.63220338983051,
+      "catchmentsBeforeGrouping": 4090,
+      "eventPoints": 1566633,
+      "boundarySamples": 1583262,
+      "erodedOverSettled": 0.9999999999999558
+     },
+     "otherBusyCores": 0.4715745523508483
+    },
+    "repeats": {
+     "steps": 25,
+     "stepWallMedians": {
+      "median": 59.50713000000002,
+      "min": 58.82782300000008,
+      "max": 59.54256899999996,
+      "p95": 59.54256899999996,
+      "runs": 3
+     },
+     "stepCpuMedians": {
+      "median": 59,
+      "min": 58.99299999999994,
+      "max": 59.999000000000024,
+      "p95": 59.999000000000024,
+      "runs": 3
+     },
+     "wallOverCpu": {
+      "median": 1.002305768165442,
+      "min": 1.0013117584082236,
+      "max": 1.0024393671181095,
+      "p95": 1.0024393671181095,
+      "runs": 3
+     },
+     "forecastFullWallMs": {
+      "median": 8643.576091999992,
+      "min": 8526.550345000009,
+      "max": 8649.175249000004,
+      "p95": 8649.175249000004,
+      "runs": 3
+     },
+     "otherBusyCores": {
+      "median": 0.028633222295662435,
+      "min": 0.02624098398796961,
+      "max": 0.029943491326086726,
+      "p95": 0.029943491326086726,
+      "runs": 3
+     },
+     "sameSnapshotHash": true
+    }
+   },
+   {
+    "samples": 250000,
+    "full": {
+     "steps": 125,
+     "totalWallMs": 38913.490244,
+     "totalCpuMs": 38906.341,
+     "totalProcessCpuMs": 39987.259,
+     "stepWall": {
+      "median": 278.3219590000008,
+      "min": 236.54263499999797,
+      "max": 344.13389699999993,
+      "p95": 292.9359790000003,
+      "runs": 125
+     },
+     "stepCpu": {
+      "median": 277.9850000000006,
+      "min": 236.987000000001,
+      "max": 343.952,
+      "p95": 292.98900000000003,
+      "runs": 125
+     },
+     "stepCpuMsByQuarter": [
+      273.1857419354838,
+      278.03338709677416,
+      280.98048387096753,
+      270.81181249999975
+     ],
+     "phaseWallMsPerStep": {
+      "plate motion": 5.037438903999849,
+      "index build": 14.090845784000177,
+      "neighbour search": 69.55791463999992,
+      "boundary tests": 23.121813495999824,
+      "front distance": 63.063196432000204,
+      "uplift and collision": 10.898751239999989,
+      "sea level and rain": 47.91689127999984,
+      "drainage ordering": 20.169240968000047,
+      "erosion and deposition": 20.923364832000175,
+      "per-step storage": 0.9931463359998597
+     },
+     "oceanCrustWall": {
+      "median": 174.85078599999906,
+      "min": 150.40613500000472,
+      "max": 200.67644699999983,
+      "p95": 200.67644699999983,
+      "runs": 13
+     },
+     "riftWall": {
+      "median": 28.767164000004414,
+      "min": 22.38267100000303,
+      "max": 55.44117499999993,
+      "p95": 55.44117499999993,
+      "runs": 13
+     },
+     "setupWallMs": 591.56966,
+     "finishWallMs": {
+      "final drainage": 96.23058099999616,
+      "domains": 27.638951000000816,
+      "river-level histories": 10.604605000000447,
+      "snapshot encoding": 138.49829699999827,
+      "snapshot hash": 881.5963160000028
+     },
+     "memory": {
+      "peakResidentBytes": 1261449216,
+      "peakBeforeSnapshotBytes": 864559104,
+      "workingArrayBytes": 100250000,
+      "temporaryStepBytes": 263000000
+     },
+     "snapshot": {
+      "bytes": 122573660,
+      "sections": {
+       "positions": 6000032,
+       "sample scalars": 14000028,
+       "sample identity": 1750012,
+       "drainage graph and domains": 2010456,
+       "river-level histories": 2621452,
+       "plate rotations": 211700,
+       "event log": 95979980
+      },
+      "hash": "f59a3aab2b299e87bc33703201fd62c1ee996031d5d2ade59fad678b73974dd2"
+     },
+     "workload": {
+      "first": {
+       "alive": 249875,
+       "land": 87866,
+       "boundary": 24690,
+       "plates": 40,
+       "closedBasins": 102,
+       "unreached": 0
+      },
+      "middle": {
+       "alive": 238669,
+       "land": 83551,
+       "boundary": 51552,
+       "plates": 52,
+       "closedBasins": 2508,
+       "unreached": 1
+      },
+      "last": {
+       "alive": 232453,
+       "land": 81387,
+       "boundary": 50190,
+       "plates": 66,
+       "closedBasins": 2675,
+       "unreached": 2
+      },
+      "domains": 2611,
+      "samplesPerDomain": 33.56032171581769,
+      "catchmentsBeforeGrouping": 18342,
+      "eventPoints": 4784893,
+      "boundarySamples": 6523584,
+      "erodedOverSettled": 0.9999999999999333
+     },
+     "otherBusyCores": 0.01523227539558458
+    },
+    "repeats": {
+     "steps": 25,
+     "stepWallMedians": {
+      "median": 271.5457140000001,
+      "min": 268.7980719999998,
+      "max": 274.64375599999994,
+      "p95": 274.64375599999994,
+      "runs": 3
+     },
+     "stepCpuMedians": {
+      "median": 270.999,
+      "min": 268.99199999999996,
+      "max": 273.8380000000001,
+      "p95": 273.8380000000001,
+      "runs": 3
+     },
+     "wallOverCpu": {
+      "median": 1.0006231179022909,
+      "min": 1.000539504435593,
+      "max": 1.001134238518523,
+      "p95": 1.001134238518523,
+      "runs": 3
+     },
+     "forecastFullWallMs": {
+      "median": 38362.79084799999,
+      "min": 38042.39352999997,
+      "max": 38734.491365999995,
+      "p95": 38734.491365999995,
+      "runs": 3
+     },
+     "otherBusyCores": {
+      "median": 0.014483203402874217,
+      "min": 0.010393779873867052,
+      "max": 0.01802194788023912,
+      "p95": 0.01802194788023912,
+      "runs": 3
+     },
+     "sameSnapshotHash": true
+    }
+   },
+   {
+    "samples": 500000,
+    "full": {
+     "steps": 125,
+     "totalWallMs": 84942.834699,
+     "totalCpuMs": 84932.82699999999,
+     "totalProcessCpuMs": 86706.463,
+     "stepWall": {
+      "median": 617.686013999999,
+      "min": 490.8435879999997,
+      "max": 676.6627500000031,
+      "p95": 653.1643020000047,
+      "runs": 125
+     },
+     "stepCpu": {
+      "median": 616.9229999999989,
+      "min": 490.98199999999997,
+      "max": 676.9749999999913,
+      "p95": 652.9859999999971,
+      "runs": 125
+     },
+     "stepCpuMsByQuarter": [
+      584.6109677419355,
+      611.6222903225804,
+      621.0131290322582,
+      634.4849687500002
+     ],
+     "phaseWallMsPerStep": {
+      "plate motion": 9.997802488000508,
+      "index build": 29.440357375999273,
+      "neighbour search": 140.6457106400003,
+      "boundary tests": 43.7971377120003,
+      "front distance": 156.41380685599995,
+      "uplift and collision": 23.963909568000215,
+      "sea level and rain": 109.0464330159995,
+      "drainage ordering": 51.06245476800011,
+      "erosion and deposition": 46.90746788800016,
+      "per-step storage": 1.8953453199996602
+     },
+     "oceanCrustWall": {
+      "median": 361.7509199999986,
+      "min": 327.19437599999947,
+      "max": 385.43921899999987,
+      "p95": 385.43921899999987,
+      "runs": 13
+     },
+     "riftWall": {
+      "median": 50.803444999999556,
+      "min": 34.38267199999245,
+      "max": 65.95105399999738,
+      "p95": 65.95105399999738,
+      "runs": 13
+     },
+     "setupWallMs": 1106.84415,
+     "finishWallMs": {
+      "final drainage": 221.81472300000314,
+      "domains": 55.40127699999721,
+      "river-level histories": 24.2309430000023,
+      "snapshot encoding": 218.41346599999815,
+      "snapshot hash": 1288.0821240000078
+     },
+     "memory": {
+      "peakResidentBytes": 2143178752,
+      "peakBeforeSnapshotBytes": 1609162752,
+      "workingArrayBytes": 200500000,
+      "temporaryStepBytes": 526000000
+     },
+     "snapshot": {
+      "bytes": 184720576,
+      "sections": {
+       "positions": 12000032,
+       "sample scalars": 28000028,
+       "sample identity": 3500012,
+       "drainage graph and domains": 4022300,
+       "river-level histories": 5594296,
+       "plate rotations": 211700,
+       "event log": 131392208
+      },
+      "hash": "d9bb59096b507b6888555e5ba7d2deaf25f5b270d19e2f42096e1c15cff8b156"
+     },
+     "workload": {
+      "first": {
+       "alive": 499700,
+       "land": 175747,
+       "boundary": 36549,
+       "plates": 40,
+       "closedBasins": 216,
+       "unreached": 0
+      },
+      "middle": {
+       "alive": 478721,
+       "land": 168429,
+       "boundary": 92717,
+       "plates": 52,
+       "closedBasins": 4607,
+       "unreached": 12
+      },
+      "last": {
+       "alive": 465720,
+       "land": 163510,
+       "boundary": 112537,
+       "plates": 66,
+       "closedBasins": 4692,
+       "unreached": 27
+      },
+      "domains": 5572,
+      "samplesPerDomain": 31.45010768126346,
+      "catchmentsBeforeGrouping": 42215,
+      "eventPoints": 6555030,
+      "boundarySamples": 12078098,
+      "erodedOverSettled": 1.0000000000000286
+     },
+     "otherBusyCores": 0.01499287143539359
+    },
+    "repeats": {
+     "steps": 25,
+     "stepWallMedians": {
+      "median": 615.6519550000012,
+      "min": 581.0329540000002,
+      "max": 626.6951869999994,
+      "p95": 626.6951869999994,
+      "runs": 3
+     },
+     "stepCpuMedians": {
+      "median": 615.8709999999992,
+      "min": 580.98,
+      "max": 625.9519999999993,
+      "p95": 625.9519999999993,
+      "runs": 3
+     },
+     "wallOverCpu": {
+      "median": 1.000231160722575,
+      "min": 1.0001634085186741,
+      "max": 1.0002570616460429,
+      "p95": 1.0002570616460429,
+      "runs": 3
+     },
+     "forecastFullWallMs": {
+      "median": 85382.24226100015,
+      "min": 81100.03235200004,
+      "max": 86874.29369699996,
+      "p95": 86874.29369699996,
+      "runs": 3
+     },
+     "otherBusyCores": {
+      "median": 0.01311712562782876,
+      "min": 0.010822253561142256,
+      "max": 0.016145655174047188,
+      "p95": 0.016145655174047188,
+      "runs": 3
+     },
+     "sameSnapshotHash": true
+    }
+   }
+  ],
+  "longestInterval": {
+   "configuration": {
+    "samples": 500000,
+    "steps": 60,
+    "interval": 60
+   },
+   "stepWall": {
+    "median": 509.56274049999865,
+    "min": 368.9418500000029,
+    "max": 674.8975329999998,
+    "p95": 660.6646709999995,
+    "runs": 60
+   },
+   "stepCpuMsByQuarter": [
+    622.3327333333334,
+    550.2087333333335,
+    484.02666666666676,
+    432.0301333333334
+   ],
+   "oceanCrustWallMs": [
+    528.9296790000044
+   ],
+   "otherBusyCores": 0.012375455007418025
+  },
+  "rejectedAsDisturbed": [],
+  "finishedAt": "2026-12-25T16:34:18.661Z"
+ },
+ "refine": {
+  "quick": false,
+  "machine": {
+   "arch": "x64",
+   "cpu": "AMD EPYC 7763 64-Core Processor",
+   "logicalCpus": 4,
+   "l3": "32 MiB (1 instance)",
+   "memoryBytes": 16760315904,
+   "kernel": "7.0.0-1020-azure",
+   "bun": "1.5.0",
+   "bunRevision": "9749a871ac9f4fec0bc51eea60116890314e5e37"
+  },
+  "startedAt": "2026-12-25T16:29:46.910Z",
+  "refinements": [
+   {
+    "kind": "domain",
+    "alone": {
+     "processes": 4,
+     "jobsPerProcess": 30,
+     "jobWallMedians": {
+      "median": 44.25072,
+      "min": 43.96509100000003,
+      "max": 44.418167999999696,
+      "p95": 44.418167999999696,
+      "runs": 4
+     },
+     "jobCpuMedians": {
+      "median": 44,
+      "min": 44,
+      "max": 44.863000000000284,
+      "p95": 44.863000000000284,
+      "runs": 4
+     },
+     "worstJobP95": 52.90042399999993,
+     "worstJob": 56.422808999999916,
+     "firstJob": {
+      "median": 91.32836399999997,
+      "min": 89.690654,
+      "max": 104.33272699999998,
+      "p95": 104.33272699999998,
+      "runs": 4
+     },
+     "phaseWallMedians": {
+      "place and connect": {
+       "median": 12.162511999999879,
+       "min": 12.06559500000003,
+       "max": 12.217339999999695,
+       "p95": 12.217339999999695,
+       "runs": 4
+      },
+      "interpolation": {
+       "median": 18.513576000000057,
+       "min": 18.399539000000004,
+       "max": 18.685104000000138,
+       "p95": 18.685104000000138,
+       "runs": 4
+      },
+      "detail noise": {
+       "median": 10.272411499999862,
+       "min": 10.217478999999912,
+       "max": 10.303348999999798,
+       "p95": 10.303348999999798,
+       "runs": 4
+      },
+      "routing": {
+       "median": 3.166099499999973,
+       "min": 3.1354519999999866,
+       "max": 3.2384850000000824,
+       "p95": 3.2384850000000824,
+       "runs": 4
+      },
+      "accumulation": {
+       "median": 0.0620814999998629,
+       "min": 0.06049299999995128,
+       "max": 0.06533300000000963,
+       "p95": 0.06533300000000963,
+       "runs": 4
+      },
+      "extra passes": {
+       "median": 27.95569050000006,
+       "min": 27.729131000000052,
+       "max": 28.01608800000008,
+       "p95": 28.01608800000008,
+       "runs": 4
+      }
+     },
+     "passMs": {
+      "median": 5.591138100000012,
+      "min": 5.54582620000001,
+      "max": 5.603217600000017,
+      "p95": 5.603217600000017,
+      "runs": 4
+     },
+     "passesWithin500ms": {
+      "median": 80.5,
+      "min": 79,
+      "max": 82,
+      "p95": 82,
+      "runs": 4
+     },
+     "randomUnitNs": {
+      "median": 424.36631749999947,
+      "min": 419.89000000000027,
+      "max": 476.86120500000015,
+      "p95": 476.86120500000015,
+      "runs": 4
+     },
+     "otherBusyCores": {
+      "median": 0.01605169895676034,
+      "min": 0.01452482193665074,
+      "max": 1.0231250460876813,
+      "p95": 1.0231250460876813,
+      "runs": 4
+     },
+     "workload": {
+      "pieces": 1,
+      "outletShareOfRain": 1.0000000000000027
+     }
+    },
+    "atTheCap": {
+     "processes": 8,
+     "jobsPerProcess": 30,
+     "jobWallMedians": {
+      "median": 144.53691049999998,
+      "min": 126.99767299999985,
+      "max": 152.18533500000012,
+      "p95": 152.18533500000012,
+      "runs": 8
+     },
+     "jobCpuMedians": {
+      "median": 70.58800000000019,
+      "min": 69.63500000000022,
+      "max": 71.17499999999973,
+      "p95": 71.17499999999973,
+      "runs": 8
+     },
+     "worstJobP95": 220.81152699999984,
+     "worstJob": 240.1096550000002,
+     "firstJob": {
+      "median": 323.32463099999995,
+      "min": 187.3412160000007,
+      "max": 394.20347199999924,
+      "p95": 394.20347199999924,
+      "runs": 8
+     },
+     "phaseWallMedians": {
+      "place and connect": {
+       "median": 35.282444499999656,
+       "min": 32.02893099999892,
+       "max": 37.993156000000454,
+       "p95": 37.993156000000454,
+       "runs": 8
+      },
+      "interpolation": {
+       "median": 60.312649500000134,
+       "min": 58.50828999999976,
+       "max": 63.98819000000003,
+       "p95": 63.98819000000003,
+       "runs": 8
+      },
+      "detail noise": {
+       "median": 36.66242700000021,
+       "min": 35.22073300000011,
+       "max": 39.313092000000324,
+       "p95": 39.313092000000324,
+       "runs": 8
+      },
+      "routing": {
+       "median": 10.908609500000239,
+       "min": 7.540399999999863,
+       "max": 11.139761000000362,
+       "p95": 11.139761000000362,
+       "runs": 8
+      },
+      "accumulation": {
+       "median": 0.11770549999982904,
+       "min": 0.11334200000055716,
+       "max": 0.12942300000031537,
+       "p95": 0.12942300000031537,
+       "runs": 8
+      },
+      "extra passes": {
+       "median": 82.40008649999982,
+       "min": 71.35527600000023,
+       "max": 86.72832700000072,
+       "p95": 86.72832700000072,
+       "runs": 8
+      }
+     },
+     "passMs": {
+      "median": 16.480017299999965,
+      "min": 14.271055200000045,
+      "max": 17.345665400000144,
+      "p95": 17.345665400000144,
+      "runs": 8
+     },
+     "passesWithin500ms": {
+      "median": 18.5,
+      "min": 16,
+      "max": 21,
+      "p95": 21,
+      "runs": 8
+     },
+     "randomUnitNs": {
+      "median": 828.5211625000011,
+      "min": 413.1525300000066,
+      "max": 1471.371909999998,
+      "p95": 1471.371909999998,
+      "runs": 8
+     },
+     "otherBusyCores": {
+      "median": 3.459988897536048,
+      "min": 3.3776590223331437,
+      "max": 3.516010798588021,
+      "p95": 3.516010798588021,
+      "runs": 8
+     },
+     "workload": {
+      "pieces": 1,
+      "outletShareOfRain": 1.0000000000000027
+     }
+    }
+   },
+   {
+    "kind": "sub-basin",
+    "alone": {
+     "processes": 4,
+     "jobsPerProcess": 30,
+     "jobWallMedians": {
+      "median": 80.12890850000008,
+      "min": 79.5848259999998,
+      "max": 81.20594200000005,
+      "p95": 81.20594200000005,
+      "runs": 4
+     },
+     "jobCpuMedians": {
+      "median": 79.9994999999999,
+      "min": 79.98300000000017,
+      "max": 80.99900000000025,
+      "p95": 80.99900000000025,
+      "runs": 4
+     },
+     "worstJobP95": 83.87773900000002,
+     "worstJob": 85.8194310000008,
+     "firstJob": {
+      "median": 128.17998699999998,
+      "min": 124.50304199999982,
+      "max": 128.92318,
+      "p95": 128.92318,
+      "runs": 4
+     },
+     "phaseWallMedians": {
+      "place and connect": {
+       "median": 22.585736999999654,
+       "min": 22.458827000000383,
+       "max": 22.908206000000064,
+       "p95": 22.908206000000064,
+       "runs": 4
+      },
+      "interpolation": {
+       "median": 32.64531749999992,
+       "min": 32.56858699999975,
+       "max": 33.65619699999979,
+       "p95": 33.65619699999979,
+       "runs": 4
+      },
+      "detail noise": {
+       "median": 17.43428700000004,
+       "min": 17.14952600000015,
+       "max": 17.54095200000029,
+       "p95": 17.54095200000029,
+       "runs": 4
+      },
+      "routing": {
+       "median": 7.192684000000099,
+       "min": 7.103542999999945,
+       "max": 7.293149000000085,
+       "p95": 7.293149000000085,
+       "runs": 4
+      },
+      "accumulation": {
+       "median": 0.1390915000000632,
+       "min": 0.13193699999987984,
+       "max": 0.14179599999988568,
+       "p95": 0.14179599999988568,
+       "runs": 4
+      },
+      "extra passes": {
+       "median": 57.63162850000003,
+       "min": 57.46697700000004,
+       "max": 58.327463999999964,
+       "p95": 58.327463999999964,
+       "runs": 4
+      }
+     },
+     "passMs": {
+      "median": 11.526325700000008,
+      "min": 11.493395400000008,
+      "max": 11.665492799999992,
+      "p95": 11.665492799999992,
+      "runs": 4
+     },
+     "passesWithin500ms": {
+      "median": 36,
+      "min": 35,
+      "max": 36,
+      "p95": 36,
+      "runs": 4
+     },
+     "randomUnitNs": {
+      "median": 419.99838500000124,
+      "min": 413.028875,
+      "max": 425.3307050000012,
+      "p95": 425.3307050000012,
+      "runs": 4
+     },
+     "otherBusyCores": {
+      "median": 0.01776581208407728,
+      "min": 0.014386397837460149,
+      "max": 0.02144665336007555,
+      "p95": 0.02144665336007555,
+      "runs": 4
+     },
+     "workload": {
+      "pieces": 1,
+      "outletShareOfRain": 0.9999999999999944
+     }
+    },
+    "atTheCap": {
+     "processes": 8,
+     "jobsPerProcess": 30,
+     "jobWallMedians": {
+      "median": 272.79281249999894,
+      "min": 257.65212600000086,
+      "max": 378.14293800000087,
+      "p95": 378.14293800000087,
+      "runs": 8
+     },
+     "jobCpuMedians": {
+      "median": 127.65450000000055,
+      "min": 126.3739999999998,
+      "max": 206.98599999999897,
+      "p95": 206.98599999999897,
+      "runs": 8
+     },
+     "worstJobP95": 805.5687099999996,
+     "worstJob": 860.7647819999984,
+     "firstJob": {
+      "median": 551.1270749999999,
+      "min": 429.0010110000003,
+      "max": 682.7411899999997,
+      "p95": 682.7411899999997,
+      "runs": 8
+     },
+     "phaseWallMedians": {
+      "place and connect": {
+       "median": 68.07246400000076,
+       "min": 65.69762099999934,
+       "max": 150.40294600000198,
+       "p95": 150.40294600000198,
+       "runs": 8
+      },
+      "interpolation": {
+       "median": 110.24946699999964,
+       "min": 106.76137899999958,
+       "max": 114.97290900000007,
+       "p95": 114.97290900000007,
+       "runs": 8
+      },
+      "detail noise": {
+       "median": 57.91412649999893,
+       "min": 52.80278200000066,
+       "max": 59.55611599999975,
+       "p95": 59.55611599999975,
+       "runs": 8
+      },
+      "routing": {
+       "median": 23.022619500000474,
+       "min": 14.444426000000021,
+       "max": 23.383480000000418,
+       "p95": 23.383480000000418,
+       "runs": 8
+      },
+      "accumulation": {
+       "median": 0.2522879999996803,
+       "min": 0.23678500000096392,
+       "max": 0.2610899999999674,
+       "p95": 0.2610899999999674,
+       "runs": 8
+      },
+      "extra passes": {
+       "median": 185.369927499999,
+       "min": 156.6776830000017,
+       "max": 198.14868800000113,
+       "p95": 198.14868800000113,
+       "runs": 8
+      }
+     },
+     "passMs": {
+      "median": 37.0739854999998,
+      "min": 31.335536600000342,
+      "max": 39.629737600000226,
+      "p95": 39.629737600000226,
+      "runs": 8
+     },
+     "passesWithin500ms": {
+      "median": 4,
+      "min": -10,
+      "max": 4,
+      "p95": 4,
+      "runs": 8
+     },
+     "randomUnitNs": {
+      "median": 893.5100225000042,
+      "min": 429.1922450000129,
+      "max": 1715.5666250000104,
+      "p95": 1715.5666250000104,
+      "runs": 8
+     },
+     "otherBusyCores": {
+      "median": 3.4963171912509763,
+      "min": 3.14757342193611,
+      "max": 3.5103009167233536,
+      "p95": 3.5103009167233536,
+      "runs": 8
+     },
+     "workload": {
+      "pieces": 1,
+      "outletShareOfRain": 0.9999999999999944
+     }
+    }
+   }
+  ],
+  "rejectedAsDisturbed": [],
+  "finishedAt": "2026-12-25T16:31:12.840Z"
+ }
+}

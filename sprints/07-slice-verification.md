@@ -1,6 +1,6 @@
 # Sprint 07 — Slice verification (milestone 3a exit)
 
-**Milestone:** 3a · **Depends on:** 06 · **Unblocks:** 09, 10 · **Status:** in progress
+**Milestone:** 3a · **Depends on:** 06 · **Unblocks:** 09, 10 · **Status:** complete, 2026-12-25
 
 ## Goal
 
@@ -27,33 +27,24 @@ All milestone 3a exit items pass: cross-runtime hashes; cache-independent patch 
 
 ## Completion record
 
-**In progress, not closed.** Two of the twelve acceptance items need a CI run that does not exist yet: the
-cross-runtime hashes, and the identical hashes from an x64 and an ARM64 instance. The other ten are shown.
-The slice tests are `5fa362d` to `1cb93e5`, the tier cut-offs and the measurements `9d810b2` and
-`a479c64`, and the freeze-readiness review comes with this record.
+Closed on 2026-12-25 by [CI run 51814735994](https://github.com/ggpwnkthx/generative-geology/actions/runs/51814735994) at `1744b5b`: all 20 jobs passed, Safari's among them. The slice tests are `5fa362d` to
+`1cb93e5`, the tier cut-offs and the measurements `9d810b2` and `a479c64`.
 
-**No CI run covers this work yet, so nothing in it has run on ARM64, in Firefox, in WebKit or in
-Safari.** The latest run is [51693952255](https://github.com/ggpwnkthx/generative-geology/actions/runs/51693952255)
-at `64f5f09`, from before sprint 06. The evidence below is from one x64 Linux machine on 2026-12-25: Bun
-1.5.0 with typecheck, lint, the numbers check, the build and all 1,104 tests in 79 files, and Node 24.24.0 for
-the second engine. The page checks were not run for this record.
+The two items that needed other machines were read from the run's own result files:
 
-### What is missing
+| Item | Result |
+|---|---|
+| Cross-runtime hashes | All ten rows, the five `slice-` rows among them, are equal on eight legs: Bun 1.5.0 and Node 24.22.3 on x64 and ARM64, and Chromium 161.0.8219.4, Firefox 162.0.1, WebKit 27.2 and Safari 27.2 on x64 |
+| Identical hashes from two instances on different architectures | An x64 and an ARM64 instance, with no shared data, made the same 115 products with the same hashes |
 
-| Item | What has to run | It passes when |
-|---|---|---|
-| Cross-runtime hashes | The CI jobs `cross-runtime` (Bun and Node, x64 and ARM64) and `cross-runtime-browsers` (Chromium, Firefox, WebKit). Safari, which `docs/numbers.md` counts among the tested runtimes, runs only on the weekly schedule or by `workflow_dispatch` | `cross-runtime (compare)` passes with the five `slice-` rows from every leg, Safari's included |
-| Identical hashes from two instances on different architectures | The CI job `two-instances` on both runners | `two instances (compare)` passes |
-
-A push to `main`, a pull request or a manual run starts them. A manual run covers Safari too. When both have passed,
-the status here and in the index changes to complete, with the run's number.
+Chromium stands in for desktop Chrome, as in sprint 02. The browsers ran on x64 only.
 
 ### Deliverables
 
 | Artifact | Evidence |
 |---|---|
-| Cross-runtime product hashes | `tests/cross-runtime/slice-hashes.test.ts`: Bun and Node on x64 agree on each product. It also shows that the comparison in CI fails when one leg differs in any slice row. **The other legs have not run** |
-| Two-instance test | `tests/service/two-instances.test.ts`: two service processes with nothing in common agree on over 100 products, each made by itself. **Both on x64** |
+| Cross-runtime product hashes | `tests/cross-runtime/slice-hashes.test.ts`: Bun and Node on x64 agree on each product. It also shows that the comparison in CI fails when one leg differs in any slice row. All eight legs agree in CI |
+| Two-instance test | `tests/service/two-instances.test.ts`: two service processes with nothing in common agree on over 100 products, each made by itself. In CI, one on x64 and one on ARM64 |
 | Cache-independence test | `tests/determinism/cache-independence.test.ts`: empty caches, refined surroundings, shuffled order, a store that forgets, and a service with 1, 2 and 5 workers |
 | Domain join test | `tests/drainage/domain-join.test.ts` |
 | Seam tests | `tests/drainage/seams.test.ts`; each measure is shown to find a seam that is put there |
@@ -67,13 +58,13 @@ the status here and in the index changes to complete, with the run's number.
 
 | Item | Evidence |
 |---|---|
-| Cross-runtime hashes | **Not shown.** Bun and Node agree on x64: `tests/cross-runtime/slice-hashes.test.ts` |
+| Cross-runtime hashes | The CI job `cross-runtime (compare)`; `tests/cross-runtime/slice-hashes.test.ts` |
 | Cache-independent patch hashes | `tests/determinism/cache-independence.test.ts` |
 | Unchanged reloaded tunnel | `tests/persistence/restart.test.ts` |
 | Edit key locality | `tests/service/edit-keys.test.ts` compares the keys that changed with the products that changed, for a shaft that lets water in, a tunnel's portal and an opening in the seabed |
 | Order-independent domain joins | `tests/drainage/domain-join.test.ts` refines both domains and their sub-basins in three orders, and finds no ridge above 2 m along the joins |
 | No seams at shoreline, seaward edge or tier cut-off | `tests/drainage/seams.test.ts`, for both cut-offs |
-| Identical hashes from two instances on different architectures with no shared data | **Not shown.** Two instances on x64 agree: `tests/service/two-instances.test.ts` |
+| Identical hashes from two instances on different architectures with no shared data | The CI job `two instances (compare)`; `tests/service/two-instances.test.ts` |
 | Fault at its present-day position | `tests/geology/slice.test.ts` |
 | Matching vein halves | `tests/geology/slice.test.ts` |
 | One deposit code for cave and cavity | `tests/geology/slice.test.ts` exchanges their histories, and their contents change places |
@@ -82,7 +73,6 @@ the status here and in the index changes to complete, with the run's number.
 
 ### Carried forward
 
-- **The CI run**, as above.
 - **The contracts are not ready to freeze.** The review lists seven decisions to take before sprint 10.
 - **Seven faults, found by the review and while correcting it**, none of them reached by the slice. Five are corrected. Two
   are sprint 19's: a cavity cut in two by a younger fault still counts as one space, and hardened minerals do not move with one.
