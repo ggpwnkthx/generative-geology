@@ -23,11 +23,11 @@ the tests of those three packages.
 | `regions/` | Leases, replication, routing, failure drills | 25 |
 | `streaming/` | Demand-driven selection, caches, scheduling faults | 11 |
 | `geology/` | Tectonics and lazy regional history | 13 |
-| `drainage/` | Domains, sub-basins, refinement | 14 |
+| `drainage/` | Domains, sub-basins, refinement | 06 |
 | `deposits/` | Minerals, fluids, caves | 18 |
 | `persistence/` | Durable edits, compaction, tombstones, export and import | 21 |
 | `contracts/` | Cross-package rules — platform independence, the canonical encoding, the protocol — and the frozen-contract conformance suite | 01, 03, 10 |
-| `terrain/` | Authoritative surface, water table, bricks | 17 |
+| `terrain/` | Authoritative surface, water table, bricks | 06 |
 | `traces/` | Repeatable camera paths and performance traces | 03 |
 | `load/` | Queues and per-user limits under load | 12 |
 | `client-generation/` | The client generation trial | 24 |

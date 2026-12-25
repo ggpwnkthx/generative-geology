@@ -21,7 +21,7 @@ const WARPS = [
 /**
  * How much further apart two places can be after the displacement than before.
  *
- * Measured over the noise it stays below 1.5; tests/drainage/divides.test.ts holds it to this.
+ * Measured over the noise it stays below 1.5; tests/drainage/refinement.test.ts holds it to this.
  */
 export const WARP_STRETCH = 1.8;
 
@@ -55,7 +55,7 @@ export function domainDivides(
   // Label 0 is "no domain"; the others follow the graph's order.
   const domains = [0, ...graph.domains.map(domain => domain.id)];
   const count = snapshot.samples.length;
-  const label = new Uint8Array(count);
+  const label = new Int32Array(count);
   const place = new Float64Array(3 * count);
   snapshot.samples.forEach((sample, i) => {
     const direction = pointDirection(sample.point);
