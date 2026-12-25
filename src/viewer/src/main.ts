@@ -62,7 +62,11 @@ controls.enableDamping = true;
 controls.minDistance = 1;
 controls.maxDistance = 4e7;
 
+/** What the last frame showed. Resizing the canvas empties it. */
+let shown = '';
+
 function fitCanvas(): void {
+  shown = '';
   camera.aspect = app.clientWidth / Math.max(1, app.clientHeight);
   camera.updateProjectionMatrix();
   renderer.setSize(app.clientWidth, app.clientHeight);
@@ -259,18 +263,23 @@ async function start(): Promise<void> {
     lastStart = frameStart;
     complete = update.complete;
     if (complete) drawDebug();
-    view.lookFrom(camera);
-    gpuTimer.begin();
-    renderer.render(view.scene, view.camera);
-    gpuTimer.end();
-    const drawnAt = performance.now();
-    triangles = renderer.info.render.triangles;
-    // Building the buffers and the draw that uploads them is what can be measured here, shared out over
-    // the products of the frame; a GPU timer query measures the draw itself when the browser offers one.
-    for (const key of update.built) client.recordUpload(key, (drawnAt - frameStart) / update.built.length);
-    if (complete && streaming.settled) digger.drawn(drawnAt);
+    // A picture that would come out the same is not drawn again: a page left open costs nothing.
+    const showing = [view.revision, ...camera.matrixWorld.elements].join(' ');
+    if (showing !== shown) {
+      shown = showing;
+      view.lookFrom(camera);
+      gpuTimer.begin();
+      renderer.render(view.scene, view.camera);
+      gpuTimer.end();
+      const drawnAt = performance.now();
+      triangles = renderer.info.render.triangles;
+      // Building the buffers and the draw that uploads them is what can be measured here, shared out over
+      // the products of the frame; a GPU timer query measures the draw itself when the browser offers one.
+      for (const key of update.built) client.recordUpload(key, (drawnAt - frameStart) / update.built.length);
+      frameTimes.recordCpu(drawnAt - frameStart);
+    }
+    if (complete && streaming.settled) digger.drawn(performance.now());
 
-    frameTimes.recordCpu(drawnAt - frameStart);
     const measured = gpuTimer.poll();
     if (measured !== null) frameTimes.recordGpu(measured);
     const text = overlayText();

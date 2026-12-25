@@ -46,6 +46,7 @@ export class SliceView {
   #debug: readonly Placed[] = [];
   #eye: Vec3;
   #seen = -1;
+  #revision = 0;
   /** What is still to be built for the stream's present version. */
   #pending: {readonly key: string | null; readonly meters: number; readonly build: () => void}[] = [];
   readonly #ground = new THREE.MeshStandardMaterial({vertexColors: true, flatShading: true, roughness: 0.95});
@@ -99,6 +100,7 @@ export class SliceView {
 
   /** Lets the ground be seen through, to look at the bricks under it. */
   set clearGround(clear: boolean) {
+    this.#revision++;
     this.#ground.transparent = clear;
     this.#ground.opacity = clear ? 0.25 : 1;
     this.#ground.depthWrite = !clear;
@@ -111,6 +113,7 @@ export class SliceView {
 
   /** What the debug modes draw, in place of what they drew before. */
   set debug(placed: readonly Placed[]) {
+    this.#revision++;
     for (const {object} of this.#debug) {
       this.#planet.remove(object);
       object.traverse(part => {
@@ -134,6 +137,11 @@ export class SliceView {
   /** What each brick is drawn with. One that holds no wall has no triangles. */
   get bricks(): ReadonlyMap<string, {readonly geometry: Geometry}> {
     return this.#bricks;
+  }
+
+  /** Goes up whenever something in the scene is added, removed or drawn otherwise. The camera is not in it. */
+  get revision(): number {
+    return this.#revision;
   }
 
   /** How many meshes are still to be built from what has come. */
@@ -253,6 +261,7 @@ export class SliceView {
     name: string,
     next: {signature: string; geometry: Geometry; material: THREE.Material} | null,
   ): void {
+    this.#revision++;
     const mesh = list.get(name)?.mesh ?? null;
     if (mesh !== null) {
       this.#planet.remove(mesh);
