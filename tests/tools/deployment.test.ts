@@ -49,6 +49,7 @@ describe('the check notices', () => {
     ['a published service', 'compose', 'user: "1000:1000"', 'ports: ["8787:8787"]', /service must not publish/],
     ['a reachable database', 'compose', 'database:\n    internal: true', 'database: {}', /database/],
     ['no UDP', 'compose', '- "443:443/udp"', '', /UDP/],
+    ['planet data that is not mounted', 'compose', 'PGS_PLANET_DATA: /planet', 'PGS_PLANET_DATA: /planets', /planet data/],
     ['another proxy address', 'compose', 'PGS_PROXY_ADDRESSES: 172.30.8.2', 'PGS_PROXY_ADDRESSES: 172.30.8.9', /fixed address/],
     ['an image that can change', 'compose', '@sha256:ba54', '', /digest/],
     ['a secret in the compose file', 'compose', '${DEX_DB_PASSWORD:?}', 'hunter2', /environment/],

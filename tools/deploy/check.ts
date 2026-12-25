@@ -71,6 +71,7 @@ type Container = {
   image?: string;
   ports?: string[];
   environment?: Record<string, string>;
+  volumes?: string[];
   networks?: string[] | Record<string, {ipv4_address?: string} | null>;
 };
 type Compose = {services?: Record<string, Container>; networks?: Record<string, {internal?: boolean} | null>};
@@ -236,6 +237,11 @@ function checkCompose(compose: Compose): string[] {
   const app = services['proxy']?.networks;
   const address = app === undefined || Array.isArray(app) ? undefined : app['app']?.ipv4_address;
   const environment = services['service']?.environment ?? {};
+  const planetData = environment['PGS_PLANET_DATA'];
+  demand(
+    planetData !== undefined && (services['service']?.volumes ?? []).some(volume => volume.endsWith(`:${planetData}:ro`)),
+    'the service must be given planet data, and PGS_PLANET_DATA must be where it is mounted',
+  );
   demand(address !== undefined && environment['PGS_PROXY_ADDRESSES'] === address, 'PGS_PROXY_ADDRESSES must be the proxy’s fixed address');
   return problems;
 }

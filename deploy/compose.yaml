@@ -79,8 +79,11 @@ services:
       PGS_OIDC_CLIENT_ID: planet-service
       PGS_OIDC_CLIENT_SECRET: ${PGS_OIDC_CLIENT_SECRET:?}
       PGS_OPERATOR_SOCKET: /run/planet/operator.sock
+      PGS_PLANET_DATA: /planet
     volumes:
       - ../dist/service:/app:ro
+      # The hand-written slice, until the service makes planets itself. Without it no world has ground.
+      - ../tests/fixtures/slice:/planet:ro
     tmpfs:
       - /run/planet:uid=1000,gid=1000,mode=0700
       - /tmp

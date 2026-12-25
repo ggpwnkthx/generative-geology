@@ -18,8 +18,17 @@ const GATES: Readonly<Record<string, readonly string[]>> = {
   build: ['run', 'build'],
 };
 
-/** The slowest files: two start a service per test, two generate much of the slice. Each gets a process of its own. */
-const SLOW_TESTS = ['tests/service/edits.test.ts', 'tests/service/events.test.ts', 'tests/terrain/digging.test.ts', 'tests/determinism/surface-order.test.ts'];
+/** The slowest files: some start a service per test, some generate much of the slice. Each gets a process of its own. */
+const SLOW_TESTS = [
+  'tests/service/edits.test.ts',
+  'tests/service/edit-jobs.test.ts',
+  'tests/service/events.test.ts',
+  'tests/terrain/digging.test.ts',
+  'tests/determinism/surface-order.test.ts',
+];
+
+/** How many processes share the other files. In one they would take most of the time a check may take. */
+const SHARED_GROUPS = 4;
 
 const GATE_TIMEOUT_MS = 180_000;
 
@@ -30,7 +39,10 @@ export function testGroups(root: string): string[][] {
     .filter(file => file.endsWith('.test.ts') && !file.includes('/node_modules/'))
     .sort();
   const slow = SLOW_TESTS.filter(file => files.includes(file));
-  return [...slow.map(file => [file]), files.filter(file => !slow.includes(file))].filter(group => group.length > 0);
+  const others = files.filter(file => !slow.includes(file));
+  // Dealt out in turn, so that the files of one directory, which cost about the same, are spread.
+  const shared = Array.from({length: SHARED_GROUPS}, (_, group) => others.filter((_file, at) => at % SHARED_GROUPS === group));
+  return [...slow.map(file => [file]), ...shared].filter(group => group.length > 0);
 }
 
 /** One result per test file from bun's JUnit report. */
