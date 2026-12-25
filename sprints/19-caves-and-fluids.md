@@ -21,6 +21,8 @@ Solution caves, flooded cavities, lakes, lava tubes and collapse features are ge
 | Scenario tests | `tests/deposits/caves.test.ts` | See acceptance |
 | Expert review | `docs/reviews/geology-review-2.md` | A second geological expert review covers caves, fluids, deposits and collapse, and reads the first review's findings; no claim of validated geology without both on record |
 
+Taken over as a known limit: a network that a younger fault has cut in two still counts as one space (`src/core/terrain/volume/connected.ts`, pinned as provisional by `tests/deposits/faulted.test.ts`): decide here what its parts are called.
+
 ## Acceptance
 
 - The scenarios in research note 02 pass, including seam crossings: several cave levels within one step, a multi-level solution cave with its lowest level flooded, a tunnel joining a flooded cavity to a dry cave, a drained and an undrained lava tube, a porous aquifer that drains without forming a cave, a cavity later filled by minerals, a coast with open seabed beyond it *(BUILD_PLAN 8)*.

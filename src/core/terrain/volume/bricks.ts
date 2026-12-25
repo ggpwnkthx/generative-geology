@@ -13,6 +13,7 @@ import {sortByKeys} from '../../math/sort.ts';
 import {scaleVector} from '../../partition/geometry.ts';
 import {brickBounds, type FeatureBounds} from '../../deposits/features.ts';
 import {DENSITY_BAND_VOXELS, DENSITY_STEPS} from '../density.ts';
+import {offsetRange} from '../faults.ts';
 import type {Planet} from '../planet.ts';
 import {editedVolume} from './edited.ts';
 import {latticeGround} from './ground.ts';
@@ -152,9 +153,17 @@ export function requestBrick(id: BrickId, channels: readonly Channel[], context:
 const BRICK_PARTS = 4;
 
 /** True when a link may reach into a brick. */
-function linkEnters(link: PresentLink, id: BrickId, planet: Planet): boolean {
+function linkEnters(whole: PresentLink, id: BrickId, planet: Planet): boolean {
   const own = brickBounds(planet, id);
-  if (!linkReaches(link, own.centre, own.radiusMeters, own.lowMeters, own.highMeters)) return false;
+  if (!linkReaches(whole, own.centre, own.radiusMeters, own.lowMeters, own.highMeters)) return false;
+  let link = whole;
+  if (whole.uneven) {
+    // Asked once for the brick. Only where a fault passes through it do its parts ask for themselves.
+    const {low, high, parted} = offsetRange(whole.faults, own.centre, own.radiusMeters);
+    if (!parted) {
+      link = {...whole, lowMeters: whole.unmovedLowMeters + low, highMeters: whole.unmovedHighMeters + high, uneven: false};
+    }
+  }
   const origin = brickOrigin(id, planet.parameters);
   const size = brickMeters(planet.parameters) / BRICK_PARTS;
   const within = (size * Math.sqrt(3)) / 2;

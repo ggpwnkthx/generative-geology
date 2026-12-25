@@ -2,9 +2,17 @@
 //
 // Cavity networks and digs are the pieces. A natural network is connected in itself and to no other;
 // a dig is a sphere; and two pieces are connected when their shapes overlap. That is decided from
-// the shapes, without looking at voxels, so a tunnel of any length costs a test per dig.
+// the shapes, without looking at voxels, so a tunnel of any length costs a test per dig. Only a dig that
+// a fault passes through looks at voxels, its own: rock on the two sides of it has moved apart.
+//
+// KNOWN LIMIT. A network counts as one space whatever a younger fault has done to it. Where a fault has
+// cut a cavity in two and moved the halves apart, opening one half still takes the water level to the
+// other, through solid rock. Sprint 19 owns this: a repair needs a name for the parts of a network,
+// which IDs, saved bodies and revisions would have to know. tests/deposits/faulted.test.ts pins what
+// happens until then.
 import {linkReaches, openDistance, type PlacedDeposit} from '../../deposits/place.ts';
 import {length3} from '../../math/roots.ts';
+import {offsetRange} from '../faults.ts';
 import type {Vec3} from '../../partition/geometry.ts';
 import type {Planet} from '../planet.ts';
 import {EditRefusedError} from './digs.ts';
@@ -44,7 +52,28 @@ function opensInto(planet: Planet, {centre, radiusMeters}: DigOperation, placed:
   const scale = planet.radius / distance;
   const at: Vec3 = {x: centre.x * scale, y: centre.y * scale, z: centre.z * scale};
   const near = placed.links.some(link => linkReaches(link, at, radiusMeters, elevation - radiusMeters, elevation + radiusMeters));
-  return near && openDistance(placed, placed.at(at.x, at.y, at.z, elevation), elevation) < radiusMeters;
+  if (!near) return false;
+  if (!offsetRange(placed.faults, at, radiusMeters).parted) {
+    return openDistance(placed, placed.at(at.x, at.y, at.z, elevation), elevation) < radiusMeters;
+  }
+  // The distance at the centre is to the cavity as the centre's side of the fault has it.
+  const {voxelMeters} = planet.parameters;
+  const range = (c: number): [number, number] => [Math.floor((c - radiusMeters) / voxelMeters), Math.floor((c + radiusMeters) / voxelMeters)];
+  const [[a0, a1], [b0, b1], [c0, c1]] = [range(centre.x), range(centre.y), range(centre.z)];
+  for (let c = c0; c <= c1; c++) {
+    for (let b = b0; b <= b1; b++) {
+      for (let a = a0; a <= a1; a++) {
+        const [x, y, z] = [(a + 0.5) * voxelMeters, (b + 0.5) * voxelMeters, (c + 0.5) * voxelMeters];
+        const [dx, dy, dz] = [x - centre.x, y - centre.y, z - centre.z];
+        if (dx * dx + dy * dy + dz * dz >= radiusMeters * radiusMeters) continue;
+        const from = length3(x, y, z);
+        const s = planet.radius / from;
+        const height = from - planet.radius;
+        if (openDistance(placed, placed.at(x * s, y * s, z * s, height), height) < 0) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -94,6 +123,7 @@ export function connectedSpace(planet: Planet, digs: readonly DigOperation[], st
     }
     for (const placed of open) {
       if (cavities.includes(placed) || !opensInto(planet, dig, placed)) continue;
+      // The whole network, also what a fault has moved away: the known limit above.
       cavities.push(placed);
       digs.forEach((other, index) => {
         if (reached[index] === 0 && opensInto(planet, other, placed)) reach(index);

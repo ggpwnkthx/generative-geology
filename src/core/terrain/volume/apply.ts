@@ -9,9 +9,10 @@
 //
 // Nothing flows: the level is where the fluid comes to rest.
 import type {BrickId, PatchId} from '../../encoding/products.ts';
+import {brickBounds} from '../../deposits/features.ts';
 import type {PlacedDeposit} from '../../deposits/place.ts';
 import {riverInfluence} from '../../drainage/river.ts';
-import {waterTable} from '../../drainage/water-table.ts';
+import {highestWaterTable, waterTable} from '../../drainage/water-table.ts';
 import {length3} from '../../math/roots.ts';
 import {sortByKeys} from '../../math/sort.ts';
 import {brickCenter, brickMeters, brickOrigin} from '../../partition/bricks.ts';
@@ -67,14 +68,38 @@ function tableAt(planet: Planet, {x, y, z}: Vec3): number {
  *
  * The table differs a little from place to place. The first part that reaches it decides, cavities
  * in order of ID before digs in order of age, so digging on from a body keeps its level.
+ *
+ * What counts is where a cavity is. Its links say that only while nothing has happened to it: they
+ * allow for all that younger faults, a rift or minerals may have done. Otherwise its open voxels decide.
  */
-function tableLevel(planet: Planet, space: ConnectedSpace, digs: readonly DigOperation[]): number | null {
-  for (const {links} of space.cavities) {
-    for (const {crust, from, lowMeters} of links) {
-      if (planet.frames.crustAt(from) !== crust) continue;
-      const level = tableAt(planet, from);
-      if (lowMeters <= level) return level;
+function tableLevel(context: VolumeContext, space: ConnectedSpace, digs: readonly DigOperation[]): number | null {
+  const {planet} = context;
+  for (const cavity of space.cavities) {
+    if (cavity.linksExact) {
+      for (const {crust, from, lowMeters} of cavity.links) {
+        if (planet.frames.crustAt(from) !== crust) continue;
+        const level = tableAt(planet, from);
+        if (lowMeters <= level) return level;
+      }
+      continue;
     }
+    let found: number | null = null;
+    let brick: BrickId | null = null;
+    let highest = -Infinity;
+    visitVoxels(context, digs, [], [cavity], [cavity], ({position, elevation}, id) => {
+      if (found !== null) return true;
+      if (id !== brick) {
+        brick = id;
+        const {centre, radiusMeters, lowMeters} = brickBounds(planet, id);
+        highest = highestWaterTable(planet, centre, radiusMeters);
+        if (lowMeters > highest) return true;
+      }
+      if (elevation > highest) return false;
+      const level = tableAt(planet, scaleVector(unitVector(position), planet.radius));
+      if (elevation <= level) found = level;
+      return found !== null;
+    });
+    if (found !== null) return found;
   }
   for (const i of space.digs) {
     const {centre, radiusMeters} = digs[i]!;
@@ -285,6 +310,7 @@ function changedFluid(
   });
   const cavities = space.cavities.filter(({id, holdsFluid, links}) => {
     const old = ofNetwork.get(id);
+    // Only to pass over what cannot have changed: links reach lower than the cavity, never less low.
     const dry = (level: number): boolean => links.every(({lowMeters}) => lowMeters > level);
     if (dry(body.levelMeters) && (old === undefined ? !holdsFluid : dry(old.levelMeters))) return false;
     return !same(old);
@@ -411,7 +437,7 @@ export function applyEdit(operation: VolumeOperation, context: VolumeContext): E
   if (!water && !lava) return none;
 
   // Where both meet the body counts as water; the slice has no lava, and sprint 19 decides.
-  const table = water ? tableLevel(planet, space, digs) : null;
+  const table = water ? tableLevel(context, space, digs) : null;
   const rest = table === null ? restingLevel(context, digs, space, before) : {levelMeters: table, volumeM3: null};
   const body: Omit<FluidBody, 'id'> = {fluid: water ? 'water' : 'lava', ...rest, networks, digs: space.digs};
   const levelBefore = new Map(before.flatMap(old => old.networks.map(id => [id, old.levelMeters] as const)));

@@ -15,9 +15,11 @@ import {assertPatchId} from '../partition/ids.ts';
 import {length3} from '../math/roots.ts';
 import {pointDirection, type Frames} from '../snapshot/frames.ts';
 import {eventIdToString} from '../snapshot/ids.ts';
-import type {Planet} from '../terrain/planet.ts';
+import {faultSides, planeCrossings} from '../terrain/faults.ts';
+import {faultOffset} from '../terrain/materials.ts';
+import type {Planet, PresentFault} from '../terrain/planet.ts';
 import {cellSphere} from '../terrain/surface/bounds.ts';
-import {linkReaches} from './place.ts';
+import {linkReaches, presentLink, type PresentLink} from './place.ts';
 
 /** A round column of ground: everything around a place between two elevations. */
 export type FeatureBounds = {
@@ -69,7 +71,7 @@ function between(a: FormedPoint, b: FormedPoint, t: number): FormedPoint {
   };
 }
 
-/** Halvings that place a cut on a rift: 100 km come down to a tenth of a millimetre. */
+/** Halvings that place a cut on a rift or a fault: 100 km come down to a tenth of a millimetre. */
 const CUT_HALVINGS = 30;
 
 /** Carries a line forward to today, cut wherever a rift has parted it since. */
@@ -108,8 +110,103 @@ function presentRuns(
   return runs;
 }
 
-type Extent = {readonly low: number; readonly high: number; readonly width: number};
-type Found = {readonly feature: Feature; readonly extents: readonly Extent[]};
+/** The most a straight line between two points may miss of how a fault's offset fades, in metres. */
+const FADE_ERROR_METERS = 0.25;
+/** Sides of a fault this little apart, far out where its offset has faded, are not cut. */
+const LEAST_JUMP_METERS = 0.001;
+
+/** A part of a run on one side of every fault, moved as the faults moved it there. */
+type MovedPart = {readonly points: FormedPoint[]; leastOffset: number; mostOffset: number};
+
+/**
+ * Moves a run of today as the faults since have moved its rock, and cuts it where one crosses it: the
+ * two ends at a cut are one place on the ground, at the elevations of the two sides.
+ *
+ * `follow` adds points where the offset fades too unevenly for a straight line, which only a line
+ * whose points have elevations of their own needs.
+ *
+ * The cut is where the line crosses. Where a fault passes beside the line and through the wall alone, what
+ * lies beyond it has no part of its own; a query finds it all the same.
+ */
+function movedParts(points: readonly FormedPoint[], faults: readonly PresentFault[], radius: number, follow: boolean): MovedPart[] {
+  const onGround = ({direction}: FormedPoint): Vec3 => scaleVector(direction, radius);
+  const offsetAt = (point: FormedPoint): number => {
+    const {x, y, z} = onGround(point);
+    return faultOffset(faults, x, y, z);
+  };
+  const sidesOf = (point: FormedPoint): string => faultSides(faults, onGround(point));
+  // A cubic that fades by `throwMeters` over `reachMeters` bends by at most six throws over its square.
+  let step = Infinity;
+  for (const {throwMeters, reachMeters} of faults) {
+    const own = reachMeters * Math.sqrt((8 * FADE_ERROR_METERS) / (6 * throwMeters * faults.length));
+    if (own < step) step = own;
+  }
+
+  const parts: MovedPart[] = [];
+  const add = (point: FormedPoint, starts: boolean, listed: boolean): void => {
+    const offset = offsetAt(point);
+    if (starts) parts.push({points: [], leastOffset: offset, mostOffset: offset});
+    const part = parts[parts.length - 1]!;
+    if (offset < part.leastOffset) part.leastOffset = offset;
+    if (offset > part.mostOffset) part.mostOffset = offset;
+    if (listed) part.points.push({...point, elevationMeters: point.elevationMeters + offset});
+  };
+  add(points[0]!, true, true);
+  for (let i = 1; i < points.length; i++) {
+    const [from, to] = [points[i - 1]!, points[i]!];
+    const at = (t: number): FormedPoint => (t === 0 ? from : t === 1 ? to : between(from, to, t));
+    const [a, b] = [onGround(from), onGround(to)];
+    const length = length3(b.x - a.x, b.y - a.y, b.z - a.z);
+    /** Goes on from `start` to `end`, both on one side. */
+    const run = (start: number, end: number): void => {
+      const steps = Math.floor(((end - start) * length) / step) + 1;
+      for (let k = 1; k < steps; k++) add(at(start + ((end - start) * k) / steps), false, follow);
+      add(at(end), false, true);
+    };
+    // Between two crossings the line stays on one side, so the middles show every change of sides.
+    const crossings = [0, ...planeCrossings(faults, a, b), 1];
+    const probes = [0, ...crossings.slice(1).map((t, k) => (crossings[k]! + t) / 2), 1];
+    let start = 0;
+    let here = 0;
+    for (const next of probes.slice(1)) {
+      while (sidesOf(at(next)) !== sidesOf(at(here))) {
+        const side = sidesOf(at(here));
+        let there = next;
+        for (let k = 0; k < CUT_HALVINGS; k++) {
+          const middle = (here + there) / 2;
+          if (sidesOf(at(middle)) === side) here = middle;
+          else there = middle;
+        }
+        if (Math.abs(offsetAt(at(there)) - offsetAt(at(here))) > LEAST_JUMP_METERS) {
+          run(start, here);
+          add(at(there), true, true);
+          start = there;
+        }
+        here = there;
+      }
+      here = next;
+    }
+    run(start, 1);
+  }
+  return parts;
+}
+
+/** A feature, and the lines a search finds it by: not cut at faults, since what they moved overlaps. */
+type Found = {readonly feature: Feature; readonly links: readonly PresentLink[]};
+
+/** The straight parts of a run at the planet's radius. A single point is a part of its own. */
+function linksOf(
+  radius: number,
+  run: {crust: number; points: readonly FormedPoint[]},
+  lowMeters: number,
+  highMeters: number,
+  widthMeters: number,
+  faults: readonly PresentFault[],
+): PresentLink[] {
+  const line = run.points.map(({direction}) => scaleVector(direction, radius));
+  const ends = line.length === 1 ? [line[0]!, line[0]!] : line;
+  return ends.slice(1).map((to, k) => presentLink(run.crust, ends[k]!, to, widthMeters, lowMeters, highMeters, faults));
+}
 
 function pieceOf(
   radius: number,
@@ -131,25 +228,45 @@ function allFeatures(planet: Planet): Found[] {
   for (const event of snapshot.events) {
     if (event.kind !== 'fault') continue;
     const line = event.trace.map(point => ({direction: pointDirection(point), elevationMeters: 0, radiusMeters: 0}));
-    const pieces = presentRuns(frames, event.crust, event.id.step, line).map(run =>
-      pieceOf(radius, run, -Infinity, Infinity, false),
-    );
+    // It has no lower or upper end, so a younger fault that crosses it changes nothing here.
+    const runs = presentRuns(frames, event.crust, event.id.step, line);
     found.push({
-      feature: {id: eventIdToString(event.id), type: 'fault', ...event.id, pieces},
-      extents: pieces.map(() => ({low: -Infinity, high: Infinity, width: 0})),
+      feature: {
+        id: eventIdToString(event.id),
+        type: 'fault',
+        ...event.id,
+        pieces: runs.map(run => pieceOf(radius, run, -Infinity, Infinity, false)),
+      },
+      links: runs.flatMap(run => linksOf(radius, run, -Infinity, Infinity, 0, [])),
     });
   }
-  for (const {id, deposit, shape} of planet.deposits) {
+  for (const {id, deposit, shape, faults} of planet.deposits) {
     const {owner, crust, shape: form} = deposit;
     const {step, ordinal} = owner.event;
     const pieces: FeaturePiece[] = [];
-    const extents: Extent[] = [];
+    const links: PresentLink[] = [];
+    const passages = form.kind === 'passages';
     const add = (line: readonly FormedPoint[], low: number, high: number, width: number): void => {
       for (const run of presentRuns(frames, crust, step, line)) {
         const lowMeters = low + run.upliftMeters;
         const highMeters = high + run.upliftMeters;
-        pieces.push(pieceOf(radius, run, lowMeters, highMeters, form.kind === 'passages'));
-        extents.push({low: lowMeters, high: highMeters, width});
+        links.push(...linksOf(radius, run, lowMeters, highMeters, width, faults));
+        if (faults.length === 0) {
+          pieces.push(pieceOf(radius, run, lowMeters, highMeters, passages));
+          continue;
+        }
+        for (const {points, leastOffset, mostOffset} of movedParts(run.points, faults, radius, passages)) {
+          let [lowest, highest] = [lowMeters + leastOffset, highMeters + mostOffset];
+          if (passages) {
+            // A part of a passage has its own ends, and a sloping one is not as low or high as the whole.
+            [lowest, highest] = [Infinity, -Infinity];
+            for (const {elevationMeters, radiusMeters} of points) {
+              if (elevationMeters - radiusMeters < lowest) lowest = elevationMeters - radiusMeters;
+              if (elevationMeters + radiusMeters > highest) highest = elevationMeters + radiusMeters;
+            }
+          }
+          pieces.push(pieceOf(radius, {crust: run.crust, points}, lowest, highest, passages));
+        }
       }
     };
     if (form.kind === 'sheet') {
@@ -172,7 +289,7 @@ function allFeatures(planet: Planet): Found[] {
       });
     }
     const type: FeatureType = owner.kind === 'network' ? 'cavity' : owner.family;
-    found.push({feature: {id, type, step, ordinal, pieces}, extents});
+    found.push({feature: {id, type, step, ordinal, pieces}, links});
   }
   return found;
 }
@@ -181,8 +298,9 @@ function allFeatures(planet: Planet): Found[] {
  * The faults and deposits that reach a column of ground, as the planet formed them, in order of age
  * and then of ID.
  *
- * A feature that a rift has split is one feature with a piece on each side, and is returned whole
- * when either is reached. The test is conservative by a few metres. Rifts are not listed: they are
+ * A feature that a rift or a younger fault has split is one feature with a piece on each side, and is
+ * returned whole when either is reached. The test is conservative by a few metres; right beside a
+ * younger fault it is so by the fault's throw as well. Rifts are not listed: they are
  * where crust ends, not something in it.
  *
  * It looks at every feature of the planet, which is right for the slice; sprint 15 brings an index.
@@ -194,24 +312,14 @@ export function queryFeatures(
   planet: Planet,
 ): Feature[] {
   const {centre, radiusMeters, lowMeters, highMeters} = bounds;
-  const reached = allFeatures(planet).filter(({feature, extents}) => {
-    if (!types.includes(feature.type) || feature.step < ages.firstStep || feature.step > ages.lastStep) return false;
-    return feature.pieces.some(({crust, points}, i) => {
-      const {low, high, width} = extents[i]!;
+  const reached = allFeatures(planet).filter(
+    ({feature, links}) =>
+      types.includes(feature.type) &&
+      feature.step >= ages.firstStep &&
+      feature.step <= ages.lastStep &&
       // Compared at the planet's radius; the elevations are compared on their own.
-      const line = points.map(point => scaleVector(unitVector(point), planet.radius));
-      const ends = line.length === 1 ? [line[0]!, line[0]!] : line;
-      return ends.slice(1).some((to, k) =>
-        linkReaches(
-          {crust, from: ends[k]!, to, widthMeters: width, lowMeters: low, highMeters: high},
-          centre,
-          radiusMeters,
-          lowMeters,
-          highMeters,
-        ),
-      );
-    });
-  });
+      links.some(link => linkReaches(link, centre, radiusMeters, lowMeters, highMeters)),
+  );
   return reached
     .map(({feature}) => feature)
     .sort((a, b) => a.step - b.step || a.ordinal - b.ordinal || (a.id < b.id ? -1 : 1));
