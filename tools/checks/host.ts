@@ -24,7 +24,8 @@ const SLOW_TESTS = [
   'tests/service/edit-jobs.test.ts',
   'tests/service/events.test.ts',
   'tests/terrain/digging.test.ts',
-  'tests/determinism/surface-order.test.ts',
+  'tests/determinism/cache-independence.test.ts',
+  'tests/service/edit-keys.test.ts',
   'tests/viewer/streaming.test.ts',
 ];
 

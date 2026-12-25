@@ -116,7 +116,7 @@ export const EVIDENCE: Readonly<Record<string, readonly Evidence[]>> = {
     {
       item: 'The cave and the flooded cavity come from',
       page: ['slice-caves'],
-      tests: ['tests/deposits/caves.test.ts', 'tests/terrain/slice-fixture.test.ts'],
+      tests: ['tests/geology/slice.test.ts', 'tests/deposits/caves.test.ts', 'tests/terrain/slice-fixture.test.ts'],
     },
     {
       item: 'The reloaded tunnel is unchanged',
