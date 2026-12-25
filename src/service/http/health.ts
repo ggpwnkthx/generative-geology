@@ -21,8 +21,7 @@ export function handleHealth(context: ServiceContext, debugAllowed: boolean): Re
     workers: {size: context.pool.size, busy: context.pool.busy, queued: context.pool.queueDepth},
     cache: {entries: context.products.cache.size, bytes: context.products.cache.bytes},
     worlds: context.worlds.size,
-    // The viewer's debug modes are for the developer: on a loopback connection, or for a signed-in
-    // developer once sprint 08 has sign-in. Until then the service listens only on loopback anyway.
+    // The viewer's debug modes are for the developer, who is on this machine: see `debugAllowed`.
     debug: {allowed: debugAllowed},
   });
 }

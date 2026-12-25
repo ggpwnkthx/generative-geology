@@ -18,9 +18,48 @@ curl -X POST http://127.0.0.1:8787/edits -H 'content-type: application/json' \
 curl -N 'http://127.0.0.1:8787/events?worldId=<worldId>'
 ```
 
-Configuration comes from the environment: `PGS_HOST`, `PGS_PORT`, `PGS_WORKERS`, `PGS_MAX_QUEUE`.
-The host must be a loopback address. Sign-in arrives in sprint 08, and until then a
-non-loopback address is refused at startup rather than served without authorization.
+Configuration comes from the environment: `PGS_HOST`, `PGS_PORT`, `PGS_WORKERS`, `PGS_MAX_QUEUE`,
+and what the next section names.
+
+## Who may use it
+
+Without sign-in configured, everyone is one fixed development user, and the service starts on a
+loopback address only. Sign-in is configured as a whole; half of it is refused at startup.
+
+| Variable | What it is |
+|---|---|
+| `PGS_OIDC_ISSUER` | The OpenID Connect issuer, exactly as its tokens name it |
+| `PGS_OIDC_CLIENT_ID` | This service's client there; `planet-service` by default |
+| `PGS_OIDC_CLIENT_SECRET` | Its secret |
+| `PGS_PUBLIC_ORIGIN` | The origin browsers see, like `https://play.example.com`. The callback registered with the issuer is this plus `/auth/callback` |
+| `PGS_PROXY_ADDRESSES` | IP addresses, separated by commas. When set, every other peer is refused, `/health` included, and `X-Forwarded-For` is believed from these only. Required to listen beyond loopback |
+| `PGS_OPERATOR_SOCKET` | Path of a Unix socket on which invitations are created. Without it nobody new can sign in |
+
+Creating an account needs an invitation. An operator creates one, on the machine or in the container
+the service runs in and as the same account, and the code is printed in their terminal only:
+
+```
+PGS_OPERATOR_SOCKET=/run/planet/operator.sock bun src/service/main.ts invite [hours]
+```
+
+Every request that changes something must carry `x-planet-request: 1` and the public origin as its
+`Origin`. Every world-scoped request goes through `authorize(user, worldId)` before anything looks at
+the index or a cache, and a world that is missing, someone else's or deleted gives the same answer.
+
+| Endpoint | What it answers |
+|---|---|
+| `GET /auth/session` | `{userId}`, or 401 |
+| `GET /auth/login?returnTo=/path` | Sends the browser to the issuer |
+| `POST /auth/login` `{invitation, returnTo}` | `{redirect}`: where to send the browser. The code never goes in an address |
+| `GET /auth/callback` | Where the issuer sends the browser back to |
+| `POST /auth/logout` | Ends the session and closes its streams |
+| `GET /auth/logins`, `POST /auth/logins/remove` `{issuer, subject}` | The account's logins; the last cannot be removed |
+| `POST /auth/link` `{returnTo}` | `{redirect}`: signs in with a second login. Needs a sign-in in the last 10 minutes |
+| `GET /auth/link` | What is offered: `{action, offer, connector, worlds, deletedWorlds, logins}`, with `action` `link`, `merge` or `already-linked` |
+| `POST /auth/link/confirm` `{action, offer}` | Does it; 409 if the offer has changed since it was shown |
+| `POST /auth/link/cancel` | Forgets it |
+
+Accounts, sessions, invitations and tombstones are in memory until sprint 21: a restart loses them.
 
 ## What the endpoints do
 
@@ -29,6 +68,7 @@ non-loopback address is refused at startup rather than served without authorizat
 | `GET /health` | Liveness, the self-test, the pool and cache, and whether the debug modes may be used |
 | `POST /worlds` | A world from seed text and a profile; the seed is normalized here, once |
 | `GET /worlds/:id` | The descriptor, the profile label and the head |
+| `DELETE /worlds/:id` | 204: the world is gone and its streams close; it still counts towards the owner's total |
 | `GET /worlds/:id/export` | The refusal: 403 for a `dev` world, 501 until sprint 21 |
 | `GET /products?key=…` | One product by key, with its content hash; a stale key answers 409 and the current one |
 | `POST /edits` | One edit: the outcome, the new revision, the index changes and the rebuilt products near it |
@@ -40,8 +80,10 @@ non-loopback address is refused at startup rather than served without authorizat
 | Path | What it holds |
 |---|---|
 | `main.ts` | Entry point: reads the configuration, starts the server, stops it on a signal |
-| `config.ts` | Configuration and the loopback guard |
-| `http/` | Routing and one module per endpoint |
+| `config.ts` | Configuration, and the addresses the service agrees to listen on |
+| `http/` | Routing, what is checked about every request, and one module per endpoint |
+| `auth/` | Sign-in, accounts, sessions, invitations, linking, and who may reach a world |
+| `persistence/` | Tombstones, in memory until sprint 21 |
 | `edits/` | The world store, the read sets that decide a product's revision, and the edited-product index |
 | `products/` | The placeholder generator, the bounded cache, the shared-job registry and the service that joins them |
 | `events/` | The hub that carries world and job changes to open streams |
@@ -52,5 +94,5 @@ and 21 replace the store, not the semantics. The read sets in `edits/dependencie
 placeholder geometry of this sprint; sprint 04 replaces that file with the real quadtree and brick
 lattice, and nothing above it changes.
 
-Planned directories from BUILD_PLAN.md appear as their sprint lands: `auth/`, `limits/` (08),
-`persistence/` (21), `metrics/` (23), `regions/` (25), `generators/` (10, 24).
+Planned directories from BUILD_PLAN.md appear as their sprint lands: `limits/` (08),
+`metrics/` (23), `regions/` (25), `generators/` (10, 24).

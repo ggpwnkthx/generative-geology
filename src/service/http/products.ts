@@ -20,11 +20,11 @@ import {
   worldKey,
   type Revision,
 } from '@planet/protocol';
+import type {User} from '../auth/authorize.ts';
 import {unservableReason} from '../edits/dependencies.ts';
 import type {ProductFetch} from '../products/service.ts';
 import {productRevision} from '../edits/index.ts';
-import type {World, WorldState} from '../edits/state.ts';
-import {UnknownWorldError} from '../edits/world.ts';
+import type {World} from '../edits/state.ts';
 import {CancelledError, QueueFullError} from '../workers/pool.ts';
 import {badRequest, jsonError, notFound, worldHeaders, type ServiceContext} from './context.ts';
 import {now, productTiming} from './timing.ts';
@@ -57,7 +57,7 @@ function revisionNotReached(world: World, worldRevision: Revision): Response {
   );
 }
 
-export async function handleProductGet(request: Request, context: ServiceContext): Promise<Response> {
+export async function handleProductGet(request: Request, context: ServiceContext, user: User): Promise<Response> {
   const keyText = new URL(request.url).searchParams.get('key');
   if (keyText === null) return badRequest('a product request needs a key');
   const key = parseProductKey(keyText);
@@ -65,13 +65,9 @@ export async function handleProductGet(request: Request, context: ServiceContext
 
   const worldId = request.headers.get(HEADERS.worldId);
   if (worldId === null || !isId(worldId)) return badRequest(`${HEADERS.worldId} must name a world`);
-  let state: WorldState;
-  try {
-    state = context.worlds.state(worldId);
-  } catch (error) {
-    if (error instanceof UnknownWorldError) return notFound(`no world named ${worldId}`);
-    throw error;
-  }
+  // Before the index and before the cache: what either holds says something about the world.
+  const state = context.authorize(user, worldId);
+  if (state === null) return notFound();
   const {world} = state;
 
   if (key.scope === 'planet' && key.planetId !== world.planetId) {
@@ -109,6 +105,8 @@ export async function handleProductGet(request: Request, context: ServiceContext
     if (error instanceof QueueFullError) return jsonError(error.message, 503);
     throw error;
   }
+  // Generating took time, and the world may have been deleted in it.
+  if (context.authorize(user, worldId) === null) return notFound();
   // The service can only measure its own share of the transfer: from having the bytes to handing
   // the response over. The wire is the client's to measure.
   const readyAt = now();

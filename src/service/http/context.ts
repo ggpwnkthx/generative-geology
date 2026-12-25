@@ -1,9 +1,12 @@
 // What every HTTP handler is given, and the responses they share.
 import {PROTOCOL_VERSION, HEADERS} from '@planet/protocol';
+import type {Authorize} from '../auth/authorize.ts';
+import type {SignIn} from '../auth/sign-in.ts';
 import type {ServiceConfig} from '../config.ts';
 import type {World} from '../edits/state.ts';
 import type {WorldStore} from '../edits/world.ts';
 import type {EventHub} from '../events/hub.ts';
+import type {TombstoneStore} from '../persistence/tombstones.ts';
 import type {ProductService} from '../products/service.ts';
 import type {WorkerPool} from '../workers/pool.ts';
 
@@ -17,13 +20,26 @@ export type ServiceContext = {
   readonly products: ProductService;
   readonly hub: EventHub;
   readonly eventsKeepAliveMs: number;
+  /** Null when sign-in is not configured, and every request is the development user's. */
+  readonly signIn: SignIn | null;
+  /** The one check that lets a user reach a world. Every world-scoped handler calls it first. */
+  readonly authorize: Authorize;
+  readonly tombstones: TombstoneStore;
 };
+
+/**
+ * Keeps a response out of every cache but the browser's memory of the page.
+ *
+ * BUILD_PLAN.md, "Decisions": the browser's own cache is consulted before any request reaches the
+ * service, and could otherwise serve one user's product, or the refusal of it, to another.
+ */
+export const NO_STORE = {'cache-control': 'private, no-store'} as const;
 
 /** A JSON error body with the protocol version every message carries. */
 export function jsonError(message: string, status: number, headers: Record<string, string> = {}): Response {
   return Response.json(
     {protocolVersion: PROTOCOL_VERSION, error: message},
-    {status, headers: {[HEADERS.protocolVersion]: PROTOCOL_VERSION, ...headers}},
+    {status, headers: {[HEADERS.protocolVersion]: PROTOCOL_VERSION, ...NO_STORE, ...headers}},
   );
 }
 
@@ -31,8 +47,23 @@ export function badRequest(message: string): Response {
   return jsonError(message, 400);
 }
 
-export function notFound(message = 'not found'): Response {
-  return jsonError(message, 404);
+/**
+ * The one "not found" there is.
+ *
+ * A world that does not exist, one that belongs to someone else and a deleted one must be told apart
+ * by nobody, so this takes no message: there is nothing a handler could add that would not say more.
+ */
+export function notFound(): Response {
+  return jsonError('not found', 404);
+}
+
+/** The request comes from nobody. It names no world, so it says nothing about one. */
+export function signInRequired(): Response {
+  return jsonError('sign in first', 401);
+}
+
+export function forbidden(message: string): Response {
+  return jsonError(message, 403);
 }
 
 export function methodNotAllowed(allowed: string): Response {
@@ -43,15 +74,13 @@ export function methodNotAllowed(allowed: string): Response {
  * The headers every world-scoped response carries.
  *
  * The profile label is on every one of them: a `dev` world must never be read as a `release`
- * world, and a figure measured on one must never be attributed to the other. World-scoped
- * responses are `private, no-store`, because the browser's own cache is consulted before any
- * request reaches the service and could otherwise serve one user's product to another.
+ * world, and a figure measured on one must never be attributed to the other.
  */
 export function worldHeaders(world: World): Record<string, string> {
   return {
     [HEADERS.protocolVersion]: PROTOCOL_VERSION,
     [HEADERS.profile]: world.profile,
     [HEADERS.planetId]: world.planetId,
-    'cache-control': 'private, no-store',
+    ...NO_STORE,
   };
 }

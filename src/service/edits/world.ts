@@ -89,17 +89,18 @@ export class WorldStore {
   }
 
   /**
-   * Creates a world from seed text and a profile.
+   * Creates a world for its owner from seed text and a profile.
    *
    * The seed is normalized here, once, and the normalized bytes are what the descriptor carries;
    * no generation path normalizes again.
    */
-  createWorld(seedText: string, profile: ProfileName): World {
+  createWorld(seedText: string, profile: ProfileName, ownerId: string): World {
     const seed = normalizeSeed(seedText);
     const descriptor = describePlanet(seed, profile);
     const worldId = crypto.randomUUID();
     const world: World = {
       worldId,
+      ownerId,
       descriptor,
       planetId: planetIdOf(descriptor),
       profile,
@@ -121,6 +122,43 @@ export class WorldStore {
   /** The world with this id, or undefined. */
   getWorld(worldId: string): World | undefined {
     return this.#states.get(worldId)?.world;
+  }
+
+  /**
+   * The state of a world, or undefined.
+   *
+   * It says nothing about who may see it: a request goes through `authorize` (auth/authorize.ts).
+   */
+  find(worldId: string): WorldState | undefined {
+    return this.#states.get(worldId);
+  }
+
+  /** The worlds a user owns, in the order they were created. */
+  ownedBy(ownerId: string): World[] {
+    return [...this.#states.values()].map(state => state.world).filter(world => world.ownerId === ownerId);
+  }
+
+  /** Gives every world of one user to another, when their accounts are merged. */
+  transfer(from: string, to: string): void {
+    for (const state of this.#states.values()) {
+      if (state.world.ownerId === from) state.world = {...state.world, ownerId: to};
+    }
+  }
+
+  /**
+   * Forgets a world and everything in it.
+   *
+   * An edit held for its predecessor is refused as one to a world that does not exist, which is what
+   * it now is. The tombstone that keeps the id from coming back is the caller's (auth/delete.ts).
+   */
+  remove(worldId: string): void {
+    const state = this.#states.get(worldId);
+    if (state === undefined) return;
+    this.#states.delete(worldId);
+    for (const entry of state.pending.splice(0)) {
+      clearTimeout(entry.timer);
+      entry.reject(new UnknownWorldError(worldId));
+    }
   }
 
   /** The state of a world. */
@@ -172,10 +210,11 @@ export class WorldStore {
       return Promise.resolve(result);
     }
 
-    return new Promise<SubmitResult>(resolve => {
+    return new Promise<SubmitResult>((resolve, reject) => {
       const entry: PendingEdit = {
         request,
         resolve,
+        reject,
         timer: setTimeout(() => {
           // This copy, not just any with its edit id: a client that resent the edit has several.
           const index = state.pending.indexOf(entry);

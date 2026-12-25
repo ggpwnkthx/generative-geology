@@ -1,5 +1,6 @@
 // What the service exposes to tests and tools. `main.ts` is the executable entry point.
 export {
+  assertListenAddress,
   assertLoopback,
   DEFAULT_HOST,
   DEFAULT_MAX_QUEUE,
@@ -7,7 +8,16 @@ export {
   isLoopback,
   loadConfig,
   type ServiceConfig,
+  type SignInConfig,
 } from './config.ts';
+export {createAuthorize, type Authorize, type User} from './auth/authorize.ts';
+export {deleteWorld, worldTotal} from './auth/delete.ts';
+export type {InvitationStore, NewInvitation} from './auth/invitations.ts';
+export {inviteCommand, requestInvitation} from './auth/operator.ts';
+export type {Session, SessionStore} from './auth/sessions.ts';
+export {DEVELOPMENT_CALLER, type Caller, type SignIn, type SignInOptions} from './auth/sign-in.ts';
+export {clientAddress} from './http/guards.ts';
+export {MemoryTombstoneStore, type Tombstone, type TombstoneStore} from './persistence/tombstones.ts';
 export {startService, type Service, type ServiceOptions} from './http/server.ts';
 export {parseJobRequest} from './http/jobs.ts';
 export {runJob} from './workers/handlers.ts';
