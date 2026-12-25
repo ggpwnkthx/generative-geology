@@ -6,7 +6,13 @@ The services here serve the hand-written slice. `digging.ts` has the places they
 nothing has to be refined and an edit takes milliseconds; tests that are about the slice's ground dig its
 tunnels.
 
-`revisions.test.ts` holds the read sets against what the core generates before and after a dig.
+`revisions.test.ts` holds the store to the rules by which an edit gives products new keys, and `edit-keys.test.ts`
+the index of a running service to what the core generates before and after a dig.
+
+`two-instances.test.ts` compares two service processes that share no data. `instance.ts` is what each of them is
+put through; its `export` and `compare` are what the CI job `two-instances` runs to compare x64 with ARM64, which
+one machine cannot. `player.ts` uses a service over HTTP alone.
+
 `edit-jobs.test.ts` is about edits that take long, and `generator.test.ts` about refinements.
 
 `limits.test.ts` tests the limits by themselves, on a clock the test moves. The same limits with several

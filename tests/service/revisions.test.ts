@@ -2,11 +2,11 @@
 //
 // These are the rules the acceptance items rest on — a product's revision is the newest edit among
 // the edited bricks and fluid bodies it reads, including its halo, and a dig gives new keys only
-// to the products that read what it changed — tested directly against the store, without HTTP.
+// to the products that read what it changed — tested directly against the store, without HTTP. That
+// the rules agree with what the core generates, for digs on the slice, is in edit-keys.test.ts.
 import {describe, expect, test} from 'bun:test';
 import {
   applyEdit,
-  brickIdToString,
   contentHash,
   DEV_PARAMETERS,
   DEV_SEED,
@@ -19,7 +19,6 @@ import {
   type BrickId,
   type DigOperation,
   type PatchId,
-  type VolumeEdits,
 } from '@planet/core';
 import {
   EDIT_SCHEMA_VERSION,
@@ -172,53 +171,6 @@ describe('product revisions', () => {
     expect(changed).not.toContain(identityText(brick(12)));
     expect(changed).not.toContain(identityText(brick(5)));
   });
-
-  test('the products whose content or halo changed get a new key, and no patch whose content did not', async () => {
-    // Checked against the products themselves, before and after a dig that opens the ground and
-    // lets the sea in: what the index says must be what the core generates.
-    const {state, digAll} = newWorld();
-    const context = volumeContext();
-    const hash = (identity: ProductIdentity, edits: VolumeEdits): string => {
-      if (identity.type === 'brick') return contentHash(encodeProduct(requestBrick(identity.id, ['material', 'density', 'fluid'], {...context, edits})));
-      if (identity.type === 'patch') return contentHash(encodeProduct(requestPatch(identity.id, ['height', 'material'], {...context, edits})));
-      throw new Error('nothing edits a feature set');
-    };
-    await digAll(OPENING);
-
-    // A block two bricks beyond the dug ones on every side.
-    const changed = new Set<string>();
-    const block: BrickId[] = [];
-    const [first] = digBricks(OPENING, DEV_PARAMETERS) as [BrickId];
-    for (let i = -2; i <= 3; i++) {
-      for (let j = -2; j <= 2; j++) {
-        for (let k = -2; k <= 2; k++) block.push({level: 0, i: first.i + i, j: first.j + j, k: first.k + k});
-      }
-    }
-    for (const id of block) {
-      if (hash({type: 'brick', id}, NO_EDITS) !== hash({type: 'brick', id}, state.edits)) changed.add(brickKey(id));
-    }
-    expect(changed.size).toBeGreaterThan(0);
-    // Which bricks a dig takes follows from the dig alone. One of these lies in the water above the
-    // seabed and has nothing to lose; it counts as dug all the same.
-    const taken = new Set([...changed, ...digBricks(OPENING, DEV_PARAMETERS).map(brickKey)]);
-    expect([taken.size, changed.size]).toEqual([2, 1]);
-    for (const id of block) {
-      const halo = bricksReadByBrick(id).some(read => taken.has(brickKey(read)));
-      expect([brickIdToString(id), productRevision(state, {type: 'brick', id}) !== null]).toEqual([brickIdToString(id), halo]);
-    }
-    for (const level of [0, 5, 14, 15, 16, 17]) {
-      const side = 2 ** level;
-      const [x, y] = [Math.floor((OPENED.x * side) / 2 ** 17), Math.floor((OPENED.y * side) / 2 ** 17)];
-      for (let dx = -2; dx <= 1; dx++) {
-        for (let dy = -2; dy <= 1; dy++) {
-          const id = {face: 0, level, x: x + dx, y: y + dy};
-          if (id.x < 0 || id.y < 0 || id.x >= side || id.y >= side) continue;
-          const differs = hash(patch(id), NO_EDITS) !== hash(patch(id), state.edits);
-          expect([identityText(patch(id)), productRevision(state, patch(id)) !== null]).toEqual([identityText(patch(id)), differs]);
-        }
-      }
-    }
-  }, 20_000);
 });
 
 describe('the edited state a product reads', () => {
