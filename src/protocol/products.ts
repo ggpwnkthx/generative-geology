@@ -26,7 +26,8 @@ import {isId} from './version.ts';
 /** What names a product, independent of the planet or world it belongs to. */
 export type ProductRef =
   | {readonly type: 'patch'; readonly id: PatchId; readonly channels: readonly Channel[]}
-  | {readonly type: 'brick'; readonly id: BrickId; readonly channels: readonly Channel[]};
+  | {readonly type: 'brick'; readonly id: BrickId; readonly channels: readonly Channel[]}
+  | {readonly type: 'features'; readonly id: PatchId; readonly channels: readonly Channel[]};
 
 /**
  * A product without its channels: what the edited-product index is keyed by.
@@ -38,27 +39,35 @@ export type ProductRef =
  */
 export type ProductIdentity =
   | {readonly type: 'patch'; readonly id: PatchId}
-  | {readonly type: 'brick'; readonly id: BrickId};
+  | {readonly type: 'brick'; readonly id: BrickId}
+  | {readonly type: 'features'; readonly id: PatchId};
+
+/** A type and an ID that belong together. The parsers and the products only ever pair them so. */
+function identity(type: ProductType, id: PatchId | BrickId): ProductIdentity {
+  return type === 'brick' ? {type, id: id as BrickId} : {type, id: id as PatchId};
+}
+
+function reference(type: ProductType, id: PatchId | BrickId, channels: readonly Channel[]): ProductRef {
+  return type === 'brick' ? {type, id: id as BrickId, channels} : {type, id: id as PatchId, channels};
+}
 
 /** The identity of a reference. */
 export function identityOf(ref: ProductRef): ProductIdentity {
-  return ref.type === 'patch' ? {type: 'patch', id: ref.id} : {type: 'brick', id: ref.id};
+  return identity(ref.type, ref.id);
 }
 
 /** The reference of an identity and a channel list, with the channels in canonical order. */
-export function refOf(identity: ProductIdentity, channels: readonly Channel[]): ProductRef {
-  const canonical = canonicalChannels(identity.type, channels);
+export function refOf({type, id}: ProductIdentity, channels: readonly Channel[]): ProductRef {
+  const canonical = canonicalChannels(type, channels);
   if (canonical === null) {
-    throw new Error(`channels ${channels.join('+')} are not a valid subset for a ${identity.type}`);
+    throw new Error(`channels ${channels.join('+')} are not a valid subset for a ${type}`);
   }
-  return identity.type === 'patch'
-    ? {type: 'patch', id: identity.id, channels: canonical}
-    : {type: 'brick', id: identity.id, channels: canonical};
+  return reference(type, id, canonical);
 }
 
 /** The text that names an identity: `<type>:<id>`. */
-export function identityText(identity: ProductIdentity): string {
-  return `${identity.type}:${idText(identity.type, identity.id)}`;
+export function identityText({type, id}: ProductIdentity): string {
+  return `${type}:${idText(type, id)}`;
 }
 
 /** Parses the text form of an identity, or null when it is not canonical. */
@@ -70,7 +79,7 @@ export function parseIdentityText(text: string): ProductIdentity | null {
   if (type === undefined || id === undefined || !isProductType(type)) return null;
   const parsedId = parseId(type, id);
   if (parsedId === null) return null;
-  return type === 'patch' ? {type, id: parsedId as PatchId} : {type, id: parsedId as BrickId};
+  return identity(type, parsedId);
 }
 
 /** True when two identities name the same product. */
@@ -92,7 +101,7 @@ export function parseProductIdentity(value: unknown): ProductIdentity | null {
   const id = record['id'];
   if (typeof id !== 'object' || id === null || Array.isArray(id)) return null;
   const fields = id as Record<string, unknown>;
-  if (type === 'patch') {
+  if (type !== 'brick') {
     const {face, level, x, y} = fields;
     if (!isUnsigned32(face) || !isUnsigned32(level) || !isUnsigned32(x) || !isUnsigned32(y)) return null;
     return {type, id: {face, level, x, y}};
@@ -146,7 +155,7 @@ function canonicalChannels(type: ProductType, channels: readonly Channel[]): Cha
 }
 
 function idText(type: ProductType, id: PatchId | BrickId): string {
-  if (type === 'patch') {
+  if (type !== 'brick') {
     const patch = id as PatchId;
     return `${patch.face}.${patch.level}.${patch.x}.${patch.y}`;
   }
@@ -157,7 +166,7 @@ function idText(type: ProductType, id: PatchId | BrickId): string {
 function parseId(type: ProductType, text: string): PatchId | BrickId | null {
   const parts = text.split('.');
   if (parts.length !== 4) return null;
-  if (type === 'patch') {
+  if (type !== 'brick') {
     const face = parseUnsigned(parts[0]!);
     const level = parseUnsigned(parts[1]!);
     const x = parseUnsigned(parts[2]!);
@@ -179,9 +188,7 @@ export function productRef(product: Product): ProductRef {
   if (channels === null) {
     throw new Error(`product ${product.type} has a channel list that is not a valid subset: ${product.channels.join('+')}`);
   }
-  return product.type === 'patch'
-    ? {type: 'patch', id: product.id, channels}
-    : {type: 'brick', id: product.id, channels};
+  return reference(product.type, product.id, channels);
 }
 
 /** The text that names a reference: `<type>:<id>:<channels>`. */
@@ -206,9 +213,7 @@ export function parseRefText(text: string): ProductRef | null {
   if (names.some(name => !isChannel(name))) return null;
   const canonical = canonicalChannels(type, names as Channel[]);
   if (canonical === null || canonical.join('+') !== channels) return null;
-  return type === 'patch'
-    ? {type, id: parsedId as PatchId, channels: canonical}
-    : {type, id: parsedId as BrickId, channels: canonical};
+  return reference(type, parsedId, canonical);
 }
 
 /** True when two references name the same product. */

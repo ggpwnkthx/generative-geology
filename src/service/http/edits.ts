@@ -30,6 +30,8 @@ import {fetchProduct} from './limits.ts';
 const REBUILT_CHANNELS: Record<ProductIdentity['type'], readonly Channel[]> = {
   patch: ['height', 'material'],
   brick: ['material', 'density', 'fluid'],
+  // Never rebuilt: no edit changes a feature set.
+  features: ['features'],
 };
 
 /**

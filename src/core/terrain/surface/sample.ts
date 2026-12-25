@@ -108,7 +108,17 @@ export function requestPatch(id: PatchId, channels: readonly Channel[], context:
   assertPatchId(id);
   const quads = context.planet.parameters.patchQuads;
   const samples = sampleSurfaceLod(patchPoints(id, quads), id.level, channels, context);
-  return {type: 'patch', id, channels: PATCH_CHANNELS.filter(channel => channels.includes(channel)), quads, ...samples};
+  const edge = (direction: EdgeDirection): Float64Array => coarserEdgeHeights(id, direction, context);
+  const coarserEdges =
+    samples.height === null || id.level === 0 ? null : {e: edge('e'), n: edge('n'), w: edge('w'), s: edge('s')};
+  return {
+    type: 'patch',
+    id,
+    channels: PATCH_CHANNELS.filter(channel => channels.includes(channel)),
+    quads,
+    coarserEdges,
+    ...samples,
+  };
 }
 
 /**

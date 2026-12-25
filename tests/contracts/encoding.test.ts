@@ -18,6 +18,7 @@ import {
   encodeUtf8,
   hashProduct,
   type BrickProduct,
+  type FeatureSetProduct,
   type PatchProduct,
   type Product,
 } from '@planet/core';
@@ -26,14 +27,17 @@ function patch(overrides: Partial<PatchProduct> = {}): PatchProduct {
   const quads = overrides.quads ?? 2;
   const samples = (quads + 1) * (quads + 1);
   const channels = overrides.channels ?? ['height', 'material'];
+  const id = overrides.id ?? {face: 0, level: 3, x: 5, y: 6};
+  const edge = (salt: number): Float64Array => Float64Array.from({length: quads + 1}, (_unused, index) => index + salt / 4);
   return {
     type: 'patch',
-    id: overrides.id ?? {face: 0, level: 3, x: 5, y: 6},
+    id,
     channels,
     quads,
     height: channels.includes('height')
       ? Float64Array.from({length: samples}, (_unused, index) => index * 0.5 - 3)
       : null,
+    coarserEdges: channels.includes('height') && id.level > 0 ? {e: edge(1), n: edge(2), w: edge(3), s: edge(4)} : null,
     material: channels.includes('material') ? Uint8Array.from({length: samples}, (_unused, index) => index % 7) : null,
   };
 }
@@ -52,6 +56,28 @@ function brick(overrides: Partial<BrickProduct> = {}): BrickProduct {
       : null,
     material: channels.includes('material') ? Uint8Array.from({length: voxels}, (_unused, index) => index % 3) : null,
     fluid: channels.includes('fluid') ? Uint8Array.from({length: voxels}, (_unused, index) => index % 2) : null,
+  };
+}
+
+function featureSet(): FeatureSetProduct {
+  const point = {x: 1, y: -2.5, z: 0, radiusMeters: 3};
+  return {
+    type: 'features',
+    id: {face: 1, level: 9, x: 7, y: 8},
+    channels: ['features'],
+    features: [
+      {
+        id: 'first',
+        type: 'fault',
+        step: 20,
+        ordinal: 0,
+        pieces: [
+          {crust: 2, lowMeters: -Infinity, highMeters: Infinity, points: [point, {...point, x: 9}]},
+          {crust: 3, lowMeters: -4, highMeters: 5, points: [point]},
+        ],
+      },
+      {id: 'second', type: 'cavity', step: 118, ordinal: 1, pieces: []},
+    ],
   };
 }
 
@@ -200,6 +226,9 @@ describe('product encoding', () => {
     ['a patch with both channels', patch()],
     ['a patch with one channel', patch({channels: ['height']})],
     ['a patch with only material', patch({channels: ['material']})],
+    ['a patch of level 0, which has no coarser neighbour', patch({id: {face: 0, level: 0, x: 0, y: 0}})],
+    ['a feature set', featureSet()],
+    ['a feature set without features', {...featureSet(), features: []}],
     ['a brick with every channel', brick()],
     ['a brick with only density', brick({channels: ['density']})],
     ['a brick with only material', brick({channels: ['material']})],
@@ -221,14 +250,17 @@ describe('product encoding', () => {
     const bytes = encodeProduct(patch({quads: 1, id: {face: 2, level: 3, x: 4, y: 5}, channels: ['height']}));
     // magic, type code, encoding version, then face, level, x, y, quads and the channel mask.
     expect([...bytes.subarray(0, 2)]).toEqual([0x50, 1]);
-    expect([...bytes.subarray(2, 6)]).toEqual([1, 0, 0, 0]);
+    expect([...bytes.subarray(2, 6)]).toEqual([2, 0, 0, 0]);
     expect([...bytes.subarray(6, 10)]).toEqual([2, 0, 0, 0]);
     expect([...bytes.subarray(10, 14)]).toEqual([3, 0, 0, 0]);
     expect([...bytes.subarray(14, 18)]).toEqual([4, 0, 0, 0]);
     expect([...bytes.subarray(18, 22)]).toEqual([5, 0, 0, 0]);
     expect([...bytes.subarray(22, 26)]).toEqual([1, 0, 0, 0]);
     expect([...bytes.subarray(26, 30)]).toEqual([1, 0, 0, 0]); // the height bit only
-    expect(bytes.length).toBe(PAYLOAD_OFFSET + 4 * 8); // one quad per side: 2x2 samples
+    // One quad per side: 2x2 samples, then 2 for each of the four edges, east first.
+    expect(bytes.length).toBe(PAYLOAD_OFFSET + 4 * 8 + 4 * 2 * 8);
+    const values = new DataView(bytes.buffer, PAYLOAD_OFFSET + 4 * 8);
+    expect([0, 2, 4, 6].map(at => values.getFloat64(at * 8, true))).toEqual([0.25, 0.5, 0.75, 1]);
   });
 
   test('a brick encodes its signed lattice coordinates', () => {
@@ -277,7 +309,21 @@ describe('product encoding', () => {
     expect(() => encodeProduct(empty)).toThrow(/at least one channel/);
   });
 
+  test('a patch has its coarser neighbours’ edges exactly when it has heights and a coarser level', () => {
+    const edges = patch().coarserEdges!;
+    const refused = [
+      {...patch(), coarserEdges: null},
+      {...patch({channels: ['material']}), coarserEdges: edges},
+      {...patch({id: {face: 0, level: 0, x: 0, y: 0}}), coarserEdges: edges},
+      {...patch(), coarserEdges: {...edges, w: Float64Array.of(1)}},
+      {...patch(), coarserEdges: {...edges, s: Float64Array.of(1, -0, 2)}},
+    ];
+    for (const product of refused) expect(() => encodeProduct(product)).toThrow(EncodingError);
+  });
+
   test('a channel belongs to one product type', () => {
+    expect(() => encodeProduct(patch({channels: ['features']}))).toThrow(/does not exist on this product type/);
+    expect(() => encodeProduct({...featureSet(), channels: ['material']})).toThrow(/does not exist on this product type/);
     expect(() => encodeProduct(patch({channels: ['density']}))).toThrow(/does not exist on this product type/);
     expect(() => encodeProduct(patch({channels: ['fluid']}))).toThrow(/does not exist on this product type/);
     expect(() => encodeProduct(brick({channels: ['height']}))).toThrow(/does not exist on this product type/);
@@ -291,6 +337,7 @@ describe('product encoding', () => {
       channels: ['height'],
       quads,
       height: null,
+      coarserEdges: null,
       material: null,
     });
     const emptyBrick = (edge: number): BrickProduct => ({
@@ -316,7 +363,8 @@ describe('product encoding', () => {
 });
 
 describe('product decoding', () => {
-  const encoded = (): Uint8Array => encodeProduct(patch({quads: 1, channels: ['height']}));
+  const encoded = (): Uint8Array =>
+    encodeProduct(patch({quads: 1, channels: ['height'], id: {face: 0, level: 3, x: 5, y: 6}}));
 
   test('refuses bytes that are not a product', () => {
     expect(() => decodeProduct(Uint8Array.of(0x51, 1))).toThrow(/not a product/);
@@ -328,9 +376,12 @@ describe('product decoding', () => {
     unknownType[1] = 9;
     expect(() => decodeProduct(unknownType)).toThrow(/unknown product type code 9/);
 
-    const unknownVersion = encoded();
-    new DataView(unknownVersion.buffer).setUint32(2, 2, true);
-    expect(() => decodeProduct(unknownVersion)).toThrow(/encoding version 2/);
+    // The version before this one included: its patches have no edges.
+    for (const version of [0, 1, 3]) {
+      const otherVersion = encoded();
+      new DataView(otherVersion.buffer).setUint32(2, version, true);
+      expect(() => decodeProduct(otherVersion)).toThrow(new RegExp(`encoding version ${version}`));
+    }
   });
 
   test('refuses a channel mask it does not define', () => {
@@ -355,6 +406,22 @@ describe('product decoding', () => {
     const zero = encoded();
     new DataView(zero.buffer).setUint32(22, 0, true);
     expect(() => decodeProduct(zero)).toThrow(/outside/);
+  });
+
+  test('refuses a feature type it does not know and a count the input cannot hold', () => {
+    const at = 26; // magic, type, version, four identity fields and the mask; then the features
+    const countOffset = encodeProduct({...featureSet(), features: []}).length - 4;
+    expect(countOffset).toBe(at);
+    const tooMany = encodeProduct(featureSet());
+    new DataView(tooMany.buffer).setUint32(at, 4294967295, true);
+    expect(() => decodeProduct(tooMany)).toThrow(/does not fit/);
+    const unknown = encodeProduct(featureSet());
+    unknown[at + 4 + 4 + 'first'.length] = 200;
+    expect(() => decodeProduct(unknown)).toThrow(/unknown feature type code 200/);
+    const bytes = encodeProduct(featureSet());
+    for (let length = 0; length < bytes.length; length++) {
+      expect(() => decodeProduct(bytes.subarray(0, length))).toThrow(DecodingError);
+    }
   });
 
   test('refuses NaN and negative zero in the payload', () => {
@@ -400,8 +467,9 @@ describe('the content hash', () => {
       channels: ['height'],
       quads: 1,
       height: Float64Array.of(0, 1, -1, 0.5),
+      coarserEdges: null,
       material: null,
     };
-    expect(hashProduct(fixture)).toBe('6f9f31c331c62e284e5d7a17885e4c3efbc7ebabd48edb645726ae086ed839de');
+    expect(hashProduct(fixture)).toBe('c20eab6436c1465324f6c9be7911deda7e350e2c58fc66c4d79b65895f417e89');
   });
 });
