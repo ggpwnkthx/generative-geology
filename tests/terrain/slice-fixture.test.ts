@@ -2,10 +2,15 @@
 // consistently. The core only reads it: whether caves and veins come out of the deposit code
 // right is for the volume's tests.
 import {describe, expect, test} from 'bun:test';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {
   MATERIAL_NAMES,
+  RELEASE_PARAMETERS,
   SnapshotError,
+  cavityBricks,
   cellAt,
+  cellBounds,
   depositId,
   faultOffset,
   featureIdFromString,
@@ -13,6 +18,8 @@ import {
   openPlanet,
   pointDirection,
   readSnapshot,
+  requestBrick,
+  requestPatch,
   riverInfluence,
   rockAt,
   sampleSurfaceBatch,
@@ -23,7 +30,8 @@ import {
   type Vec3,
 } from '@planet/core';
 import {SLICE_DATA, SLICE_DESCRIPTOR, SLICE_DRAINAGE, SLICE_SNAPSHOT, SLICE_TUNNELS} from '../fixtures/slice/index.ts';
-import {place, sliceContext} from '../fixtures/slice/places.ts';
+import {volumeContext} from '../fixtures/slice/digging.ts';
+import {LOWLAND, UPLAND, place, sliceContext} from '../fixtures/slice/places.ts';
 import {RADIUS, angleBetween} from '../partition/helpers.ts';
 
 const context = sliceContext();
@@ -260,4 +268,49 @@ describe('snapshot data', () => {
       expect(open).toThrow(message);
     });
   }
+});
+
+describe('the profile and the cost', () => {
+  test('the dev parameters are the ones of the profiles table in docs/numbers.md', () => {
+    const text = readFileSync(resolve(import.meta.dir, '../../docs/numbers.md'), 'utf8');
+    const table = text.slice(text.indexOf('## Profiles'), text.indexOf('## Derived constraints'));
+    const rows = new Map(table.split('\n').filter(line => line.startsWith('|')).map(line => {
+      const cells = line.split('|').map(cell => cell.trim());
+      return [cells[1]!, {release: cells[2]!, dev: cells[4]!}] as const;
+    }));
+    const amount = (cell: string): number => Number(/[\d.,]+/.exec(cell)![0].replaceAll(',', ''));
+    const fields = [
+      ['Global samples per domain', 'globalSamplesPerDomain', 1],
+      ['Domain area', 'domainAreaKm2', 1],
+      ['Domain-tier spacing', 'domainSpacingMeters', 1_000],
+      ['Domain job samples', 'domainJobSamples', 1],
+      ['Sub-basin area', 'subBasinAreaKm2', 1],
+      ['Sub-basin spacing', 'subBasinSpacingMeters', 1],
+      ['Sub-basin job samples', 'subBasinJobSamples', 1],
+    ] as const;
+    for (const [row, field, unit] of fields) {
+      expect([row, parameters[field]]).toEqual([row, Math.round(amount(rows.get(row)!.dev) * unit)]);
+      expect([row, RELEASE_PARAMETERS[field]]).toEqual([row, Math.round(amount(rows.get(row)!.release) * unit)]);
+    }
+    expect(rows.get('Quantity')!.dev).toContain('60,000');
+    expect(parameters.globalSamples).toBe(60_000);
+    // The jobs have the release sizes, to the rounding of the table: refinement.test.ts counts them.
+    expect(Math.abs(parameters.domainJobSamples / RELEASE_PARAMETERS.domainJobSamples - 1)).toBeLessThan(0.05);
+    expect(parameters.subBasinJobSamples).toBe(RELEASE_PARAMETERS.subBasinJobSamples);
+  });
+
+  test('is generated from its files in seconds, on one thread', () => {
+    const started = performance.now();
+    const fresh = volumeContext();
+    const {domainCutOffLevel, subBasinCutOffLevel, finestPatchLevel} = parameters;
+    const levels = [domainCutOffLevel - 1, domainCutOffLevel, subBasinCutOffLevel - 1, subBasinCutOffLevel, finestPatchLevel];
+    const caves = place(0.86, 45.00055);
+    for (const level of levels) requestPatch(cellAt(caves, level), ['height', 'material'], fresh);
+    const bricks = cavityBricks(cellBounds(fresh.planet, cellAt(caves, parameters.formationCellLevel)), fresh.planet);
+    expect(bricks.length).toBeGreaterThan(50);
+    for (const id of bricks) requestBrick(id, ['material', 'density', 'fluid'], fresh);
+    // Both domains, and so every tier on both sides of their divide.
+    for (const id of [UPLAND, LOWLAND]) fresh.refinements.domain(id);
+    expect(performance.now() - started).toBeLessThan(15_000);
+  }, 30_000);
 });
