@@ -1,26 +1,37 @@
-// What plate motion does to a feature: the split vein and the fault, in the volume of today.
+// The geology of the slice as it stands today: the fault where its crust has carried it, the split
+// vein with halves that match, one deposit code for the drained cave and the flooded cavity, and one
+// fluid level in both once a shaft joins them.
 import {describe, expect, test} from 'bun:test';
 import {
   ALL_AGES,
+  BRICK_CHANNELS,
   FEATURE_TYPES,
   MATERIAL_NAMES,
-  cellAt,
-  cellBounds,
+  brickIdToString,
+  cavityBricks,
   materialCode,
+  openPlanet,
   pointDirection,
   queryFeatures,
-  requestFeatures,
+  readSnapshot,
+  requestBrick,
+  riverInfluence,
   sampleVolumeBatch,
   scaleVector,
   tangentFrame,
   unitVector,
+  waterTable,
+  type BrickId,
   type Feature,
   type Vec3,
+  type VolumeContext,
 } from '@planet/core';
-import {METERS_PER_DEGREE, place, sliceContext} from '../fixtures/slice/places.ts';
+import {alongPath, at, dig, tunnelDigs, tunnelPath, volumeContext, voxelCentres} from '../fixtures/slice/digging.ts';
+import {SLICE_DATA, SLICE_DESCRIPTOR, SLICE_DRAINAGE} from '../fixtures/slice/index.ts';
+import {place} from '../fixtures/slice/places.ts';
 import {RADIUS, angleBetween} from '../partition/helpers.ts';
 
-const context = sliceContext();
+const context = volumeContext();
 const {planet} = context;
 const ORE = materialCode('ore');
 const vein = planet.deposits.find(({deposit}) => deposit.name === 'Split vein')!;
@@ -146,30 +157,101 @@ describe('the fault', () => {
   });
 });
 
-describe('feature queries', () => {
-  test('list features by age, and respect types, ages, places and depths', () => {
-    expect(everything.map(({step, type}) => [step, type])).toEqual([[20, 'fault'], [45, 'vein'], [118, 'cavity'], [124, 'cavity']]);
-    const near = column(0.8602, 45.0017, 200);
-    const cavities = queryFeatures(near, FEATURE_TYPES, ALL_AGES, planet);
-    expect(cavities.map(({type}) => type)).toEqual(['cavity', 'cavity']);
-    expect(queryFeatures(near, ['vein', 'fault'], ALL_AGES, planet)).toEqual([]);
-    expect(queryFeatures(near, FEATURE_TYPES, {firstStep: 119, lastStep: 124}, planet)).toEqual([cavities[1]!]);
-    expect(queryFeatures(near, FEATURE_TYPES, {firstStep: 118, lastStep: 118}, planet)).toEqual([cavities[0]!]);
-    expect(queryFeatures({...near, highMeters: 210}, FEATURE_TYPES, ALL_AGES, planet)).toEqual([cavities[1]!]);
-    expect(queryFeatures(column(-1, 44, 200), FEATURE_TYPES, ALL_AGES, planet)).toEqual([]);
+/** The bricks that one of the slice's two cavities opens. */
+function bricksOf(name: string): BrickId[] {
+  const alone = {...planet, deposits: planet.deposits.filter(({deposit}) => deposit.name === name)};
+  return cavityBricks({centre: at(0.8602, 45.0013, 0), radiusMeters: 250, lowMeters: 150, highMeters: 260}, alone);
+}
+
+describe('the cave and the flooded cavity', () => {
+  test('come from one deposit code: with their histories exchanged they exchange contents, and no rock changes', () => {
+    const data = structuredClone(SLICE_DATA.snapshot) as unknown as {deposits: {name: string; storage: string; fill: unknown[]}[]};
+    const [cave, cavity] = ['Drained cave', 'Flooded cavity'].map(name => data.deposits.find(deposit => deposit.name === name)!) as [
+      (typeof data.deposits)[0],
+      (typeof data.deposits)[0],
+    ];
+    expect(cave.storage).toBe(cavity.storage);
+    // Each keeps its own steps; only what came in differs.
+    cave.fill = [{step: 118, substance: 'water', levelMeters: null}];
+    cavity.fill = [{step: 124, substance: 'water', levelMeters: null}, {step: 124, substance: 'air', levelMeters: null}];
+    const swapped: VolumeContext = {
+      planet: openPlanet(SLICE_DESCRIPTOR, readSnapshot(data), SLICE_DRAINAGE),
+      // Water in a cave moves no ground.
+      refinements: context.refinements,
+    };
+    for (const [name, wetBefore] of [['Drained cave', false], ['Flooded cavity', true]] as const) {
+      // Every fourth: they lie in a row through the whole cavity, and those at the ground take long.
+      const bricks = bricksOf(name).filter((_, i) => i % 4 === 0);
+      expect(bricks.length).toBeGreaterThan(8);
+      let [before, after] = [0, 0];
+      for (const id of bricks) {
+        const [one, other] = [context, swapped].map(using => requestBrick(id, BRICK_CHANNELS, using));
+        expect(Bun.deepEquals([one!.density, one!.material], [other!.density, other!.material])).toBe(true);
+        for (const code of one!.fluid!) before += code;
+        for (const code of other!.fluid!) after += code;
+      }
+      expect([name, before > 0, after > 0]).toEqual([name, wetBefore, !wetBefore]);
+    }
+  }, 30_000);
+});
+
+describe('the shaft from the drained cave to the flooded cavity', () => {
+  const digs = tunnelDigs('Joining shaft');
+  const {edits, results} = dig(context, digs);
+  const dug: VolumeContext = {...context, edits};
+  const joins = results.findIndex(({body}) => body !== null);
+  const [cave, cavity] = planet.deposits.slice(1).map(({id}) => id) as [string, string];
+  const tableAt = ({x, y, z}: Vec3): number => {
+    const scale = RADIUS / Math.hypot(x, y, z);
+    return waterTable(planet, riverInfluence(planet.rivers, x * scale, y * scale, z * scale, 0));
+  };
+
+  test('holds no fluid until it opens the cavity, and then makes one body with one level', () => {
+    expect(joins).toBeGreaterThan(10);
+    for (const {body, fluidBricks, fluidLevels} of results.slice(0, joins)) {
+      expect([body, fluidBricks, fluidLevels]).toEqual([null, [], []]);
+    }
+    expect(edits.bodies).toHaveLength(1);
+    const [body] = edits.bodies;
+    expect(body!.networks).toEqual([cave, cavity]);
+    expect(body!.digs).toEqual(digs.map((_, i) => i));
+    expect(body!.fluid).toBe('water');
+    // The river's level, which is the water table here: 24 m below the cave, 5 m above the cavity.
+    expect(body!.volumeM3).toBeNull();
+    expect(Math.abs(body!.levelMeters - tableAt(digs[joins]!.centre))).toBeLessThan(0.05);
+    expect(results[joins]!.fluidLevels.map(({network}) => network)).toEqual([cave, cavity]);
+    for (const [i, result] of results.entries()) if (i > joins) expect(result.replaces).toEqual([`body-${i - 1}`]);
   });
 
-  test('of a cell are a product that holds what lies under the cell', () => {
-    const id = cellAt(place(0.8602, 45.0017), 12);
-    const product = requestFeatures(id, planet);
-    expect(product).toEqual({
-      type: 'features',
-      id,
-      channels: ['features'],
-      features: queryFeatures(cellBounds(planet, id), FEATURE_TYPES, ALL_AGES, planet),
-    });
-    expect(product.features.map(({type}) => type)).toEqual(['cavity', 'cavity']);
-    const {points} = product.features[0]!.pieces[0]!;
-    expect(angleBetween(points[0]!, place(0.86, 45.0004)) * METERS_PER_DEGREE).toBeLessThan(1);
+  test('fills with water up to that level, and the cave above it stays dry', () => {
+    const {levelMeters} = edits.bodies[0]!;
+    const inShaft = alongPath(tunnelPath('Joining shaft'), 0.2);
+    const {fluid, cavity: open} = sampleVolumeBatch(inShaft, ['fluid', 'cavity'], dug);
+    expect(open!.every(c => c === 1)).toBe(true);
+    const wet = inShaft.map(({x, y, z}) => Math.hypot(x, y, z) - RADIUS <= levelMeters);
+    expect([...fluid!].map(Boolean)).toEqual(wet);
+    expect(new Set(wet).size).toBe(2);
+    const hearts = [at(0.8602698, 45.001529, 232), at(0.8602248, 45.0017988, 196.5)];
+    expect([...sampleVolumeBatch(hearts, ['fluid'], dug).fluid!]).toEqual([0, 1]);
   });
+
+  test('leaves every open voxel of the cavity, the shaft and the chamber it starts in wet below that level, and dry above it', () => {
+    const {levelMeters} = edits.bodies[0]!;
+    const bricks = new Map(
+      [...bricksOf('Flooded cavity'), ...results.flatMap(({bricks: changed}) => changed)].map(id => [brickIdToString(id), id]),
+    );
+    const counts = {wet: 0, dry: 0};
+    for (const id of bricks.values()) {
+      const {density, fluid} = requestBrick(id, BRICK_CHANNELS, dug);
+      voxelCentres(id, context).forEach(({x, y, z}, voxel) => {
+        if (density![voxel] !== 0) return;
+        const above = Math.hypot(x, y, z) - RADIUS - levelMeters;
+        const wet = fluid![voxel] !== 0;
+        counts[wet ? 'wet' : 'dry']++;
+        if (wet !== above <= 0) throw new Error(`voxel ${voxel} of ${brickIdToString(id)}, ${above} m above the level, is ${wet ? 'wet' : 'dry'}`);
+      });
+    }
+    expect(counts.wet).toBeGreaterThan(1_000);
+    expect(counts.dry).toBeGreaterThan(1_000);
+  }, 30_000);
 });

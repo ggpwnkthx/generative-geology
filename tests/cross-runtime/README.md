@@ -25,7 +25,15 @@ bun  tests/cross-runtime/compare.ts --browsers out/cross-runtime-*/cross-runtime
 | `selftest` | The startup self-test's own hash, so a runtime whose kernel disagrees shows up here as well as in the self-test |
 | `encoding-vectors` | The canonical bytes and content hashes of products covering every type, every channel and extreme identity fields; both profiles' planetIds; and whether the encoder still refuses NaN and negative zero |
 | `partition-vectors` | Directions, face coordinates, owning cells (also a few ulps off), packed and text IDs, neighbours, bricks, normals, slopes and flow directions, over a grid on all six faces that includes every edge, corner and diagonal |
-| `slice-products` | Content hashes of patches, a feature set and bricks of the hand-written slice, before and after digging the shaft that joins its two cavities, and the level the water settles at |
+| `slice-patches` | Hashes of patches of the hand-written slice: both sides of each tier cut-off, read from the profile, the finest level, the shore and the seaward edge |
+| `slice-features` | Hashes of its feature sets: the two cavities, half of the split vein, the fault |
+| `slice-bricks` | Hashes of its bricks: the mouth of the cave, the shaft's place, the flooded cavity, ore |
+| `slice-dug` | The same bricks, and the patches the edge tunnel's portal opens, after digging it and the shaft that joins the two cavities |
+| `slice-water` | The level the water settles at after each of those digs, and how much each says it changed |
+
+The `slice-` rows are built in `slice.ts`, one hash for each product. `harness.ts --slice` prints those, which is
+how to find the product that differs when a row does. `slice-hashes.test.ts` compares them between Bun and Node
+on the local machine, and holds `compare.ts` to failing on each of the rows.
 
 The rows are built in `rows.ts`, which uses no platform API at all — not `process`, not
 `node:crypto`. That is what lets the browser leg report exactly the same rows: the browser leg

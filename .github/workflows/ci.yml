@@ -229,6 +229,54 @@ jobs:
           path: out
       - run: bun tests/cross-runtime/compare.ts --browsers out/cross-runtime-*/cross-runtime.json
 
+  # Milestone 3a: a service on x64 and one on ARM64 give identical hashes for the same world and edits,
+  # and share no generated data. Each leg starts the service as its own process, digs in a world of it
+  # over HTTP and writes down the hash of every product it was sent; the compare job below holds the
+  # two reports against each other. It needs an install, because the service imports the workspace.
+  two-instances:
+    name: two instances (${{ matrix.arch }})
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x64, runner: ubuntu-24.04}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - name: Run an instance
+        run: bun tests/service/instance.ts export out/instance.json
+      - name: Upload hashes
+        uses: actions/upload-artifact@v4
+        with:
+          name: two-instances-${{ matrix.arch }}
+          path: out/instance.json
+          retention-days: 30
+
+  # Fails when a product differs, when one report lacks a product or a leg is missing, and when a
+  # report comes from another architecture than its artifact is named for.
+  two-instances-compare:
+    name: two instances (compare)
+    needs: two-instances
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.5.0'
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: two-instances-*
+          path: out
+      - run: bun tests/service/instance.ts compare out/two-instances-*/instance.json
+
   # Sprint 01's workspace: the four gates from the definition of done, plus the numbers check and
   # the sprint demo, on both architectures.
   workspace:
