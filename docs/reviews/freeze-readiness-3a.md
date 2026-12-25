@@ -21,7 +21,7 @@ The owner is the project owner unless a sprint is named.
 
 | # | Decision | Recommendation | Who |
 |---|---|---|---|
-| 1 | What the service does with an edit it recorded, or that a player still holds, when the schema or protocol version has moved on | Look up the recorded outcome first; accept every schema version for at least the 30-day retry window; answer an unknown version with a status that keeps the edit | Owner, before sprint 10; the store is sprint 21 |
+| 1 | What the service does with an edit it recorded, or that a player still holds, when the schema or protocol version has moved on | **Decided and built**, see fault 1: look up the recorded outcome first; accept every schema version for at least the 30-day retry window; answer an unknown version with a status that keeps the edit, 426 | Done; the store is sprint 21 |
 | 2 | Is density written as f64 or as its 129 codes in one byte | One byte. The values are already whole 128ths | Owner, before sprint 10 |
 | 3 | Where the bounds of a patch's children travel: in the canonical bytes or beside them | Beside them, in the protocol, as sprint 11 has it. Then they do not touch the encoding, and the contract says so | Owner, with sprint 11 |
 | 4 | Which channels, feature types, families and codes are reserved now for sprints 15 to 19 | Reserve the assay channel and the known feature types, and say whether adding a code at the end is a new version | Owner, with sprints 15, 18 and 19 |
@@ -35,33 +35,44 @@ Worst first. None is reached by the slice as it is, and no existing test fails.
 
 ### 1. A deploy with a new edit schema or protocol version drops a player's unconfirmed digs
 
-`src/service/http/edits.ts:84` parses the request, and answers 400 for an unknown `protocolVersion` or
-`schemaVersion` (`src/protocol/edits.ts:140` and `:147`), before `:98` looks for a recorded outcome. The
-client's queue takes 400 as final (`REFUSED`, `src/client/edits/queue.ts:46`) and removes the edit with every
+**Corrected** after this review. What was found, at `91fb09d`:
+
+`src/service/http/edits.ts:84` parsed the request, and answered 400 for an unknown `protocolVersion` or
+`schemaVersion` (`src/protocol/edits.ts:140` and `:147`), before `:98` looked for a recorded outcome. The
+client's queue takes 400 as final (`REFUSED`, `src/client/edits/queue.ts:46`) and removed the edit with every
 edit chained after it.
 
 The plan says that the service looks up (worldId, editId) first, and that a client keeps an unconfirmed edit
 until its outcome arrives. It also says that unknown versions are rejected; it does not say how a retry
-differs. Two things go wrong:
+differs. Two things went wrong:
 
-- An edit that **was applied**, whose answer was lost, is reported to the player as refused.
-- Edits that never arrived are gone, though nothing was wrong with them.
+- An edit that **was applied**, whose answer was lost, was reported to the player as refused.
+- Edits that never arrived were gone, though nothing was wrong with them.
 
 *Reproduced* with the real service, transport and queue: three digs are queued, the first is applied and its
-answer lost, then the version in the requests is one the service does not know. All three are settled as
-`refused` and the queue is empty, while the world holds the first. It happens for `schemaVersion` and for
+answer lost, then the version in the requests is one the service does not know. All three were settled as
+`refused` and the queue was empty, while the world held the first. It happened for `schemaVersion` and for
 `protocolVersion`.
 
-To reproduce: in `tests/client/edit-queue-service.test.ts`, give `openPage` a network that passes only the first
-edit on and throws in place of its answer, fails the others, and from then on rewrites `schemaVersion` to 1 in
-every body. Queue three digs.
+The checks of a dig's size and reach (`editRefusal`, `:92`) also stood before the lookup. If a later build
+narrowed a limit, a retry of an edit applied under the old one was refused in the same way.
 
-A status other than 400 and 413, such as 426, already does the right thing in the client: the queue
-pauses as `blocked` and keeps the edits. That does not help an edit stored under the old schema once the page
-is reloaded; for that the service has to accept the old version.
+**What was done:**
 
-The checks of a dig's size and reach (`editRefusal`, `:92`) also stand before the lookup. If a later build
-narrows a limit, a retry of an edit applied under the old one is refused in the same way.
+- The service reads the two IDs, authorizes, and gives a recorded outcome before it reads anything else.
+  Neither the version, nor the operation, nor any limit of today but the request rate stands before that. A
+  user who may not reach the world gets the same 404 as before, whatever the request holds.
+- An edit without an outcome, of a version the service does not know, is answered with 426. 400 and 413 are
+  left for what no version could apply.
+- After a 426, or an answer in a protocol version it cannot read, the client's queue stops as `out-of-date` and
+  keeps every edit, over a reload too. It lets another tab send, and the overlay says that the page is out of date.
+- An edit stored under an old schema is sent in it by the new page. `src/protocol/edit-schemas.ts` holds the
+  accepted versions and what turns each into today's operation, and says what is due when version 3 comes.
+  There is only version 2 today.
+
+**Held by** `tests/client/edit-queue-service.test.ts` (the reproduction above, for both versions, and an edit
+of a made-up older schema), `tests/client/edit-queue.test.ts`, `tests/service/edits.test.ts`,
+`tests/auth/access.test.ts` and `tests/viewer/digging.test.ts`.
 
 ### 2. A cavity that a younger fault has lifted loses its water when it is dug into
 
@@ -118,7 +129,7 @@ is frozen without notice.
 | Cache keys | Form settled; what `planetId` covers is **open** | None |
 | IDs | Cells and bricks settled; IDs from history and drainage **open** | Cells and bricks only |
 | Revisions | Settled; no epoch has ever changed | None |
-| Edit schema | **Open**: decision 1 | None |
+| Edit schema | Decision 1 is built; old edits in the log **open** | None |
 
 ### Projection
 
@@ -256,16 +267,17 @@ ID on both sides of the rift.
 **Settled.** One operation, a dig: a sphere with its centre and radius in planet-fixed metres.
 `EDIT_SCHEMA_VERSION` is 2, validated, stored and returned.
 
-**Held by** `tests/contracts/protocol.test.ts` (unknown versions refused), `tests/service/edits.test.ts` and
+**Held by** `tests/contracts/protocol.test.ts` (versions told apart and read), `tests/service/edits.test.ts` and
 `tests/terrain/digging.test.ts`.
 
 **Open.**
 
-- **Decision 1**, and fault 1 behind it. No test sends a known edit ID with another version.
-- **An old version is refused everywhere, also on disk.** `src/service/persistence/world-file.ts:275` will not start the
+- Decision 1 is no longer open: see fault 1. It settles edits on their way, not those in the log.
+- **An old version is refused on disk.** `src/service/persistence/world-file.ts:275` will not start the
   service with an edit of a version it does not know, or a world of another generator (`:235`). Right while worlds are
   disposable; after the release a log must stay readable forever. Whether old edits are converted
-  or replayed by their own rules is not written.
+  or replayed by their own rules is not written. The log keeps an operation as converted, beside the version it
+  was sent in, so that version does not say which shape the saved operation has.
 - **An edit's result depends on more than its bytes.** Constants in the core decide whether it is refused and
   what it does: the least radius, `MAX_SPACE_VOXELS`, the density band, 32 bins per voxel in the volume
   table. They are part of the generator version and of no parameter. The contract should list them.
@@ -307,7 +319,7 @@ Every row changes hashes, saved worlds, or both.
 | ID widths and text | IDs are in products, saved bodies, keys and random owners | Write all of them down; reserve families |
 | Sub-basin numbers | They follow from refinement, which sprints 16 and 17 rewrite | State that they hold within one version only |
 | Revisions | In every world key, saved edit and event | State what a new epoch does to the sequence |
-| Edit schema | Old edits must be read for as long as worlds live, and stored ones for 30 days in browsers | Decision 1 |
+| Edit schema | Old edits must be read for as long as worlds live, and stored ones for 30 days in browsers | The second is built, with decision 1. Say how the log is read |
 | Results of an edit | Fluid levels are saved, so faults 2 and 4 become part of old worlds | Correct 2; decide 4 |
 | Snapshot format | Not one of the eight, yet event, feature and network IDs come from it. Format 1 has only faults, rifts, mineralizations and solutions, no history of river levels, and lets each piece of crust be rifted once | Name it as not frozen. Sprints 13 and 14 will replace it |
 | Drainage graph | Its domain IDs are in sub-basin and network IDs. Format 1 is written by hand | The same; sprint 14 |
@@ -326,7 +338,7 @@ the freeze should say so. "The IDs are frozen" otherwise reads as if their conte
 | Networks cut by a fault count as connected | Reproduced: fault 4. A repair splits a network into parts, which touches what a network ID means and what a body lists | **Decide before the freeze** whether a part needs a name |
 | No deposit cut by a younger fault in the slice | This is why faults 2, 3 and 4 went unseen: the slice's one fault, of step 20, is older than every deposit. The rock itself is right: `placeDeposit` moves the deposit with the fault. Everything that uses its links or its features is unproven | **Yes**, as a gap in the tests. One small snapshot with a younger fault closes it |
 | `queryFeatures` looks at everything | Cost only. Four features today; order and result do not depend on it. Sprint 15's index must give the same bytes | No. Fault 3 is separate |
-| 400 and 413 drop edits after a deploy | Reproduced: fault 1. It also happens for the protocol version, which the comment in `http/edits.ts` does not mention | **Yes** |
+| 400 and 413 drop edits after a deploy | Corrected: fault 1. It also happened for the protocol version | No longer |
 
 ## What 3a has not shown
 
