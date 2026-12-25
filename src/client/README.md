@@ -63,7 +63,7 @@ const queue = await EditQueue.open({
   onSettled: settlement => {},               // applied, rejected, refused or expired
   onStateChange: state => {},                // running, signed-out, other-user or blocked
 });
-await queue.enqueue({kind: 'dig', brick, reach: 1});
+await queue.enqueue({kind: 'dig', centre, radiusMeters: 2});
 if ((await unconfirmedEdits(storage, userId)) > 0) {
   // warn before signing out
 }

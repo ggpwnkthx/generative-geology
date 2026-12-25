@@ -1,7 +1,8 @@
 # Service
 
 The authoritative Bun generation service. It serves the protocol of sprint 03 — worlds, products,
-edits and the event stream — over HTTP, on a worker pool that generates every product.
+edits and the event stream — over HTTP, on a worker pool that calls the core for every product and
+every edit.
 
 ```
 bun run dev                    # from the repository root: the service and the viewer together
@@ -12,14 +13,35 @@ curl -X POST http://127.0.0.1:8787/worlds -H 'content-type: application/json' \
 curl -G http://127.0.0.1:8787/products --data-urlencode 'key=p:<planetId>:patch:0.2.0.0:height+material' \
   -H 'x-world-id: <worldId>'
 curl -X POST http://127.0.0.1:8787/edits -H 'content-type: application/json' \
-  -d '{"protocolVersion":"1","worldId":"<id>","editId":"e1","schemaVersion":1,
+  -d '{"protocolVersion":"1","worldId":"<id>","editId":"e1","schemaVersion":2,
        "predecessor":{"kind":"revision","revision":{"epoch":0,"sequence":0}},
-       "operation":{"kind":"dig","brick":{"level":0,"i":0,"j":0,"k":0},"reach":1}}'
+       "operation":{"kind":"dig","centre":{"x":5775524,"y":-1894652,"z":-1894652},"radiusMeters":4}}'
+curl 'http://127.0.0.1:8787/worlds/<worldId>/cavities?cell=0.12.0.0'
 curl -N 'http://127.0.0.1:8787/events?worldId=<worldId>'
 ```
 
 Configuration comes from the environment: `PGS_HOST`, `PGS_PORT`, `PGS_WORKERS`, `PGS_MAX_QUEUE`,
-and what the next section names.
+and what the next sections name.
+
+## The planet it serves
+
+| Variable | What it is |
+|---|---|
+| `PGS_PLANET_DATA` | A directory with a `snapshot.json` and a `drainage.json`. Worlds of the profile the snapshot names are on that planet, whatever their seed. `bun run dev` and `dev:service` name `tests/fixtures/slice`, the hand-written slice |
+| `PGS_WORLD_FILE` | A file the worlds are kept in between runs. Without it they last as long as the service runs |
+
+The planet is data, not code: it is read and checked once at startup, handed to the workers, and is not
+in the bundle. A world of a profile without data can be created, but its products, edits and cavities
+answer 501. That is not a 400, because the browser drops an edit for good after one of those. Making a
+planet from a seed is sprint 10's.
+
+The world file is for development and fixtures, not the durable store of sprints 21 and 22. It holds the
+worlds with their owners, the edits with what each changed, the fluid bodies, the rejections and the
+tombstones. The index is rebuilt from the edits, and products and refinements are generated again. It is
+written whole, under another name and then renamed, about a second after a change, at once before a
+deletion is answered, and when the service stops; so a crash can lose the last second. Everything in it
+is checked when it is read. If anything is wrong, or the planet data is not what the worlds were made
+with, the service does not start and leaves the file alone.
 
 ## Who may use it
 
@@ -59,7 +81,7 @@ the index or a cache, and a world that is missing, someone else's or deleted giv
 | `POST /auth/link/confirm` `{action, offer}` | Does it; 409 if the offer has changed since it was shown |
 | `POST /auth/link/cancel` | Forgets it |
 
-Accounts, sessions, invitations and tombstones are in memory until sprint 21: a restart loses them.
+Accounts, sessions and invitations are in memory until sprint 21: a restart loses them.
 
 ## Limits
 
@@ -72,11 +94,11 @@ from, anyone else's. Each value can be changed with a variable.
 | `CONCURRENT_JOBS` | 8 | Generation jobs at once |
 | `QUEUED_REQUESTS` | 128 | Requests waiting for one of those jobs |
 | `EDITS_IN_FLIGHT` | 8 | Edits awaiting an answer |
-| `EDIT_WORK_PER_SECOND`, `EDIT_WORK_BURST` | 14,000, 55,000 | Products the edits may change: `(2 × reach + 3)³` for a dig, 27 for each brick of a fluid body |
+| `EDIT_WORK_PER_SECOND`, `EDIT_WORK_BURST` | 160, 128 | Bricks the edits change, one to eight each |
 | `EDIT_BYTES` | 16,384 | The body of one edit |
 | `WORLD_CREATIONS` | 1 | World creations at once |
 | `WORLDS` | 5 | Worlds, with deleted ones that are not purged. Not limited without sign-in, unless it is set |
-| `STORED_BYTES` | 256,000,000 | An estimate of what is kept for the user's worlds: seeds, edits, and 64 bytes for each brick an edit changed |
+| `STORED_BYTES` | 256,000,000 | An estimate of what is kept for the user's worlds: seeds, edits, and 64 bytes for each brick and patch an edit changed |
 | `EGRESS_BYTES_PER_HOUR`, `EGRESS_BURST_BYTES` | 2 GB, 9 GB | Bytes of products, edit answers and events |
 | `LOGINS_PER_MINUTE`, `LOGIN_BURST` | 10, 20 | Sign-ins and links started from one address, or one IPv6 /64 |
 
@@ -85,8 +107,9 @@ starting points.
 
 - **What a refusal means.** 429 with `Retry-After`: nothing was done, no outcome was recorded, and the
   same request, with the same edit ID, may succeed later. 400 and 413 are only for an edit that can
-  never be applied — malformed, too large, reaching too far or off the brick lattice — because the
-  browser drops such an edit and all that follow it.
+  never be applied — malformed, too large, changing more than `maxEditReachBricks` bricks or off the
+  brick lattice — because the browser drops such an edit and all that follow it. What only the world as
+  it is forbids is not a refusal but an outcome, `rejected`, and is recorded.
 - **When they are asked.** The request rate comes right after the session, before anything is read or
   looked up, and is the same whichever world is named. Everything else comes after `authorize` and
   before generation.
@@ -95,6 +118,9 @@ starting points.
   else. Every further request of the user counts as waiting. A product in the cache needs no slot.
 - **Edits.** Once an edit is decided it is answered: its rebuilt products use the user's slots, in
   front of what else is waiting, and are never refused.
+- **Edit work.** Digging makes ten edits a second with eight in flight, each of at most 8 bricks: 80
+  bricks a second and 64 at once. The limits are twice that. The largest dig gives 64 bricks and up to a
+  dozen patches a new key, and all of them come with the answer.
 - **Egress.** The size of an answer is known only when it exists, so a request is let in while the
   budget is not used up, and what it goes over is owed. An open stream stays open. The small answers
   about worlds, and errors, are not counted; the request rate bounds them.
@@ -110,10 +136,47 @@ starting points.
 | `GET /worlds/:id` | The descriptor, the profile label and the head |
 | `DELETE /worlds/:id` | 204: the world is gone and its streams close; it still counts towards the owner's total |
 | `GET /worlds/:id/export` | The refusal: 403 for a `dev` world, 501 until sprint 21 |
-| `GET /products?key=…` | One product by key, with its content hash; a stale key answers 409 and the current one |
+| `GET /worlds/:id/cavities?cell=…` | The bricks natural cavities may open under a surface cell, `<face>.<level>.<x>.<y>`. With the edited bricks of the index these are all the bricks there is anything to see in |
+| `GET /products?key=…` | One patch, brick or feature set by key, with its content hash; a stale key answers 409 and the current one |
 | `POST /edits` | One edit: the outcome, the new revision, the index changes and the rebuilt products near it |
 | `GET /events?worldId=…` | One long-lived stream: the snapshot, then live updates, then keep-alives; the idle timeout does not apply to it |
 | `POST /jobs` | The placeholder checksum job the skeleton ran |
+
+## How things are generated
+
+- **Everything that takes time is a job in the pool**, edits included: `applyEdit` can take most of a
+  second, when a dig opens a large cavity. The thread that answers only decides what is asked for.
+- **Edits of one world are worked out one at a time**, in order. Those chained to one that is running
+  wait for it, however long it takes; other worlds do not. If the world is deleted meanwhile, what comes
+  of the edit is dropped.
+- **Refinements are jobs of their own.** A job that needs one that is missing says so, the missing ones
+  are made side by side, once for everybody who waits, and the job is sent again. They are kept up to
+  256 MiB, in memory the workers read without copying.
+- **A product's key and its cache entry differ.** The key changes with any edit in the brick or its
+  halo, for what is built from both. The bytes change only with an edit to the brick itself, and that is
+  what the cache goes by; so a dig generates one to eight bricks and not the 64 it re-keys.
+- **What a product reads.** A brick product: its brick and the 26 around it, rock and fluid. A patch: the
+  ground at its own samples, which only an opening changes. A feature set: no edit.
+- **Products are kept and sent compressed** with gzip; a brick of 320 kB takes 0.4 to 12 kB. The products
+  in the answer to an edit are too: `bytes` is the base64 of the gzip. The hash is of the plain bytes.
+
+Measured on 16 cores, with a new service each time:
+
+| Asked of the slice, cold | 15 workers | 3 workers |
+|---|---|---|
+| One level 17 patch, with the domain and the sub-basin it needs | 0.61 s | 0.64 s |
+| The patches around a place at every level, 3 × 3 each: 101 patches, 20 refinements | 2.0 s | 2.2 s |
+| All 122 bricks with caves | 1.7 s | 2.1 s |
+
+Digging at ten edits a second, from the request to the answer with every product it changed, 15 workers:
+
+| Digs | Half within | 95% within | Longest |
+|---|---|---|---|
+| The slice's edge tunnel, 72 | 12 ms | 0.8 s | 1.0 s |
+| Its joining shaft, 25, which opens a flooded cavity | 34 ms | 0.7 s | 0.8 s |
+| 60 as large as they can be | 61 ms | 0.2 s | 0.25 s |
+
+The long ones are the first in a place, which wait for its refinements, and those behind them.
 
 ## Layout
 
@@ -124,16 +187,16 @@ starting points.
 | `http/` | Routing, what is checked about every request, and one module per endpoint |
 | `auth/` | Sign-in, accounts, sessions, invitations, linking, and who may reach a world |
 | `limits/` | What each user, and each address before sign-in, may use |
-| `persistence/` | Tombstones, in memory until sprint 21 |
+| `planets.ts` | Reading the planet data |
+| `persistence/` | Tombstones, and the file worlds are kept in between runs, until sprint 21 |
 | `edits/` | The world store, the read sets that decide a product's revision, and the edited-product index |
-| `products/` | The placeholder generator, the bounded cache, the shared-job registry and the service that joins them |
+| `jobs/` | Generation: what a worker does for a product, an edit or a refinement, and the main thread's side of it with the refinement cache and the shared-job registry |
+| `products/` | The bounded product cache, and the service that joins it with the jobs |
 | `events/` | The hub that carries world and job changes to open streams |
-| `workers/` | The pool, the worker body, the job handlers and the messages between them |
+| `workers/` | The pool, the worker's entry, and the messages between them. The entry stays where the bundler looks for it |
 
 `edits/` is in memory on purpose: the key algebra is exercised before it is frozen, and sprints 20
-and 21 replace the store, not the semantics. The read sets in `edits/dependencies.ts` are the
-placeholder geometry of this sprint; sprint 04 replaces that file with the real quadtree and brick
-lattice, and nothing above it changes.
+and 21 replace the store, not the semantics.
 
 Planned directories from BUILD_PLAN.md appear as their sprint lands:
 `metrics/` (23), `regions/` (25), `generators/` (10, 24).
