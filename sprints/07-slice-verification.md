@@ -84,10 +84,8 @@ the status here and in the index changes to complete, with the run's number.
 
 - **The CI run**, as above.
 - **The contracts are not ready to freeze.** The review lists seven decisions to take before sprint 10.
-- **Five faults found by the review**, none of them reached by the slice. An unconfirmed edit is dropped when the edit
-  schema or protocol version changes; cavities that a younger fault has moved hold water at the wrong level,
-  are listed at the wrong height, and stay one space when cut in two; a network's ID is not checked against its place.
-- **No deposit in the slice is cut by a younger fault**, so no test covers that.
+- **Seven faults, found by the review and while correcting it**, none of them reached by the slice. Five are corrected. Two
+  are sprint 19's: a cavity cut in two by a younger fault still counts as one space, and hardened minerals do not move with one.
 - **A `release` domain has not been made.** Its size and cut-offs are sprint 14's.
 - **Frame time and refinement are estimates**, on x64 and without a real graphics card. Streaming misses its 4 ms and
   digging the 50 ms on the main thread already. Sprints 11, 12 and 17.

@@ -1,6 +1,7 @@
 // The water table.
 import type {Planet} from '../terrain/planet.ts';
-import type {RiverInfluence} from './river.ts';
+import type {Vec3} from '../partition/geometry.ts';
+import {piecesNear, type RiverInfluence} from './river.ts';
 
 /**
  * The elevation up to which rock is saturated and up to which water stands in an open space that
@@ -17,4 +18,15 @@ export function waterTable(planet: Planet, river: RiverInfluence | null): number
   if (river === null) return sea;
   const level = river.bedMeters + river.depthMeters;
   return level > sea ? level : sea;
+}
+
+/** The highest the water table may stand within `within` metres of a place at the planet's radius. */
+export function highestWaterTable(planet: Planet, at: Vec3, within: number): number {
+  let highest = planet.snapshot.seaLevelMeters;
+  for (const {from, to} of piecesNear(planet.rivers, at, within, 0)) {
+    for (const {bedMeters, depthMeters} of [from, to]) {
+      if (bedMeters + depthMeters > highest) highest = bedMeters + depthMeters;
+    }
+  }
+  return highest;
 }

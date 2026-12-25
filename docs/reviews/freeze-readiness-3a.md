@@ -15,6 +15,11 @@ This review read the code against `BUILD_PLAN.md`, `sprints/10-contract-freeze.m
 `docs/contracts/partition.md`. What it calls *reproduced* was run on one x64 machine with throwaway
 scripts, which are not in the repository. No code was changed.
 
+**Since the review,** faults 1, 2, 3 and 5 are corrected and fault 4 is written down as a known limit; each says so
+below, with the test that holds it. The slice kept every hash. Correcting them brought up two more: 6, corrected, and 7, which
+sprint 19 corrects.
+The rest of the text describes the code as reviewed, except where it says otherwise.
+
 ## Decisions needed before sprint 10
 
 The owner is the project owner unless a sprint is named.
@@ -31,7 +36,8 @@ The owner is the project owner unless a sprint is named.
 
 ## Faults found
 
-Worst first. None is reached by the slice as it is, and no existing test fails.
+Worst first. None is reached by the slice as it is, and no test failed when they were found. The tests named below run on
+`tests/fixtures/slice/faulted.ts`, the slice with one more fault, younger than every deposit.
 
 ### 1. A deploy with a new edit schema or protocol version drops a player's unconfirmed digs
 
@@ -76,6 +82,12 @@ of a made-up older schema), `tests/client/edit-queue.test.ts`, `tests/service/ed
 
 ### 2. A cavity that a younger fault has lifted loses its water when it is dug into
 
+**Corrected.** `tableLevel` reads the links only while they are exact. Once a younger fault, a rift or hardened minerals have
+changed the cavity, its open voxels decide. *Held by* `tests/deposits/faulted.test.ts`: "keeps its water when it is dug
+into", and "whose floor minerals have raised over the water table" for the same mistake without a fault. The other
+uses of the widened links only search: `dry` in `changedFluid` passes over what cannot have changed, and `cavityBricks`
+lists bricks that may be open. Both stay right when the links are too wide. `connected.ts` had a fault of its own, number 6.
+
 `src/core/deposits/place.ts:76` widens a deposit's links downward and upward by the throw of every younger
 fault, because they are made for searching. `tableLevel` in `src/core/terrain/volume/apply.ts:76` takes that
 lower end as the real bottom of the cavity, and decides that the cavity reaches the water table.
@@ -91,6 +103,12 @@ The level is stored with the world, so a correction after the freeze changes sav
 
 ### 3. `queryFeatures` looks for a faulted deposit at the wrong heights
 
+**Corrected.** Points, `lowMeters` and `highMeters` are those of today, and a piece is split where a younger fault crosses it.
+*Held by* `tests/deposits/faulted.test.ts`, "features of deposits a younger fault has moved": the query finds each cavity
+at every place inside its shape, on both sides, and not where it was before. "A passage that crosses a bent fault twice" holds
+the harder case, and three hashes hold the slice's own bytes. Still so: where a fault passes beside a piece's line, through
+the wall alone, the wall beyond it has no piece of its own, though the query finds the feature there.
+
 `src/core/deposits/features.ts:149` gives a deposit's pieces the elevations at which it formed, plus uplift.
 It leaves out younger faults, which `place.ts:76` allows for.
 
@@ -103,6 +121,9 @@ A feature set of a surface cell holds every depth, so the feature is still in it
 
 ### 4. A cavity that a fault has cut in two still counts as one space
 
+**Known limit, not corrected.** Sprint 19 owns it. It is stated in `src/core/terrain/volume/connected.ts`, in `src/core/README.md`
+and in sprint 19's file. *Pinned by* `tests/deposits/faulted.test.ts`, the test whose name starts with "PROVISIONAL".
+
 `src/core/terrain/volume/connected.ts:97` adds a whole network as soon as one dig opens any part of it. This is
 known and provisional.
 
@@ -112,11 +133,40 @@ become 0, with rock between the two. Number 2 plays no part, since the lower hal
 
 ### 5. A network's ID is not checked against where the network is
 
+**Corrected for domains; sub-basins are checked only on request.** `openPlanet` refuses a network whose domain does not exist or
+is not where its middle line lies. *Held by* `tests/terrain/slice-fixture.test.ts`, "refuses a network of a domain …". A
+sub-basin needs a refinement, so `assertNetworkSubBasins(planet, refinements)` is a function of its own, called by the
+tests alone ("the sub-basins that networks name").
+
+**What stays unchecked:** the sub-basin, whenever a planet is opened. It could not be refused there even at no cost. The seed
+shapes the ground, so sub-basins have other numbers under other seeds: the caves lie in 65 for the development seed and in
+62 for the seed `hello`. In every world with another seed the slice's network IDs can therefore name a wrong sub-basin,
+until sprint 19 makes the IDs in code. The walls of a passage are not checked either, only its middle line.
+
 `assertDeposits` in `src/core/snapshot/deposits.ts` takes `domain` and `subBasin` from the file as they are. The slice opens with
 its drained cave in domain 99, which does not exist, or in sub-basin 9999, or in the wrong domain; each gives a
 different network ID. *Reproduced* by changing `owner` in the snapshot. Only the slice's own IDs are
 tested (`tests/terrain/slice-fixture.test.ts`). Sprint 19 makes these IDs in code; until then, a wrong one
 is frozen without notice.
+
+### 6. A dig that reaches across a younger fault into a cavity did not open it
+
+Found while correcting number 2, and **corrected**. `opensInto` in `src/core/terrain/volume/connected.ts` asked for the distance to the
+cavity at the dig's centre, where the rock has moved with the centre's side of the fault. A dig of 3 m centred 1 m from the
+fault broke into the flooded half beyond it and got no fluid body, so it stayed dry beside standing water. A dig that a
+fault passes through is now decided voxel by voxel. *Held by* `tests/deposits/faulted.test.ts`, "a dig beside a fault that parts
+a flooded cavity". The same question at the edge of a **rift** is not corrected: no cavity of the slice is older than one.
+
+### 7. The levels in a fill history do not move with a younger fault
+
+Found while correcting number 2, and **left to sprint 19**, which owns that file. `presentFill` in `src/core/deposits/fill.ts` adds uplift to the level up to which
+something has filled a deposit, but not what younger faults did. *Reproduced* with `faultedSnapshot(THROUGH_CAVE)` and one more
+entry in the flooded cavity's history, calcite of step 124 up to 188.5 m: without the young fault there is calcite 3 m below the
+chamber's middle; with it, the same place, 40 m higher, is open and full of water, and the calcite is missing.
+
+It changes what bricks hold, so it touches canonical bytes. For what has hardened the answer is plain: it moves with the
+rock. For a fluid it is a decision, because a level that moves with the rock is no longer flat where the offset fades, and
+two levels where a fault cuts it. A level of null, which fills the shape, is not affected; every cavity of the slice has that.
 
 ## The eight contracts
 
@@ -242,7 +292,7 @@ ID on both sides of the rift.
   field has room for any.
 - **Families are three**: vein, intrusion and halo, 8 bits. Sprint 15 needs basins, folds and faults; whether a
   regional fault is an event or a feature is not decided.
-- A network ID assumes that a network stays inside one sub-basin, and nothing enforces it (fault 5).
+- A network ID assumes that a network stays inside one sub-basin. Opening a planet enforces the domain, not the sub-basin (fault 5).
 
 ### Revisions
 
@@ -320,7 +370,7 @@ Every row changes hashes, saved worlds, or both.
 | Sub-basin numbers | They follow from refinement, which sprints 16 and 17 rewrite | State that they hold within one version only |
 | Revisions | In every world key, saved edit and event | State what a new epoch does to the sequence |
 | Edit schema | Old edits must be read for as long as worlds live, and stored ones for 30 days in browsers | The second is built, with decision 1. Say how the log is read |
-| Results of an edit | Fluid levels are saved, so faults 2 and 4 become part of old worlds | Correct 2; decide 4 |
+| Results of an edit | Fluid levels are saved, so faults 2, 4 and 6 become part of old worlds | 2 and 6 are corrected; 4 is accepted until sprint 19 |
 | Snapshot format | Not one of the eight, yet event, feature and network IDs come from it. Format 1 has only faults, rifts, mineralizations and solutions, no history of river levels, and lets each piece of crust be rifted once | Name it as not frozen. Sprints 13 and 14 will replace it |
 | Drainage graph | Its domain IDs are in sub-basin and network IDs. Format 1 is written by hand | The same; sprint 14 |
 | Deposit descriptors | A network or feature ID and every ore and cave voxel follow from them. The shapes are two: sheets and passages | Name them as not frozen; sprints 18 and 19 |
@@ -335,9 +385,11 @@ the freeze should say so. "The IDs are frozen" otherwise reads as if their conte
 |---|---|---|
 | Water table (sprint 17) | Flat over a river's valley and a step to sea level at its edge (`src/core/drainage/water-table.ts`). A body's level comes from the first part that reaches the table, so a body across the step takes one side's level. The levels are saved, so sprint 17 changes edited worlds. Those are disposable until sprint 24 | No. The contract must not promise levels |
 | Water wins over lava (19) | One line in `applyEdit` (`apply.ts:413`): all lava in the space becomes water, and its volume counts as water. The slice has no lava, so **no test runs it**. The body has one `fluid` field; if the two are to meet as rock, sprint 19 needs an operation result that changes material far from the dig | No, but leave room in the edit result |
-| Networks cut by a fault count as connected | Reproduced: fault 4. A repair splits a network into parts, which touches what a network ID means and what a body lists | **Decide before the freeze** whether a part needs a name |
-| No deposit cut by a younger fault in the slice | This is why faults 2, 3 and 4 went unseen: the slice's one fault, of step 20, is older than every deposit. The rock itself is right: `placeDeposit` moves the deposit with the fault. Everything that uses its links or its features is unproven | **Yes**, as a gap in the tests. One small snapshot with a younger fault closes it |
-| `queryFeatures` looks at everything | Cost only. Four features today; order and result do not depend on it. Sprint 15's index must give the same bytes | No. Fault 3 is separate |
+| Networks cut by a fault count as connected | Fault 4, accepted in writing until sprint 19 and pinned by a test. A repair splits a network into parts, which touches what a network ID means and what a body lists | No, as a known limit. The contract must not promise that a network is one space, and should leave room for naming its parts |
+| No deposit cut by a younger fault in the slice | **Closed.** The hand-written slice still has none, but `tests/fixtures/slice/faulted.ts` adds one that cuts the vein and the drained cave and lifts the flooded cavity, or cuts the flooded cavity. Shapes, links, features and water are tested on it. The cross-runtime harness does not run it | No |
+| Levels in a fill history ignore younger faults | Fault 7: hardened minerals stay behind when a fault moves the rock. No deposit of the slice has such a level | No. How a deposit is filled is not among the frozen contracts. Sprint 19, which owns `fill.ts`, corrects it: hardened minerals move with the rock |
+| Sub-basins that network IDs name | Fault 5: right for the development seed only, and not checked when a planet is opened. Worlds are disposable until sprint 24 | No. The contract must say that these IDs are not frozen before sprint 19 |
+| `queryFeatures` looks at everything | Cost only. Four features today; order and result do not depend on it. Sprint 15's index must give the same bytes | No. Fault 3 was separate and is corrected |
 | 400 and 413 drop edits after a deploy | Corrected: fault 1. It also happened for the protocol version | No longer |
 
 ## What 3a has not shown
@@ -354,7 +406,7 @@ the freeze should say so. "The IDs are frozen" otherwise reads as if their conte
 
 1. Get a CI run over the slice, with ARM64 and the browsers.
 2. Take decisions 1 to 7.
-3. Correct faults 1, 2 and 3, and add a snapshot in which a younger fault cuts a cavity and a vein.
-4. Settle fault 4: accept it in writing until sprint 19, or name the parts of a network.
+3. ~~Correct faults 1, 2 and 3~~: done, with 5 and 6, and the snapshot with a younger fault exists. Fault 7 is sprint 19's.
+4. ~~Settle fault 4~~: accepted in writing until sprint 19.
 5. Write the seven missing documents. Name the snapshot, the drainage graph and the deposit descriptors as not frozen.
 6. Finish sprint 09. The contracts freeze only after both halves of the slice pass.

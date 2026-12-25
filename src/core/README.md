@@ -87,6 +87,17 @@ A deposit is never moved. A place of today is carried back to the crust and step
 up there. A vein a rift has split is therefore one deposit with one ID, whose halves match. `host` names the rock it
 formed in; it does not clip the shape.
 
+**Younger faults** move a deposit with its rock. `PlacedDeposit.at` is the one answer to where it is. Its `links` are for
+searching: they reach as far up and down as younger faults may have moved any place along them, and `linkReaches` narrows
+that to what the faults did around the place asked about. Only while `linksExact` is true may anything read an answer from them.
+Features follow the faults: a piece that one crosses is split there, and its points and elevations are those of today.
+Where a fault passes beside a piece's line, through the wall alone, the part of the wall beyond it has no piece of its own;
+`queryFeatures` finds the feature there all the same.
+
+**Network IDs** name a domain and a sub-basin. `openPlanet` refuses a network that is not in the domain it names. It does
+not look at the sub-basin: that needs a refinement, and sub-basins are numbered differently under every seed, while the
+slice's file names one number. `assertNetworkSubBasins(planet, refinements)` checks it where a caller asks for it.
+
 | Function | Gives |
 |---|---|
 | `queryFeatures(bounds, types, ageRange, planet)` | Faults and deposits that reach a column of ground, in order of age. Ages are steps, both ends included; `ALL_AGES` is every one |
@@ -122,7 +133,9 @@ brick's corner. A tunnel is a row of digs.
 
 **Fluids.** Connected open space that holds fluid, or that opens a sea or river, is one body with one level. If any
 part of it reaches down to the water table, that is its level. Otherwise it keeps its volume, but stands no higher than
-its lowest opening to the surface. A natural network counts as connected in itself. Where water and lava meet, the
+its lowest opening to the surface. A natural network counts as connected in itself, **even where a younger fault has cut
+it in two and moved the halves apart**: opening one half then sets the level in the other too, through solid rock. That is
+a known limit until sprint 19, which owns the parts of a network; `tests/deposits/faulted.test.ts` pins it. Where water and lava meet, the
 body counts as water; sprint 19 decides that properly.
 
 **Bounds of the search.** Connections are found from shapes, not voxels, starting at the new dig. A connected space may
