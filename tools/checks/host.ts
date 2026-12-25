@@ -25,12 +25,16 @@ const SLOW_TESTS = [
   'tests/service/events.test.ts',
   'tests/terrain/digging.test.ts',
   'tests/determinism/surface-order.test.ts',
+  'tests/viewer/streaming.test.ts',
 ];
 
 /** How many processes share the other files. In one they would take most of the time a check may take. */
 const SHARED_GROUPS = 4;
 
 const GATE_TIMEOUT_MS = 180_000;
+
+/** As in package.json. Bun's own 5 s is too short for generating the slice while every other check runs. */
+const TEST_TIMEOUT = '--timeout=30000';
 
 /** Every test file under a checkout, split into groups that run at the same time. */
 export function testGroups(root: string): string[][] {
@@ -135,7 +139,7 @@ export function startHostChecks(root: string, log: (line: string) => void): Host
   }
 
   async function testGroup(files: readonly string[], report: string): Promise<boolean> {
-    const {code, output} = await execute(['test', ...files.map(file => `./${file}`), '--reporter=junit', `--reporter-outfile=${report}`]);
+    const {code, output} = await execute(['test', TEST_TIMEOUT, ...files.map(file => `./${file}`), '--reporter=junit', `--reporter-outfile=${report}`]);
     let results: Record<string, Result> = {};
     try {
       results = readJunit(readFileSync(report, 'utf8'));

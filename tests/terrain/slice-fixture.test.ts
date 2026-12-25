@@ -300,7 +300,8 @@ describe('the profile and the cost', () => {
   });
 
   test('is generated from its files in seconds, on one thread', () => {
-    const started = performance.now();
+    // Processor time, not the clock: the other tests run beside this one and take turns with it.
+    const started = process.cpuUsage();
     const fresh = volumeContext();
     const {domainCutOffLevel, subBasinCutOffLevel, finestPatchLevel} = parameters;
     const levels = [domainCutOffLevel - 1, domainCutOffLevel, subBasinCutOffLevel - 1, subBasinCutOffLevel, finestPatchLevel];
@@ -311,6 +312,7 @@ describe('the profile and the cost', () => {
     for (const id of bricks) requestBrick(id, ['material', 'density', 'fluid'], fresh);
     // Both domains, and so every tier on both sides of their divide.
     for (const id of [UPLAND, LOWLAND]) fresh.refinements.domain(id);
-    expect(performance.now() - started).toBeLessThan(15_000);
-  }, 30_000);
+    const {user, system} = process.cpuUsage(started);
+    expect((user + system) / 1_000).toBeLessThan(15_000);
+  }, 60_000);
 });

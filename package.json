@@ -17,7 +17,7 @@
     "typecheck": "tsc -p src/core && tsc -p src/protocol && tsc -p src/client && tsc -p src/service && tsc -p src/viewer && tsc -p tools && tsc -p tests",
     "lint": "eslint .",
     "build": "bun run --filter @planet/service build && bun run --filter @planet/viewer build",
-    "test": "bun test",
+    "test": "bun test --timeout 30000",
     "numbers:check": "bun tools/numbers/sync.ts --check",
     "numbers:sync": "bun tools/numbers/sync.ts --write",
     "dev": "bun tools/dev.ts",
