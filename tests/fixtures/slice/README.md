@@ -11,6 +11,7 @@ that geometry faults are found first.
 | `tunnels.json` | Two tunnels to dig. They are edits, not part of the planet |
 | `index.ts` | Reads the three files; `openSlice()` returns the opened planet |
 | `places.ts` | Named places and a context with a store, for tests |
+| `digging.ts` | The tunnels as digs, and helpers that apply them |
 
 The core never reads these files. It is given the parsed JSON.
 

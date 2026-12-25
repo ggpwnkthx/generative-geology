@@ -1,7 +1,7 @@
 # terrain
 
-The surface, since sprint 06 on the hand-written slice. The water table, bricks and their joins arrive in sprints
-17 and 20.
+The surface and the volume, since sprint 06 on the hand-written slice. A derived water table and the joins between
+bricks and the ground arrive in sprints 17 and 20.
 
 | File | What it holds |
 |---|---|
@@ -10,3 +10,5 @@ The surface, since sprint 06 on the hand-written slice. The water table, bricks 
 | `tiers.test.ts` | A patch's level alone fixes its tiers, through cut-offs read from the profile |
 | `bounds.test.ts` | Height bounds hold on random samples and need no generation |
 | `edge-agreement.test.ts` | Shared edges bit for bit, closing the gap between two levels, no seams |
+| `volume.test.ts` | The volume meets the surface at the ground; bricks are its samples; neighbours agree on shared voxels |
+| `digging.test.ts` | Changed bricks against voxels that change, reach, the tunnel across the cube edge, fluid bodies and levels |
