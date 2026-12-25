@@ -296,15 +296,15 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
     async run({baseUrl}) {
       const client = await newClient(baseUrl);
       const patches = [...COARSE_PATCHES, ...DUG_PATCHES];
-      const before = new Map<string, ProductResult>();
-      for (const ref of patches) before.set(refText(ref), await client.getProduct(ref));
+      // Side by side: one after another, each would wait for a frame of the page.
+      const before = await Promise.all(patches.map(ref => client.getProduct(ref)));
       const edit = await client.postEdit(dig('edit-1', START));
       const listed = new Set(edit.indexChanges.flatMap(change => (change.kind === 'product' ? [identityText(change.identity)] : [])));
+      // Asked of the service again, so an unlisted product that did change would be caught.
+      const after = await Promise.all(patches.map(ref => client.getProduct(ref, {refresh: true})));
       let changed = 0;
-      for (const ref of patches) {
-        const old = before.get(refText(ref))!;
-        // Asked of the service again, so an unlisted product that did change would be caught.
-        const now = await client.getProduct(ref, {refresh: true});
+      for (const [index, ref] of patches.entries()) {
+        const [old, now] = [before[index]!, after[index]!];
         const rekeyed = listed.has(identityText({type: ref.type, id: ref.id} as Parameters<typeof identityText>[0]));
         must((now.key !== old.key) === rekeyed, `${refText(ref)}: its key disagrees with the edit's list`);
         must((now.contentHash !== old.contentHash) === rekeyed, `${refText(ref)}: its content disagrees with its key`);

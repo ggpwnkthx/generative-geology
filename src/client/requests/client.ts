@@ -399,10 +399,15 @@ export class ProductClient {
   async applyEditResponse(response: EditResponse): Promise<void> {
     this.#worldRevision = newerRevision(this.#worldRevision, response.worldRevision);
     this.applyIndexChanges(response.indexChanges);
-    for (const product of response.rebuiltProducts) {
-      const packed = decodeBase64(product.bytes);
-      if (packed === null) throw new Error(`rebuilt product ${product.key} is not canonical base64`);
-      const bytes = await unpack(packed);
+    // Side by side: each takes a few turns of the event loop, and a page has a frame between them.
+    const unpacked = await Promise.all(
+      response.rebuiltProducts.map(async product => {
+        const packed = decodeBase64(product.bytes);
+        if (packed === null) throw new Error(`rebuilt product ${product.key} is not canonical base64`);
+        return {product, bytes: await unpack(packed)};
+      }),
+    );
+    for (const {product, bytes} of unpacked) {
       if (contentHash(bytes) !== product.contentHash) {
         throw new Error(`rebuilt product ${product.key} does not hash to what the service reported`);
       }
