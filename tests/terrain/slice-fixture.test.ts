@@ -1,0 +1,263 @@
+// The slice holds what sprint 06 lists, where its README says it is, and refers to itself
+// consistently. The core only reads it: whether caves and veins come out of the deposit code
+// right is for the volume's tests.
+import {describe, expect, test} from 'bun:test';
+import {
+  MATERIAL_NAMES,
+  SnapshotError,
+  cellAt,
+  depositId,
+  faultOffset,
+  featureIdFromString,
+  networkIdFromString,
+  openPlanet,
+  pointDirection,
+  readSnapshot,
+  riverInfluence,
+  rockAt,
+  sampleSurfaceBatch,
+  snapshotHash,
+  subBasinAt,
+  type DepositDescriptor,
+  type GeoPoint,
+  type Vec3,
+} from '@planet/core';
+import {SLICE_DATA, SLICE_DESCRIPTOR, SLICE_DRAINAGE, SLICE_SNAPSHOT, SLICE_TUNNELS} from '../fixtures/slice/index.ts';
+import {place, sliceContext} from '../fixtures/slice/places.ts';
+import {RADIUS, angleBetween} from '../partition/helpers.ts';
+
+const context = sliceContext();
+const {planet} = context;
+const {frames, snapshot, parameters} = planet;
+const DEGREE = 180 / Math.PI;
+
+function latitude({z}: Vec3): number {
+  return Math.asin(z) * DEGREE;
+}
+
+function longitude({x, y}: Vec3): number {
+  return Math.atan2(y, x) * DEGREE;
+}
+
+function meters(a: Vec3, b: Vec3): number {
+  return angleBetween(a, b) * RADIUS;
+}
+
+function named(name: string): DepositDescriptor {
+  return snapshot.deposits.find(deposit => deposit.name === name)!;
+}
+
+/** The nodes of a cavity as they lie today. */
+function presentNodes(deposit: DepositDescriptor): {direction: Vec3; elevation: number; radius: number}[] {
+  if (deposit.shape.kind !== 'passages') throw new Error('not a cavity');
+  return deposit.shape.nodes.map(node => {
+    const {direction, upliftMeters} = frames.toPresent(deposit.crust, deposit.owner.event.step, pointDirection(node.point));
+    return {direction, elevation: node.elevationMeters + upliftMeters, radius: node.radiusMeters};
+  });
+}
+
+function heightAt(direction: Vec3): number {
+  return sampleSurfaceBatch([direction], ['height'], context).height![0]!;
+}
+
+test('it is a dev planet at the profile’s global spacing', () => {
+  expect(snapshot.profile).toBe('dev');
+  expect(parameters.name).toBe('dev');
+  const domain = SLICE_DRAINAGE.domains[1]!;
+  const spacings = domain.samples.map(({sample}) => {
+    const own = snapshot.samples.find(entry => entry.id === sample)!;
+    const others = snapshot.samples.filter(entry => entry.id !== sample);
+    return Math.min(...others.map(other => meters(pointDirection(own.point), pointDirection(other.point))));
+  });
+  const mean = spacings.reduce((a, b) => a + b, 0) / spacings.length;
+  expect(mean / planet.globalSpacing).toBeGreaterThan(0.75);
+  expect(mean / planet.globalSpacing).toBeLessThan(1.1);
+});
+
+describe('plates and events', () => {
+  test('both plates have moved, and apart', () => {
+    const [vein] = snapshot.deposits;
+    const before = pointDirection(vein!.anchor);
+    const {direction} = frames.toPresent(1, 45, before);
+    expect(meters(before, direction)).toBeGreaterThan(1_000_000);
+    // Two points 100 m apart across the rift, at the step it opened, and where they are now.
+    const rift = snapshot.events.find(event => event.kind === 'rift')!;
+    if (rift.kind !== 'rift') throw new Error('not a rift');
+    const from = pointDirection(rift.from);
+    const west = frames.toPresent(1, 90, {...from, y: from.y});
+    expect(west.crust).toBe(rift.left);
+    const centre = pointDirection(rift.to);
+    const sides = [-1e-5, 1e-5].map(step => frames.toPresent(1, 90, {x: centre.x - step * centre.y, y: centre.y + step * centre.x, z: centre.z}));
+    expect(new Set(sides.map(side => side.crust))).toEqual(new Set([rift.left, rift.right]));
+    expect(meters(sides[0]!.direction, sides[1]!.direction)).toBeGreaterThan(20_000);
+    expect(meters(sides[0]!.direction, sides[1]!.direction)).toBeLessThan(30_000);
+  });
+
+  test('carrying a place forward and back returns to it, through the rift', () => {
+    for (const [crust, step] of [[1, 0], [1, 45], [1, 90], [2, 118]] as const) {
+      for (const lon of [44, 45.5, 46.4]) {
+        const today = place(2.7, lon);
+        const back = frames.toCrustFrame(today, crust, step);
+        if (crust === 2 && lon > 46) {
+          expect(back).toBeNull();
+          continue;
+        }
+        const again = frames.toPresent(crust, step, back!.direction);
+        expect(meters(again.direction, today)).toBeLessThan(1e-3);
+        expect(again.upliftMeters).toBeCloseTo(back!.upliftMeters, 9);
+        expect(again.crust).toBe(frames.crustAt(today));
+      }
+    }
+    // The floor of the rift is younger than the old crust and never was part of it.
+    expect(frames.crustAt(place(2.7, 45.9))).toBe(4);
+    expect(frames.toCrustFrame(place(2.7, 45.9), 1, 45)).toBeNull();
+    expect(() => frames.toPresent(2, 45, place(0, 0))).toThrow(RangeError);
+  });
+
+  test('uplift adds up over the crust and its parents', () => {
+    expect(frames.toCrustFrame(place(2.7, 45.5), 1, 45)!.upliftMeters).toBe(45 * 4 + 28 * 3 + 7 * 8);
+    expect(frames.toCrustFrame(place(2.7, 46.4), 1, 45)!.upliftMeters).toBe(45 * 4 + 35 * 3);
+  });
+
+  test('the old fault offsets the rock where it lies today, far from where it formed', () => {
+    const fault = snapshot.events.find(event => event.kind === 'fault')!;
+    if (fault.kind !== 'fault') throw new Error('not a fault');
+    const today = place(0.7, 44.15);
+    expect(meters(pointDirection(fault.trace[1]!), today)).toBeGreaterThan(1_000_000);
+    const offset = (lon: number): number => {
+      const {x, y, z} = place(0.7, lon);
+      return faultOffset(planet.faults, x * RADIUS, y * RADIUS, z * RADIUS);
+    };
+    expect(offset(44.149)).toBeCloseTo(fault.throwMeters, 0);
+    expect(offset(44.151)).toBeCloseTo(-fault.throwMeters, 0);
+    expect(offset(45)).toBe(0);
+    // The base of the sandstone at 480 m stands above and below it.
+    const rock = (lon: number, elevation: number): string => {
+      const {x, y, z} = place(0.7, lon);
+      return MATERIAL_NAMES[rockAt(planet, x * RADIUS, y * RADIUS, z * RADIUS, elevation)]!;
+    };
+    expect([rock(44.149, 480), rock(44.151, 480)]).toEqual(['limestone', 'sandstone']);
+  });
+
+  test('the vein lies on both sides of the rift, one feature with one ID', () => {
+    const vein = named('Split vein');
+    if (vein.shape.kind !== 'sheet') throw new Error('not a vein');
+    const ends = vein.shape.trace.map(point => frames.toPresent(vein.crust, 45, pointDirection(point)));
+    expect(new Set(ends.map(end => end.crust))).toEqual(new Set([2, 3]));
+    const id = featureIdFromString(depositId(vein, parameters.formationCellLevel));
+    expect(id.event).toEqual({step: 45, ordinal: 0});
+    expect(id.formationCell).toEqual(cellAt(pointDirection(vein.anchor), parameters.formationCellLevel));
+    // Not the cell its anchor lies in today.
+    expect(id.formationCell).not.toEqual(cellAt(ends[2]!.direction, parameters.formationCellLevel));
+  });
+});
+
+describe('caves and tunnels', () => {
+  const cave = presentNodes(named('Drained cave'));
+  const cavity = presentNodes(named('Flooded cavity'));
+  const riverAt = (direction: Vec3): {bedMeters: number; depthMeters: number} => {
+    const {x, y, z} = direction;
+    return riverInfluence(planet.rivers, x * RADIUS, y * RADIUS, z * RADIUS, 0)!;
+  };
+
+  test('the cave opens at the surface, well above the river it formed beside', () => {
+    const [mouth, ...inner] = cave;
+    expect(Math.abs(heightAt(mouth!.direction) - mouth!.elevation)).toBeLessThan(mouth!.radius);
+    for (const {direction, elevation, radius} of inner) expect(heightAt(direction)).toBeGreaterThan(elevation + radius);
+    const river = riverAt(mouth!.direction);
+    for (const {elevation, radius} of cave) {
+      expect(elevation - radius).toBeGreaterThan(river.bedMeters + river.depthMeters + 10);
+    }
+  });
+
+  test('the flooded cavity lies wholly underground and below the river, within reach of the cave', () => {
+    for (const {direction, elevation, radius} of cavity) {
+      const river = riverAt(direction);
+      expect(elevation + radius).toBeLessThan(river.bedMeters + river.depthMeters);
+      expect(heightAt(direction)).toBeGreaterThan(elevation + radius + 10);
+    }
+    const [a, b] = [cave[2]!, cavity[1]!];
+    const apart = Math.hypot(meters(a.direction, b.direction), a.elevation - b.elevation) - a.radius - b.radius;
+    expect(apart).toBeGreaterThan(5);
+    expect(apart).toBeLessThan(50);
+  });
+
+  test('they are one kind of deposit, told apart by descriptor and fill history alone', () => {
+    const [a, b] = [named('Drained cave'), named('Flooded cavity')];
+    expect([a.storage, a.shape.kind, a.host]).toEqual([b.storage, b.shape.kind, b.host]);
+    expect(a.fill[a.fill.length - 1]!.substance).toBe('air');
+    expect(b.fill[b.fill.length - 1]!.substance).toBe('water');
+  });
+
+  test('both lie in limestone, in the sub-basin their IDs name', () => {
+    for (const name of ['Drained cave', 'Flooded cavity']) {
+      const deposit = named(name);
+      const id = networkIdFromString(depositId(deposit, parameters.formationCellLevel));
+      for (const {direction, elevation} of presentNodes(deposit)) {
+        expect(subBasinAt(planet, context.refinements, direction)).toEqual({domain: id.domain, subBasin: id.subBasin});
+        const {x, y, z} = direction;
+        expect(MATERIAL_NAMES[rockAt(planet, x * RADIUS, y * RADIUS, z * RADIUS, elevation)]).toBe(deposit.host);
+      }
+    }
+  });
+
+  test('the edge tunnel starts in the open and crosses the cube edge underground', () => {
+    const tunnel = SLICE_TUNNELS.find(({name}) => name === 'Edge tunnel')!;
+    const faces = tunnel.path.map(([lat, lon]) => cellAt(place(lat, lon), 0).face);
+    expect([faces[0], faces[faces.length - 1]]).toEqual([0, 1]);
+    const [first] = tunnel.path;
+    expect(Math.abs(heightAt(place(first![0], first![1])) - first![2])).toBeLessThan(tunnel.radiusMeters + 1);
+    expect(heightAt(place(0.86, 45))).toBeGreaterThan(219 + tunnel.radiusMeters + 2);
+  });
+
+  test('the joining shaft runs from the cave to the flooded cavity', () => {
+    const {path} = SLICE_TUNNELS.find(({name}) => name === 'Joining shaft')!;
+    for (const [end, node] of [[path[0]!, cave[2]!], [path[path.length - 1]!, cavity[1]!]] as const) {
+      expect(meters(place(end[0], end[1]), node.direction)).toBeLessThan(1);
+      expect(Math.abs(end[2] - node.elevation)).toBeLessThan(1);
+    }
+    expect(latitude(cave[0]!.direction)).toBeCloseTo(0.86, 4);
+    expect(longitude(cave[0]!.direction)).toBeGreaterThan(45);
+  });
+});
+
+describe('snapshot data', () => {
+  type Draft = {
+    profile: string;
+    plates: {motion: {steps: number}[]}[];
+    crusts: {parent: number | null; plate: number}[];
+    events: {id: {step: number}}[];
+    deposits: {anchor: number[]; owner: {event: {step: number}}; fill: {step: number}[]}[];
+    samples: {point: GeoPoint | number[]}[];
+  };
+  const altered = (change: (draft: Draft) => void): unknown => {
+    const draft = structuredClone(SLICE_DATA.snapshot) as unknown as Draft;
+    change(draft);
+    return draft;
+  };
+
+  test('hashes by content, and any change shows', () => {
+    const hash = snapshotHash(SLICE_SNAPSHOT);
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(snapshotHash(readSnapshot(structuredClone(SLICE_DATA.snapshot)))).toBe(hash);
+    expect(snapshotHash(readSnapshot(altered(d => void (d.deposits[0]!.anchor[0]! += 1e-7))))).not.toBe(hash);
+  });
+
+  const cases: [string, (draft: Draft) => void, RegExp][] = [
+    ['a latitude past the pole', d => void (d.samples[0]!.point = [91, 0]), /samples\[0\]\.point\[0\]/],
+    ['another profile', d => void (d.profile = 'release'), /release snapshot/],
+    ['motion that does not reach today', d => void (d.plates[0]!.motion[0]!.steps = 80), /covers 115 steps/],
+    ['a side of a rift with another parent', d => void (d.crusts[1]!.parent = null), /rift/],
+    ['a crust on a plate that does not exist', d => void (d.crusts[1]!.plate = 9), /plate 9/],
+    ['two events with one ID', d => void (d.events[1]!.id.step = 20), /two events/],
+    ['a deposit without its event', d => void (d.deposits[1]!.owner.event.step = 7), /no event/],
+    ['a cave that fills before it forms', d => void (d.deposits[1]!.fill[0]!.step = 3), /out of order/],
+  ];
+  for (const [name, change, message] of cases) {
+    test(`refuses ${name}`, () => {
+      const open = (): unknown => openPlanet(SLICE_DESCRIPTOR, readSnapshot(altered(change)), SLICE_DRAINAGE);
+      expect(open).toThrow(SnapshotError);
+      expect(open).toThrow(message);
+    });
+  }
+});
