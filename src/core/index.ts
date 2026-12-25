@@ -5,6 +5,7 @@ export {
   hashHex,
   type Hash128,
 } from './random/hash.ts';
+export {latticeHash, latticeKey, type LatticeContext} from './random/lattice.ts';
 export {randomInt, randomUnit, randomWords, type RandomKey} from './random/index.ts';
 export {
   isLittleEndian,
@@ -17,6 +18,9 @@ export {
 } from './selftest.ts';
 export * from './encoding/index.ts';
 export * from './partition/index.ts';
+export * from './snapshot/index.ts';
+export * from './drainage/index.ts';
+export * from './terrain/index.ts';
 export {
   DESCRIPTOR_VERSION,
   DEV_PARAMETERS,
