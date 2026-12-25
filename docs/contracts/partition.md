@@ -160,7 +160,8 @@ authoritative slopes and routing.
 ## Open before the freeze
 
 - The finest level (28) and the ownership spacing (2^44 per side) go together with the ID width.
-- Brick size, voxel size, planet radius, finest patch level and formation-cell level are parameters
-  that sprint 07 confirms. None of them changes a rule or a width here.
+- Brick size, voxel size, planet radius, finest patch level and formation-cell level are parameters.
+  Sprint 07 confirmed them on the slice (`docs/numbers.md`); sprint 15 looks at the formation cell
+  again. None of them changes a rule or a width here.
 - The plan states no highest terrain or deepest cave. The tests use +90 km and -110 km; the widths
   allow far more.

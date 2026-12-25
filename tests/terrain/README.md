@@ -8,6 +8,7 @@ bricks and the ground arrive in sprints 17 and 20.
 | `slice-fixture.test.ts` | The slice contains what it says it does: plates, fault, split vein, caves, tunnels |
 | `stages.test.ts` | Every detail stage declares an amplitude limit and is held to it |
 | `tiers.test.ts` | A patch's level alone fixes its tiers, through cut-offs read from the profile |
+| `tier-cutoffs.test.ts` | The `dev` cut-offs are the ones the amplitude limits and the visible-error budget give, in the profile and in `docs/numbers.md` |
 | `bounds.test.ts` | Height bounds hold on random samples and need no generation |
 | `edge-agreement.test.ts` | Shared edges bit for bit, closing the gap between two levels, no seams |
 | `volume.test.ts` | The volume meets the surface at the ground; bricks are its samples; neighbours agree on shared voxels |

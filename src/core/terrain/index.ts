@@ -11,6 +11,14 @@ export {
   type StageTier,
 } from './stages.ts';
 export {authoritativeTiers, quadLevelsPerPatch, tiersOfLevel, type SurfaceTiers} from './tiers.ts';
+export {
+  QUAD_PIXELS,
+  VISIBLE_ERROR_PIXELS,
+  deriveTierCutOffs,
+  omittedMeters,
+  visibleErrorPixels,
+  type TierCutOffs,
+} from './cut-offs.ts';
 export {FEATURE_KINDS} from './features.ts';
 export {NOISE_LIPSCHITZ, gradientNoise} from './noise.ts';
 export {DENSITY_BAND_VOXELS, DENSITY_STEPS} from './density.ts';

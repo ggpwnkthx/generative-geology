@@ -87,22 +87,6 @@ describe('clamping', () => {
   });
 });
 
-test('the limits put the cut-offs where the dev profile has them', () => {
-  // The rule sprint 07 will derive them by, with one pixel of visible error: a level is drawn from
-  // where its quads are 8 pixels wide, so leaving a tier out at level L shows as 8 · limit / quad.
-  const {parameters, limits} = openSlice();
-  const quad = (level: number): number =>
-    (Math.sqrt((4 * Math.PI) / 6) * parameters.planetRadiusMeters) / 2 ** level / parameters.patchQuads;
-  const cutOff = (missing: number): number => {
-    let level = 0;
-    while ((8 * missing) / quad(level) <= 1) level++;
-    return level;
-  };
-  const fine = limits['sub-basin'] + limits.local;
-  expect(cutOff(limits.domain + limits.river + fine)).toBe(parameters.domainCutOffLevel);
-  expect(cutOff(fine)).toBe(parameters.subBasinCutOffLevel);
-});
-
 test('a patch at every tier is generated without a limit missing', () => {
   for (const level of [0, 5]) {
     const patch = requestPatch({face: 0, level, x: 0, y: 0}, ['height'], shared);

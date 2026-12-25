@@ -1,0 +1,1641 @@
+{
+ "note": "Output of tests/measure/slice.ts, on the hand-written slice of a dev planet. Rounded to 4 digits. Times are in milliseconds. One shared x64 machine: not the reference hardware.",
+ "machine": {
+  "arch": "x64",
+  "cpu": "AMD Ryzen 7 5800X 8-Core Processor",
+  "logicalCpus": 16,
+  "memoryBytes": 33553014784,
+  "kernel": "7.3.6-ogc4.1.fc45.x86_64",
+  "bun": "1.5.0",
+  "bunRevision": "9749a871ac9f4fec0bc51eea60116890314e5e37"
+ },
+ "startedAt": "2026-12-25T06:03:46.972Z",
+ "shape": {
+  "sizes": {
+   "radiusMeters": 6371000,
+   "doubleSpacingAtTheSurfaceMeters": 9.313e-10,
+   "float32VertexErrorMeters": 0.0004876,
+   "finestPatchMeters": {
+    "mean": 70.34,
+    "median": 66.5,
+    "p95": 84.46,
+    "min": 56.9,
+    "max": 87.23,
+    "count": 8000
+   },
+   "finestQuadMeters": {
+    "mean": 1.099,
+    "median": 1.039,
+    "p95": 1.32,
+    "min": 0.8891,
+    "max": 1.363,
+    "count": 8000
+   },
+   "finestQuadAtTheCavesMeters": {
+    "median": 0.96,
+    "p95": 1.258,
+    "min": 0.96,
+    "max": 1.258,
+    "count": 2
+   },
+   "formationCellMeters": {
+    "mean": 72030,
+    "median": 76190,
+    "p95": 86450,
+    "min": 58330,
+    "max": 89320,
+    "count": 8000
+   },
+   "bricks": {
+    "meters": 16,
+    "indexAtTheSurface": 398188,
+    "indexLimit": 524287
+   },
+   "jobs": [
+    {
+     "domain": 1,
+     "globalSamples": 16,
+     "areaKm2": 132800,
+     "samples": 26217,
+     "withHalo": 28516,
+     "spacingMeters": 2251,
+     "subBasins": 130,
+     "subBasinAreaKm2": {
+      "median": 1069,
+      "p95": 1145,
+      "min": 628.3,
+      "max": 1145,
+      "count": 130
+     },
+     "subBasinSamples": {
+      "median": 54016,
+      "p95": 57856,
+      "min": 31744,
+      "max": 57856,
+      "count": 130
+     },
+     "formationCells": {
+      "domain": 33,
+      "perSubBasin": {
+       "median": 2,
+       "p95": 4,
+       "min": 1,
+       "max": 4,
+       "count": 130
+      }
+     }
+    },
+    {
+     "domain": 2,
+     "globalSamples": 16,
+     "areaKm2": 134900,
+     "samples": 26616,
+     "withHalo": 28913,
+     "spacingMeters": 2251,
+     "subBasins": 133,
+     "subBasinAreaKm2": {
+      "median": 1074,
+      "p95": 1145,
+      "min": 476.3,
+      "max": 1145,
+      "count": 133
+     },
+     "subBasinSamples": {
+      "median": 54272,
+      "p95": 57856,
+      "min": 24064,
+      "max": 57856,
+      "count": 133
+     },
+     "formationCells": {
+      "domain": 34,
+      "perSubBasin": {
+       "median": 2,
+       "p95": 4,
+       "min": 1,
+       "max": 4,
+       "count": 133
+      }
+     }
+    }
+   ],
+   "deposits": [
+    {
+     "name": "Split vein",
+     "anchorCell": "p07000006a000002d",
+     "cellOfTheAnchorToday": "p2700000010000044",
+     "movedMeters": 2369000,
+     "lengthMeters": 76040,
+     "formationCellsCrossed": 3,
+     "cellsHoldingItToday": 2,
+     "piecesOfCrust": 2
+    },
+    {
+     "name": "Drained cave",
+     "anchorCell": "p07000007e000003f",
+     "cellOfTheAnchorToday": "p2700000000000041",
+     "movedMeters": 190500,
+     "lengthMeters": 285.9,
+     "formationCellsCrossed": 1,
+     "cellsHoldingItToday": 1,
+     "piecesOfCrust": 1
+    },
+    {
+     "name": "Flooded cavity",
+     "anchorCell": "p07000007f0000041",
+     "cellOfTheAnchorToday": "p2700000000000041",
+     "movedMeters": 27220,
+     "lengthMeters": 108.1,
+     "formationCellsCrossed": 1,
+     "cellsHoldingItToday": 1,
+     "piecesOfCrust": 1
+    }
+   ]
+  },
+  "stages": {
+   "omittedMeters": {
+    "declared": {
+     "domain": 548,
+     "subBasin": 98
+    },
+    "subBasinTier": {
+     "median": 4.154,
+     "p95": 14.45,
+     "min": 0,
+     "max": 39.44,
+     "count": 4000
+    },
+    "everyTier": {
+     "median": 18.92,
+     "p95": 45.97,
+     "min": 0.01907,
+     "max": 75.67,
+     "count": 4000
+    },
+    "domainTierOverBothDomains": {
+     "median": 13.71,
+     "p95": 53.02,
+     "min": 0,
+     "max": 112.8,
+     "count": 10492
+    }
+   },
+   "cutOffs": {
+    "domainCutOffLevel": 6,
+    "subBasinCutOffLevel": 8,
+    "pixels": [
+     {
+      "level": 3,
+      "withoutDomain": 0.2434,
+      "withoutSubBasin": 0.04354
+     },
+     {
+      "level": 4,
+      "withoutDomain": 0.4869,
+      "withoutSubBasin": 0.08707
+     },
+     {
+      "level": 5,
+      "withoutDomain": 0.9738,
+      "withoutSubBasin": 0.1741
+     },
+     {
+      "level": 6,
+      "withoutDomain": 1.948,
+      "withoutSubBasin": 0.3483
+     },
+     {
+      "level": 7,
+      "withoutDomain": 3.895,
+      "withoutSubBasin": 0.6966
+     },
+     {
+      "level": 8,
+      "withoutDomain": 7.79,
+      "withoutSubBasin": 1.393
+     },
+     {
+      "level": 9,
+      "withoutDomain": 15.58,
+      "withoutSubBasin": 2.786
+     },
+     {
+      "level": 10,
+      "withoutDomain": 31.16,
+      "withoutSubBasin": 5.573
+     }
+    ],
+    "inTheParameters": {
+     "domainCutOffLevel": 6,
+     "subBasinCutOffLevel": 8
+    }
+   },
+   "coast": {
+    "globalSpacingMeters": 92200,
+    "meridians": 13,
+    "shoreToEdgeInGlobalSamples": {
+     "median": 1.153,
+     "p95": 1.369,
+     "min": 1.039,
+     "max": 1.369,
+     "count": 13
+    },
+    "shoreTo200MetersDeepInGlobalSamples": {
+     "median": 0.3877,
+     "p95": 0.4559,
+     "min": 0.3027,
+     "max": 0.4559,
+     "count": 13
+    },
+    "depthOfTheLastSamplesMeters": {
+     "median": 120,
+     "p95": 140,
+     "min": 110,
+     "max": 140,
+     "count": 4
+    },
+    "depthAtEdgeMeters": {
+     "median": 1029,
+     "p95": 1146,
+     "min": 810.2,
+     "max": 1146,
+     "count": 13
+    },
+    "steepestSlopeAcrossTheEdge": 0.01982
+   }
+  },
+  "levels": {
+   "river": {
+    "points": 159,
+    "depthMeters": 40.88
+   },
+   "vein": {
+    "outcrops": 24,
+    "west": 12,
+    "east": 12
+   },
+   "fault": {
+    "points": 120,
+    "withDifferentRockAtTheGround": 63
+   },
+   "levels": [
+    {
+     "level": 0,
+     "quadMeters": 144100,
+     "valleyDepth": 0.005991,
+     "riverChannel": 0,
+     "vein": 0,
+     "fault": 0.8254,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": null,
+     "errorMeters": {
+      "median": 51.64,
+      "p95": 130.2,
+      "min": 1.892,
+      "max": 148.4,
+      "count": 400
+     },
+     "errorPixels": 0.007228
+    },
+    {
+     "level": 1,
+     "quadMeters": 72030,
+     "valleyDepth": 0.01138,
+     "riverChannel": 0,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 3830,
+     "errorMeters": {
+      "median": 24,
+      "p95": 63.38,
+      "min": 0.1471,
+      "max": 80.48,
+      "count": 400
+     },
+     "errorPixels": 0.007039
+    },
+    {
+     "level": 2,
+     "quadMeters": 36020,
+     "valleyDepth": 0.007897,
+     "riverChannel": 0,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 630,
+     "errorMeters": {
+      "median": 18.48,
+      "p95": 47.59,
+      "min": 0.1477,
+      "max": 76.5,
+      "count": 400
+     },
+     "errorPixels": 0.01057
+    },
+    {
+     "level": 3,
+     "quadMeters": 18010,
+     "valleyDepth": 0.004382,
+     "riverChannel": 0,
+     "vein": 0,
+     "fault": 0.5238,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 940,
+     "errorMeters": {
+      "median": 18.8,
+      "p95": 45.29,
+      "min": 0.1029,
+      "max": 76.19,
+      "count": 400
+     },
+     "errorPixels": 0.02012
+    },
+    {
+     "level": 4,
+     "quadMeters": 9004,
+     "valleyDepth": 0.003461,
+     "riverChannel": 0,
+     "vein": 0,
+     "fault": 0.6984,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 820,
+     "errorMeters": {
+      "median": 18.81,
+      "p95": 45.39,
+      "min": 0.2105,
+      "max": 75.95,
+      "count": 400
+     },
+     "errorPixels": 0.04033
+    },
+    {
+     "level": 5,
+     "quadMeters": 4502,
+     "valleyDepth": 0.00239,
+     "riverChannel": 0,
+     "vein": 0,
+     "fault": 0.8413,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 840,
+     "errorMeters": {
+      "median": 18.98,
+      "p95": 45.7,
+      "min": 0.02442,
+      "max": 75.82,
+      "count": 400
+     },
+     "errorPixels": 0.08121
+    },
+    {
+     "level": 6,
+     "quadMeters": 2251,
+     "valleyDepth": 0.1779,
+     "riverChannel": 0.1698,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 190,
+     "errorMeters": {
+      "median": 5.061,
+      "p95": 28.89,
+      "min": 0.008879,
+      "max": 51.36,
+      "count": 400
+     },
+     "errorPixels": 0.1027
+    },
+    {
+     "level": 7,
+     "quadMeters": 1126,
+     "valleyDepth": 0.5793,
+     "riverChannel": 0.3019,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 150,
+     "errorMeters": {
+      "median": 4.62,
+      "p95": 19.42,
+      "min": 0.00681,
+      "max": 50.21,
+      "count": 400
+     },
+     "errorPixels": 0.138
+    },
+    {
+     "level": 8,
+     "quadMeters": 562.8,
+     "valleyDepth": 0.9533,
+     "riverChannel": 0.5597,
+     "vein": 0,
+     "fault": 0.9841,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 140,
+     "errorMeters": {
+      "median": 2.056,
+      "p95": 8.964,
+      "min": 0.0005554,
+      "max": 38.18,
+      "count": 400
+     },
+     "errorPixels": 0.1274
+    },
+    {
+     "level": 9,
+     "quadMeters": 281.4,
+     "valleyDepth": 0.9869,
+     "riverChannel": 0.8428,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 60,
+     "errorMeters": {
+      "median": 1.133,
+      "p95": 3.77,
+      "min": 0.006501,
+      "max": 10.67,
+      "count": 400
+     },
+     "errorPixels": 0.1072
+    },
+    {
+     "level": 10,
+     "quadMeters": 140.7,
+     "valleyDepth": 0.9989,
+     "riverChannel": 0.9937,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 30,
+     "errorMeters": {
+      "median": 0.5996,
+      "p95": 1.969,
+      "min": 0.00001379,
+      "max": 3.352,
+      "count": 400
+     },
+     "errorPixels": 0.1119
+    },
+    {
+     "level": 11,
+     "quadMeters": 70.34,
+     "valleyDepth": 1,
+     "riverChannel": 1,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 20,
+     "errorMeters": {
+      "median": 0.2551,
+      "p95": 1.072,
+      "min": 0.00006002,
+      "max": 1.591,
+      "count": 400
+     },
+     "errorPixels": 0.1219
+    },
+    {
+     "level": 12,
+     "quadMeters": 35.17,
+     "valleyDepth": 0.9999,
+     "riverChannel": 1,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 0,
+     "errorMeters": {
+      "median": 0.1463,
+      "p95": 0.4568,
+      "min": 0.0008949,
+      "max": 0.9603,
+      "count": 400
+     },
+     "errorPixels": 0.1039
+    },
+    {
+     "level": 13,
+     "quadMeters": 17.59,
+     "valleyDepth": 1,
+     "riverChannel": 1,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 0,
+     "shoreMeters": 0,
+     "errorMeters": {
+      "median": 0.07391,
+      "p95": 0.2486,
+      "min": 0.000006413,
+      "max": 0.4805,
+      "count": 400
+     },
+     "errorPixels": 0.1131
+    },
+    {
+     "level": 14,
+     "quadMeters": 8.793,
+     "valleyDepth": 1,
+     "riverChannel": 1,
+     "vein": 0,
+     "fault": 1,
+     "openCornersAtTheMouth": 3,
+     "shoreMeters": 0,
+     "errorMeters": {
+      "median": 0.03244,
+      "p95": 0.1275,
+      "min": 0.00003528,
+      "max": 0.2178,
+      "count": 400
+     },
+     "errorPixels": 0.116
+    },
+    {
+     "level": 15,
+     "quadMeters": 4.396,
+     "valleyDepth": 1,
+     "riverChannel": 1,
+     "vein": 1,
+     "fault": 1,
+     "openCornersAtTheMouth": 5,
+     "shoreMeters": 0,
+     "errorMeters": {
+      "median": 0.01823,
+      "p95": 0.06248,
+      "min": 0.00001234,
+      "max": 0.139,
+      "count": 400
+     },
+     "errorPixels": 0.1137
+    },
+    {
+     "level": 16,
+     "quadMeters": 2.198,
+     "valleyDepth": 1,
+     "riverChannel": 1,
+     "vein": 1,
+     "fault": 1,
+     "openCornersAtTheMouth": 21,
+     "shoreMeters": 0,
+     "errorMeters": {
+      "median": 0.008572,
+      "p95": 0.02928,
+      "min": 6.337e-7,
+      "max": 0.05977,
+      "count": 400
+     },
+     "errorPixels": 0.1066
+    },
+    {
+     "level": 17,
+     "quadMeters": 1.099,
+     "valleyDepth": 1,
+     "riverChannel": 1,
+     "vein": 1,
+     "fault": 1,
+     "openCornersAtTheMouth": 89,
+     "shoreMeters": 0,
+     "errorMeters": {
+      "median": 0.002683,
+      "p95": 0.008989,
+      "min": 3.233e-7,
+      "max": 0.01902,
+      "count": 400
+     },
+     "errorPixels": 0.06543
+    }
+   ]
+  },
+  "caves": {
+   "voxelMeters": 0.5,
+   "asWritten": [
+    {
+     "name": "Drained cave",
+     "narrowestNodeMeters": 5,
+     "narrowestVoxels": 9.5,
+     "medianVoxels": 14.6,
+     "connected": true,
+     "densityOnTheAxis": 0,
+     "places": 945
+    },
+    {
+     "name": "Flooded cavity",
+     "narrowestNodeMeters": 6,
+     "narrowestVoxels": 12.5,
+     "medianVoxels": 18.5,
+     "connected": true,
+     "densityOnTheAxis": 0,
+     "places": 325
+    }
+   ],
+   "widths": [
+    {
+     "widthMeters": 1,
+     "widthVoxels": 2,
+     "cavities": [
+      {
+       "name": "Drained cave",
+       "narrowestVoxels": 1.1,
+       "medianVoxels": 1.5,
+       "connected": true,
+       "densityOnTheAxis": 0.4453,
+       "places": 1067
+      },
+      {
+       "name": "Flooded cavity",
+       "narrowestVoxels": 1.1,
+       "medianVoxels": 1.5,
+       "connected": true,
+       "densityOnTheAxis": 0.4297,
+       "places": 393
+      }
+     ]
+    },
+    {
+     "widthMeters": 1.5,
+     "widthVoxels": 3,
+     "cavities": [
+      {
+       "name": "Drained cave",
+       "narrowestVoxels": 1.7,
+       "medianVoxels": 2.6,
+       "connected": true,
+       "densityOnTheAxis": 0.3203,
+       "places": 1059
+      },
+      {
+       "name": "Flooded cavity",
+       "narrowestVoxels": 1.8,
+       "medianVoxels": 2.6,
+       "connected": true,
+       "densityOnTheAxis": 0.3047,
+       "places": 389
+      }
+     ]
+    },
+    {
+     "widthMeters": 2,
+     "widthVoxels": 4,
+     "cavities": [
+      {
+       "name": "Drained cave",
+       "narrowestVoxels": 2.8,
+       "medianVoxels": 3.5,
+       "connected": true,
+       "densityOnTheAxis": 0.1953,
+       "places": 1051
+      },
+      {
+       "name": "Flooded cavity",
+       "narrowestVoxels": 2.9,
+       "medianVoxels": 3.5,
+       "connected": true,
+       "densityOnTheAxis": 0.1797,
+       "places": 385
+      }
+     ]
+    },
+    {
+     "widthMeters": 2.5,
+     "widthVoxels": 5,
+     "cavities": [
+      {
+       "name": "Drained cave",
+       "narrowestVoxels": 3.8,
+       "medianVoxels": 4.5,
+       "connected": true,
+       "densityOnTheAxis": 0.07031,
+       "places": 1043
+      },
+      {
+       "name": "Flooded cavity",
+       "narrowestVoxels": 3.7,
+       "medianVoxels": 4.5,
+       "connected": true,
+       "densityOnTheAxis": 0.05469,
+       "places": 381
+      }
+     ]
+    },
+    {
+     "widthMeters": 3,
+     "widthVoxels": 6,
+     "cavities": [
+      {
+       "name": "Drained cave",
+       "narrowestVoxels": 4.9,
+       "medianVoxels": 5.5,
+       "connected": true,
+       "densityOnTheAxis": 0,
+       "places": 1035
+      },
+      {
+       "name": "Flooded cavity",
+       "narrowestVoxels": 4.7,
+       "medianVoxels": 5.6,
+       "connected": true,
+       "densityOnTheAxis": 0,
+       "places": 377
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "refinement": {
+  "alone": {
+   "otherBusyCores": [
+    1.131,
+    1.277,
+    0.1018,
+    0.1194,
+    0.06536,
+    0.06257
+   ],
+   "processes": 6,
+   "domain": {
+    "wallMs": {
+     "median": 197.7,
+     "p95": 209.5,
+     "min": 189.2,
+     "max": 211.8,
+     "count": 30
+    },
+    "cpuMs": {
+     "median": 196.1,
+     "p95": 206,
+     "min": 187.9,
+     "max": 209.1,
+     "count": 30
+    },
+    "firstInAProcessWallMs": {
+     "median": 236.1,
+     "p95": 246.6,
+     "min": 230.4,
+     "max": 246.6,
+     "count": 6
+    },
+    "mediansOfTheProcesses": {
+     "median": 197.4,
+     "p95": 203.9,
+     "min": 195,
+     "max": 203.9,
+     "count": 6
+    },
+    "over500Ms": 0,
+    "samples": {
+     "median": 26217,
+     "p95": 26616,
+     "min": 26217,
+     "max": 26616,
+     "count": 36
+    },
+    "microsecondsPerSample": 7.483,
+    "rawWallMs": [
+     [
+      236.1,
+      211.8,
+      197.7,
+      198.5,
+      196.2,
+      195.4
+     ],
+     [
+      246.6,
+      207.8,
+      209.5,
+      201.9,
+      203.9,
+      196.1
+     ],
+     [
+      235.9,
+      206.3,
+      201.5,
+      194.5,
+      190.9,
+      196.4
+     ],
+     [
+      239.7,
+      201.7,
+      202.3,
+      193,
+      200.2,
+      189.5
+     ],
+     [
+      230.4,
+      204.6,
+      199.3,
+      194.5,
+      193.9,
+      195
+     ],
+     [
+      237.7,
+      205.3,
+      203.4,
+      190.3,
+      197.4,
+      189.2
+     ]
+    ]
+   },
+   "subBasin": {
+    "wallMs": {
+     "median": 158.5,
+     "p95": 210.5,
+     "min": 95.3,
+     "max": 239.6,
+     "count": 66
+    },
+    "cpuMs": {
+     "median": 156.9,
+     "p95": 209.6,
+     "min": 94.23,
+     "max": 238.1,
+     "count": 66
+    },
+    "firstInAProcessWallMs": {
+     "median": 183.7,
+     "p95": 203.5,
+     "min": 155.9,
+     "max": 203.5,
+     "count": 6
+    },
+    "mediansOfTheProcesses": {
+     "median": 156,
+     "p95": 169.9,
+     "min": 140.2,
+     "max": 169.9,
+     "count": 6
+    },
+    "over500Ms": 0,
+    "samples": {
+     "median": 53760,
+     "p95": 57856,
+     "min": 32000,
+     "max": 57856,
+     "count": 72
+    },
+    "microsecondsPerSample": 2.984,
+    "rawWallMs": [
+     [
+      196.6,
+      142.8,
+      156,
+      210.5,
+      124.1,
+      95.3,
+      157.4,
+      158.5,
+      134.8,
+      239.6,
+      147.5,
+      161.7
+     ],
+     [
+      203.5,
+      138.9,
+      166.9,
+      186.5,
+      178.6,
+      142.9,
+      181.6,
+      169.9,
+      166.9,
+      238.5,
+      170.3,
+      103.6
+     ],
+     [
+      164.3,
+      162.7,
+      146.5,
+      188.2,
+      168.8,
+      166.2,
+      157.8,
+      167.5,
+      113.7,
+      206.7,
+      152.8,
+      174.2
+     ],
+     [
+      192.5,
+      135,
+      199.5,
+      164.1,
+      105.3,
+      169.5,
+      165.7,
+      141.1,
+      132.2,
+      153.3,
+      101,
+      164.3
+     ],
+     [
+      183.7,
+      162.8,
+      140.2,
+      132.1,
+      99.42,
+      167.7,
+      140.3,
+      149.5,
+      128.3,
+      139.7,
+      163.7,
+      132.2
+     ],
+     [
+      155.9,
+      170.3,
+      120.3,
+      174.5,
+      143.2,
+      168.3,
+      120.8,
+      167.2,
+      164.1,
+      215.2,
+      167.2,
+      152.5
+     ]
+    ]
+   }
+  },
+  "atTheCap": {
+   "otherBusyCores": 0.262,
+   "processes": 8,
+   "domain": {
+    "wallMs": {
+     "median": 261,
+     "p95": 273.7,
+     "min": 223.3,
+     "max": 285,
+     "count": 24
+    },
+    "cpuMs": {
+     "median": 252.8,
+     "p95": 267,
+     "min": 219.7,
+     "max": 276.9,
+     "count": 24
+    },
+    "firstInAProcessWallMs": {
+     "median": 387.4,
+     "p95": 411.1,
+     "min": 376.4,
+     "max": 411.1,
+     "count": 8
+    },
+    "mediansOfTheProcesses": {
+     "median": 261,
+     "p95": 270.3,
+     "min": 255,
+     "max": 270.3,
+     "count": 8
+    },
+    "over500Ms": 0,
+    "samples": {
+     "median": 26217,
+     "p95": 26616,
+     "min": 26217,
+     "max": 26616,
+     "count": 32
+    },
+    "microsecondsPerSample": 9.806,
+    "rawWallMs": [
+     [
+      376.4,
+      285,
+      269.4,
+      260.1
+     ],
+     [
+      386,
+      266.6,
+      256.3,
+      224.2
+     ],
+     [
+      387.4,
+      271.3,
+      266,
+      256.8
+     ],
+     [
+      395.3,
+      263.2,
+      261,
+      223.3
+     ],
+     [
+      400.7,
+      273.7,
+      255,
+      240.7
+     ],
+     [
+      401.6,
+      261.5,
+      268.4,
+      231.6
+     ],
+     [
+      379.3,
+      265.9,
+      255.7,
+      240.3
+     ],
+     [
+      411.1,
+      271.5,
+      270.3,
+      248.1
+     ]
+    ]
+   },
+   "subBasin": {
+    "wallMs": {
+     "median": 204.1,
+     "p95": 263.1,
+     "min": 116.4,
+     "max": 290.9,
+     "count": 64
+    },
+    "cpuMs": {
+     "median": 200.8,
+     "p95": 258.8,
+     "min": 114,
+     "max": 286.5,
+     "count": 64
+    },
+    "firstInAProcessWallMs": {
+     "median": 255.3,
+     "p95": 322.7,
+     "min": 200.1,
+     "max": 322.7,
+     "count": 8
+    },
+    "mediansOfTheProcesses": {
+     "median": 204.1,
+     "p95": 208.9,
+     "min": 190.9,
+     "max": 208.9,
+     "count": 8
+    },
+    "over500Ms": 0,
+    "samples": {
+     "median": 53760,
+     "p95": 57856,
+     "min": 32000,
+     "max": 57856,
+     "count": 72
+    },
+    "microsecondsPerSample": 3.98,
+    "rawWallMs": [
+     [
+      322.7,
+      219.1,
+      194.5,
+      190.9,
+      201,
+      182.8,
+      161.8,
+      247.1,
+      186.5
+     ],
+     [
+      278.3,
+      180.3,
+      157.7,
+      221.1,
+      263.1,
+      148.3,
+      200.4,
+      195,
+      245.5
+     ],
+     [
+      274.9,
+      257,
+      260.9,
+      230.6,
+      211.2,
+      208.9,
+      143,
+      178.4,
+      196.1
+     ],
+     [
+      269.7,
+      240.3,
+      237.6,
+      149.2,
+      227.1,
+      205,
+      157,
+      260.4,
+      116.4
+     ],
+     [
+      255.3,
+      225.3,
+      239.5,
+      143.4,
+      252.3,
+      195.7,
+      162.4,
+      205.1,
+      209.2
+     ],
+     [
+      234.7,
+      235.9,
+      216.5,
+      205.2,
+      240.9,
+      171.6,
+      213.3,
+      200.8,
+      203.1
+     ],
+     [
+      206.3,
+      211.1,
+      191.2,
+      125.2,
+      225.5,
+      204.1,
+      289.1,
+      202.6,
+      219.3
+     ],
+     [
+      200.1,
+      269.4,
+      206.5,
+      195.8,
+      199.8,
+      192.4,
+      290.9,
+      135.4,
+      201.7
+     ]
+    ]
+   }
+  }
+ },
+ "products": {
+  "processes": 2,
+  "bricksOfTheSlice": 122,
+  "otherBusyCores": [
+   1.534,
+   1.465
+  ],
+  "patch 2": {
+   "wallMs": {
+    "median": 4.619,
+    "p95": 5.813,
+    "min": 3.981,
+    "max": 6.159,
+    "count": 36
+   },
+   "cpuMs": {
+    "median": 4.691,
+    "p95": 5.956,
+    "min": 3.751,
+    "max": 5.973,
+    "count": 36
+   },
+   "packMs": {
+    "median": 0.3208,
+    "p95": 1.706,
+    "min": 0.2511,
+    "max": 2.172,
+    "count": 36
+   },
+   "bytes": 40135,
+   "packedBytes": {
+    "median": 30090,
+    "p95": 30826,
+    "min": 29974,
+    "max": 30826,
+    "count": 36
+   }
+  },
+  "patch 5": {
+   "wallMs": {
+    "median": 4.114,
+    "p95": 5.288,
+    "min": 3.304,
+    "max": 5.432,
+    "count": 36
+   },
+   "cpuMs": {
+    "median": 3.979,
+    "p95": 4.972,
+    "min": 2.919,
+    "max": 4.977,
+    "count": 36
+   },
+   "packMs": {
+    "median": 0.3222,
+    "p95": 0.4628,
+    "min": 0.2303,
+    "max": 0.5771,
+    "count": 36
+   },
+   "bytes": 40135,
+   "packedBytes": {
+    "median": 34213,
+    "p95": 34636,
+    "min": 33151,
+    "max": 34636,
+    "count": 36
+   }
+  },
+  "patch 6": {
+   "wallMs": {
+    "median": 12.64,
+    "p95": 15.8,
+    "min": 4.077,
+    "max": 16.59,
+    "count": 36
+   },
+   "cpuMs": {
+    "median": 12.94,
+    "p95": 15.93,
+    "min": 3.984,
+    "max": 16.8,
+    "count": 36
+   },
+   "packMs": {
+    "median": 0.3318,
+    "p95": 0.5668,
+    "min": 0.2764,
+    "max": 0.9713,
+    "count": 36
+   },
+   "bytes": 40135,
+   "packedBytes": {
+    "median": 34174,
+    "p95": 34825,
+    "min": 33887,
+    "max": 34825,
+    "count": 36
+   }
+  },
+  "patch 7": {
+   "wallMs": {
+    "median": 10.25,
+    "p95": 12.2,
+    "min": 7.855,
+    "max": 12.68,
+    "count": 36
+   },
+   "cpuMs": {
+    "median": 9.957,
+    "p95": 11.94,
+    "min": 7.957,
+    "max": 12.82,
+    "count": 36
+   },
+   "packMs": {
+    "median": 0.3029,
+    "p95": 0.4333,
+    "min": 0.2287,
+    "max": 0.6789,
+    "count": 36
+   },
+   "bytes": 40135,
+   "packedBytes": {
+    "median": 33527,
+    "p95": 33914,
+    "min": 33001,
+    "max": 33914,
+    "count": 36
+   }
+  },
+  "patch 8": {
+   "wallMs": {
+    "median": 10.32,
+    "p95": 12.69,
+    "min": 8.93,
+    "max": 12.83,
+    "count": 32
+   },
+   "cpuMs": {
+    "median": 10.94,
+    "p95": 12.93,
+    "min": 8.952,
+    "max": 12.93,
+    "count": 32
+   },
+   "packMs": {
+    "median": 0.3142,
+    "p95": 0.4495,
+    "min": 0.2469,
+    "max": 0.4507,
+    "count": 32
+   },
+   "bytes": 40135,
+   "packedBytes": {
+    "median": 33333,
+    "p95": 33559,
+    "min": 33333,
+    "max": 33559,
+    "count": 32
+   }
+  },
+  "patch 12": {
+   "wallMs": {
+    "median": 15.06,
+    "p95": 16.51,
+    "min": 12.62,
+    "max": 16.51,
+    "count": 36
+   },
+   "cpuMs": {
+    "median": 14.93,
+    "p95": 16.87,
+    "min": 11.93,
+    "max": 16.87,
+    "count": 36
+   },
+   "packMs": {
+    "median": 0.2991,
+    "p95": 0.3842,
+    "min": 0.238,
+    "max": 0.4269,
+    "count": 36
+   },
+   "bytes": 40135,
+   "packedBytes": {
+    "median": 32577,
+    "p95": 33282,
+    "min": 32257,
+    "max": 33282,
+    "count": 36
+   }
+  },
+  "patch 17": {
+   "wallMs": {
+    "median": 20.87,
+    "p95": 23.04,
+    "min": 19.66,
+    "max": 23.5,
+    "count": 36
+   },
+   "cpuMs": {
+    "median": 20.89,
+    "p95": 22.91,
+    "min": 19.76,
+    "max": 23.86,
+    "count": 36
+   },
+   "packMs": {
+    "median": 0.2968,
+    "p95": 0.3493,
+    "min": 0.2388,
+    "max": 0.3668,
+    "count": 36
+   },
+   "bytes": 40135,
+   "packedBytes": {
+    "median": 32461,
+    "p95": 32526,
+    "min": 32291,
+    "max": 32526,
+    "count": 36
+   }
+  },
+  "brick": {
+   "wallMs": {
+    "median": 23.17,
+    "p95": 60.14,
+    "min": 20.11,
+    "max": 71.27,
+    "count": 242
+   },
+   "cpuMs": {
+    "median": 22.85,
+    "p95": 59.53,
+    "min": 19.83,
+    "max": 70.43,
+    "count": 242
+   },
+   "packMs": {
+    "median": 1.798,
+    "p95": 2.379,
+    "min": 1.396,
+    "max": 3.211,
+    "count": 242
+   },
+   "bytes": 327710,
+   "packedBytes": {
+    "median": 4339,
+    "p95": 19359,
+    "min": 541,
+    "max": 22674,
+    "count": 242
+   }
+  }
+ },
+ "service": {
+  "otherBusyCores": -0.00863,
+  "workers": 4,
+  "view": {
+   "ms": 7312,
+   "patches": 468,
+   "bricks": 122,
+   "bytesReceived": 58761720,
+   "cold": {
+    "count": 512,
+    "p50Ms": 25.2,
+    "p95Ms": 381.4,
+    "maxMs": 1158,
+    "split": {
+     "queue": {
+      "p50Ms": 1.919,
+      "p95Ms": 14.44
+     },
+     "generation": {
+      "p50Ms": 20.92,
+      "p95Ms": 347.4
+     },
+     "transfer": {
+      "p50Ms": 1.553,
+      "p95Ms": 4.406
+     },
+     "upload": {
+      "p50Ms": 0,
+      "p95Ms": 0
+     }
+    }
+   },
+   "refinements": {
+    "entries": 54,
+    "bytes": 266942938
+   }
+  },
+  "digAnswers": {
+   "products": {
+    "median": 36,
+    "p95": 48,
+    "min": 27,
+    "max": 50,
+    "count": 97
+   },
+   "bytes": {
+    "median": 228842,
+    "p95": 407011,
+    "min": 163308,
+    "max": 451835,
+    "count": 97
+   },
+   "wallMs": {
+    "median": 90.79,
+    "p95": 226.2,
+    "min": 63.94,
+    "max": 743.1,
+    "count": 97
+   }
+  }
+ },
+ "frames": {
+  "otherBusyCores": 0.7934,
+  "browser": "Chromium 161.0.8219.4, headless, WebGL by SwiftShader, draws without triangles",
+  "window": "1920 × 1080",
+  "view": {
+   "patches": 468,
+   "bricks": 122
+  },
+  "meshes": {
+   "patchMs": {
+    "median": 0.5,
+    "p95": 0.7,
+    "min": 0.4,
+    "max": 8.4,
+    "count": 468
+   },
+   "brickMs": {
+    "median": 1.3,
+    "p95": 3.5,
+    "min": 0.8,
+    "max": 6.3,
+    "count": 122
+   },
+   "decodeMs": {
+    "median": 0.1,
+    "p95": 0.4,
+    "min": 0,
+    "max": 0.7,
+    "count": 590
+   }
+  },
+  "loading": {
+   "frames": {
+    "median": 3.309,
+    "p95": 11.53,
+    "min": 0.366,
+    "max": 27.72,
+    "count": 194
+   },
+   "tasks": {
+    "median": 0.005,
+    "p95": 0.805,
+    "min": 0,
+    "max": 30.24,
+    "count": 10129
+   },
+   "perInterval": {
+    "median": 10.02,
+    "p95": 28.11,
+    "min": 0.622,
+    "max": 36.94,
+    "count": 193
+   },
+   "tasksOver4Ms": 153,
+   "tasksOver50Ms": 0,
+   "keyPresses": {
+    "median": null,
+    "p95": null,
+    "min": null,
+    "max": null,
+    "count": 0
+   }
+  },
+  "turning": {
+   "frames": {
+    "median": 2.388,
+    "p95": 2.669,
+    "min": 0.523,
+    "max": 2.781,
+    "count": 102
+   },
+   "tasks": {
+    "median": 0.012,
+    "p95": 4.756,
+    "min": 0.001,
+    "max": 5.533,
+    "count": 1034
+   },
+   "perInterval": {
+    "median": 5.057,
+    "p95": 5.605,
+    "min": 1.293,
+    "max": 5.798,
+    "count": 101
+   },
+   "tasksOver4Ms": 99,
+   "tasksOver50Ms": 0,
+   "keyPresses": {
+    "median": null,
+    "p95": null,
+    "min": null,
+    "max": null,
+    "count": 0
+   }
+  },
+  "digging": {
+   "digs": 12,
+   "frames": {
+    "median": 2.312,
+    "p95": 9.154,
+    "min": 0.014,
+    "max": 41.74,
+    "count": 131
+   },
+   "tasks": {
+    "median": 0.006,
+    "p95": 4.734,
+    "min": 0,
+    "max": 67.19,
+    "count": 1729
+   },
+   "perInterval": {
+    "median": 6.418,
+    "p95": 60.66,
+    "min": 0,
+    "max": 110.4,
+    "count": 130
+   },
+   "tasksOver4Ms": 151,
+   "tasksOver50Ms": 4,
+   "keyPresses": {
+    "median": 3.399,
+    "p95": 7.054,
+    "min": 3.099,
+    "max": 7.054,
+    "count": 12
+   }
+  }
+ },
+ "repeatedBecauseDisturbed": [],
+ "finishedAt": "2026-12-25T06:05:57.320Z"
+}

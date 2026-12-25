@@ -85,7 +85,7 @@ export const RELEASE_PARAMETERS: ProfileParameters = {
   subBasinAreaKm2: 1_000,
   subBasinSpacingMeters: 140,
   subBasinJobSamples: 52_000,
-  /** Tier cut-offs — provisional; the levels follow from amplitude limits in sprints 07 and 14. */
+  /** Tier cut-offs — provisional until sprint 14 has `release` amplitude limits to derive them from. */
   domainCutOffLevel: 6,
   subBasinCutOffLevel: 8,
   /** Render patch — confirmed in sprint 07. */
@@ -108,8 +108,8 @@ export const RELEASE_PARAMETERS: ProfileParameters = {
  *
  * At 60,000 global samples it cannot hold both release invariants at once, so it relaxes the
  * spacing and the domain area instead; the profiles table in docs/numbers.md states the
- * consequences. Its tier cut-off levels are *not* derived yet — sprint 07 derives them from the
- * `dev` amplitude limits — so they carry the release levels for now and are expected to change.
+ * consequences. Its tier cut-off levels are derived from the `dev` amplitude limits by the rule in
+ * terrain/cut-offs.ts; tests/terrain/tier-cutoffs.test.ts fails when the two disagree.
  */
 export const DEV_PARAMETERS: ProfileParameters = {
   name: 'dev',
@@ -124,7 +124,7 @@ export const DEV_PARAMETERS: ProfileParameters = {
   subBasinAreaKm2: 1_000,
   subBasinSpacingMeters: 140,
   subBasinJobSamples: 52_000,
-  // Not derived yet: sprint 07 replaces these with levels derived from the `dev` amplitude limits.
+  // Derived in sprint 07 (terrain/cut-offs.ts): 0.97 of a pixel at level 5, and 0.70 at level 7.
   domainCutOffLevel: 6,
   subBasinCutOffLevel: 8,
   patchQuads: 64,
