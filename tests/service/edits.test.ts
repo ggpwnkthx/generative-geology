@@ -305,7 +305,7 @@ describe('the retry record', () => {
 
   test('a held copy is answered from the record once a copy with another predecessor is decided', async () => {
     const store = new WorldStore(1_000);
-    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+    const {worldId} = store.createWorld(DEV_SEED, 'dev', 'owner');
 
     // The first copy waits for an edit that never comes. The client then resends the same edit,
     // naming the revision it has seen since.
@@ -356,7 +356,7 @@ describe('the predecessor algebra', () => {
 
   test('a chain that arrives backwards applies in order once its first edit is in', async () => {
     const store = new WorldStore(1_000);
-    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+    const {worldId} = store.createWorld(DEV_SEED, 'dev', 'owner');
     const third = store.submit(dig(worldId, 'edit-3', {kind: 'edit', editId: 'edit-2'}));
     const second = store.submit(dig(worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}));
     await store.submit(dig(worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
@@ -398,7 +398,7 @@ describe('the predecessor algebra', () => {
 
   test('an edit held behind one that is then rejected is rejected with it', async () => {
     const store = new WorldStore(1_000);
-    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+    const {worldId} = store.createWorld(DEV_SEED, 'dev', 'owner');
     const untouched: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 0}};
     await store.submit(dig(worldId, 'edit-1', untouched));
 

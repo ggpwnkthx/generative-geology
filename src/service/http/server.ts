@@ -1,24 +1,43 @@
 import type {Server} from 'bun';
-import {PROTOCOL_VERSION} from '@planet/protocol';
-import {assertLoopback, isLoopback, type ServiceConfig} from '../config.ts';
+import {isId, PROTOCOL_VERSION} from '@planet/protocol';
+import {createAuthorize} from '../auth/authorize.ts';
+import {worldTotal} from '../auth/delete.ts';
+import {openOperatorSocket} from '../auth/operator.ts';
+import {SignIn, type SignInOptions} from '../auth/sign-in.ts';
+import {assertListenAddress, type ServiceConfig} from '../config.ts';
 import {WorldStore} from '../edits/world.ts';
 import {EventHub} from '../events/hub.ts';
+import {MemoryTombstoneStore, type TombstoneStore} from '../persistence/tombstones.ts';
 import {ProductCache} from '../products/cache.ts';
 import {ProductService} from '../products/service.ts';
 import {WorkerPool} from '../workers/pool.ts';
-import {DEFAULT_KEEP_ALIVE_MS, methodNotAllowed, notFound, type ServiceContext} from './context.ts';
+import {handleAuth, identify} from './auth.ts';
+import {
+  DEFAULT_KEEP_ALIVE_MS,
+  forbidden,
+  jsonError,
+  methodNotAllowed,
+  notFound,
+  signInRequired,
+  type ServiceContext,
+} from './context.ts';
 import {handleEditPost} from './edits.ts';
 import {handleEvents} from './events.ts';
+import {debugAllowed, fromOwnPages, peerAllowed} from './guards.ts';
 import {handleHealth} from './health.ts';
 import {handleJobSubmit} from './jobs.ts';
 import {handleProductGet} from './products.ts';
-import {handleCreateWorld, handleExportWorld, handleGetWorld} from './worlds.ts';
+import {handleCreateWorld, handleDeleteWorld, handleExportWorld, handleGetWorld} from './worlds.ts';
 
 /** Largest request body the service accepts. Edits and world creations are small. */
 const MAX_BODY_BYTES = 64 * 1024;
 
-/** Bun's own default, spelled out because the event stream has to be exempt from it. */
-const DEFAULT_IDLE_TIMEOUT_SECONDS = 10;
+/**
+ * Longer than the 60 seconds the proxy keeps a connection to the service, so that the proxy is always
+ * the one to close it: a POST sent just as the service closes a connection fails with a 502
+ * (research/04-hosting-and-identity.md, "Deployment requirements").
+ */
+export const DEFAULT_IDLE_TIMEOUT_SECONDS = 180;
 
 export type ServiceOptions = {
   /** How long an edit whose predecessor has not arrived is held. */
@@ -31,6 +50,8 @@ export type ServiceOptions = {
   readonly cacheEntries?: number;
   /** How many bytes the memory cache holds. */
   readonly cacheBytes?: number;
+  /** How long sessions and login attempts last. */
+  readonly signIn?: SignInOptions;
 };
 
 export type Service = {
@@ -41,12 +62,17 @@ export type Service = {
   readonly worlds: WorldStore;
   readonly products: ProductService;
   readonly hub: EventHub;
+  /** The accounts, invitations and sessions, or null without sign-in. */
+  readonly signIn: SignIn | null;
+  readonly tombstones: TombstoneStore;
+  /** The worlds that count against a user's cap: live ones, and deleted ones not yet purged. */
+  worldTotal(userId: string): number;
   /** Stops accepting connections, closes open ones and terminates the workers. */
   stop(): Promise<void>;
 };
 
 export function startService(config: ServiceConfig, options: ServiceOptions = {}): Service {
-  assertLoopback(config.host);
+  assertListenAddress(config);
   const pool = new WorkerPool(config.workers, config.maxQueue);
   const worlds = new WorldStore(options.holdMs);
   const hub = new EventHub();
@@ -63,6 +89,8 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
   });
   const cache = new ProductCache(options.cacheEntries, options.cacheBytes);
   const products = new ProductService(pool, cache, hub);
+  const tombstones = new MemoryTombstoneStore();
+  const signIn = config.signIn === undefined ? null : new SignIn(config.signIn, worlds, tombstones, options.signIn);
   const context: ServiceContext = {
     config,
     pool,
@@ -70,6 +98,9 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     products,
     hub,
     eventsKeepAliveMs: options.eventsKeepAliveMs ?? DEFAULT_KEEP_ALIVE_MS,
+    signIn,
+    authorize: createAuthorize(worlds, tombstones),
+    tombstones,
   };
 
   // The handler needs the server to read the caller's address and to exempt event streams from the
@@ -81,8 +112,16 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     maxRequestBodySize: MAX_BODY_BYTES,
     idleTimeout: options.idleTimeoutSeconds ?? DEFAULT_IDLE_TIMEOUT_SECONDS,
     fetch: (request: Request): Promise<Response> | Response => route(request, context, server),
-    error: error => Response.json({error: error.message}, {status: 500}),
+    error: error => {
+      // The message can quote what the request held, so the caller is not told it.
+      console.error(error);
+      return jsonError('internal error', 500);
+    },
   });
+  const operator =
+    signIn === null || config.operatorSocket === undefined
+      ? null
+      : openOperatorSocket(config.operatorSocket, signIn.invitations);
   const port = server.port ?? config.port;
   const host = config.host.includes(':') ? `[${config.host}]` : config.host;
   return {
@@ -92,21 +131,17 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     worlds,
     products,
     hub,
+    signIn,
+    tombstones,
+    worldTotal: userId => worldTotal(userId, worlds, tombstones),
     async stop() {
       worlds.close();
+      signIn?.close();
+      await operator?.stop();
       await server.stop(true);
       await pool.close();
     },
   };
-}
-
-/** True when the request came from this machine, which is what the debug modes require. */
-function debugAllowed(request: Request, server: {requestIP(request: Request): {address: string} | null}): boolean {
-  const remote = server.requestIP(request);
-  if (remote === null) return false;
-  // An IPv4 client on a dual-stack socket arrives as ::ffff:127.0.0.1.
-  const address = remote.address.startsWith('::ffff:') ? remote.address.slice('::ffff:'.length) : remote.address;
-  return isLoopback(address);
 }
 
 function route(
@@ -115,37 +150,50 @@ function route(
   server: Server<undefined>,
 ): Promise<Response> | Response {
   const {pathname} = new URL(request.url);
+  const peer = server.requestIP(request)?.address ?? null;
+  if (!peerAllowed(peer, context.config)) return forbidden('requests are accepted from the proxy only');
+  if (!fromOwnPages(request, context.config)) return forbidden('the request did not come from this application');
+
   if (pathname === '/health') {
     if (request.method !== 'GET') return methodNotAllowed('GET');
-    return handleHealth(context, debugAllowed(request, server));
+    return handleHealth(context, debugAllowed(peer, request.headers, context.config));
   }
+  if (pathname.startsWith('/auth/')) return handleAuth(request, context);
+
+  // Everything below is somebody's. Being nobody is answered before the request is looked at, so
+  // that no answer depends on a world and nothing is ever generated for it.
+  const caller = identify(request, context.signIn);
+  if (caller === null) return signInRequired();
+  const {user} = caller;
+
   if (pathname === '/jobs') {
     return request.method === 'POST' ? handleJobSubmit(request, context.pool) : methodNotAllowed('POST');
   }
   if (pathname === '/worlds') {
-    return request.method === 'POST' ? handleCreateWorld(request, context) : methodNotAllowed('POST');
+    return request.method === 'POST' ? handleCreateWorld(request, context, user) : methodNotAllowed('POST');
   }
   if (pathname.startsWith('/worlds/')) {
-    const [, , rawWorldId, action] = pathname.split('/');
-    if (rawWorldId === undefined || rawWorldId === '') return notFound();
-    const worldId = decodeURIComponent(rawWorldId);
+    const [, , worldId, action] = pathname.split('/');
+    // No id the service gives out needs escaping, so one that is escaped names no world.
+    if (!isId(worldId)) return notFound();
     if (action === undefined) {
-      return request.method === 'GET' ? handleGetWorld(worldId, context) : methodNotAllowed('GET');
+      if (request.method === 'GET') return handleGetWorld(worldId, context, user);
+      return request.method === 'DELETE' ? handleDeleteWorld(worldId, context, user) : methodNotAllowed('GET, DELETE');
     }
     if (action === 'export') {
-      return request.method === 'GET' ? handleExportWorld(worldId, context) : methodNotAllowed('GET');
+      return request.method === 'GET' ? handleExportWorld(worldId, context, user) : methodNotAllowed('GET');
     }
     return notFound();
   }
   if (pathname === '/products') {
-    return request.method === 'GET' ? handleProductGet(request, context) : methodNotAllowed('GET');
+    return request.method === 'GET' ? handleProductGet(request, context, user) : methodNotAllowed('GET');
   }
   if (pathname === '/edits') {
-    return request.method === 'POST' ? handleEditPost(request, context) : methodNotAllowed('POST');
+    return request.method === 'POST' ? handleEditPost(request, context, user) : methodNotAllowed('POST');
   }
   if (pathname === '/events') {
     if (request.method !== 'GET') return methodNotAllowed('GET');
-    const response = handleEvents(request, context);
+    const response = handleEvents(request, context, caller);
     // A stream says nothing while its world is quiet, and the idle timeout comes before the first
     // keep-alive. Only a stream that opened is exempt: the exemption outlasts the response, and a
     // refused request hands its connection back to be used again.

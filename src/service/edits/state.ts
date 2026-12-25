@@ -14,9 +14,11 @@ import type {
   Revision,
 } from '@planet/protocol';
 
-/** A world: an ownerless, in-memory record of a planet and the edits made to it. */
+/** A world: an in-memory record of a planet, who owns it, and the edits made to it. */
 export type World = {
   readonly worldId: string;
+  /** The only user who may reach the world. Merging two accounts replaces the record, never edits it. */
+  readonly ownerId: string;
   readonly descriptor: PlanetDescriptor;
   /** The hash of the descriptor; many worlds may share one planetId. */
   readonly planetId: string;
@@ -79,6 +81,7 @@ export type EditedState = {
 export type PendingEdit = {
   readonly request: EditRequest;
   readonly resolve: (result: SubmitResult) => void;
+  readonly reject: (error: Error) => void;
   readonly timer: ReturnType<typeof setTimeout>;
 };
 
@@ -104,7 +107,8 @@ export type SubmitResult = {
 
 /** Everything one world holds. */
 export type WorldState = {
-  readonly world: World;
+  /** Replaced when the world changes owner. */
+  world: World;
   /** The world head: new sequence numbers come only from here. */
   head: {revision: Revision; latestEditId: string | null};
   /** Applied edits by id. */

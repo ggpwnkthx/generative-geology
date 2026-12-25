@@ -20,6 +20,9 @@ Three checks stand between the network and the screen:
 
 A mismatch throws. Nothing unverified is drawn.
 
+An edit is posted with `x-planet-request: 1`, which a page on another site cannot add; the service refuses
+a change without it when sign-in is configured.
+
 ## What it caches
 
 A planet-scoped key means "this product is unedited", and only the edited-product index can say

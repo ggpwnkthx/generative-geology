@@ -48,7 +48,7 @@ function digRequest(worldId: string, editId: string, predecessor: EditRequest['p
 
 function newWorld(): {store: WorldStore; state: WorldState} {
   const store = new WorldStore(20);
-  const world = store.createWorld(DEV_SEED, 'dev');
+  const world = store.createWorld(DEV_SEED, 'dev', 'owner');
   return {store, state: store.state(world.worldId)};
 }
 

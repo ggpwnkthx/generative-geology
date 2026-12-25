@@ -16,8 +16,9 @@ import {
   type RebuiltProduct,
 } from '@planet/protocol';
 import type {BrickId, Channel} from '@planet/core';
+import type {User} from '../auth/authorize.ts';
 import {identityPosition} from '../edits/dependencies.ts';
-import type {WorldState} from '../edits/state.ts';
+import type {SubmitResult} from '../edits/state.ts';
 import {UnknownWorldError} from '../edits/world.ts';
 import {CancelledError, QueueFullError} from '../workers/pool.ts';
 import {badRequest, jsonError, notFound, worldHeaders, type ServiceContext} from './context.ts';
@@ -57,7 +58,7 @@ function byText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export async function handleEditPost(request: Request, context: ServiceContext): Promise<Response> {
+export async function handleEditPost(request: Request, context: ServiceContext, user: User): Promise<Response> {
   let body: unknown;
   try {
     body = await request.json();
@@ -68,20 +69,22 @@ export async function handleEditPost(request: Request, context: ServiceContext):
   if (!parsed.ok) return badRequest(parsed.error);
   const edit = parsed.value;
 
-  let state: WorldState;
-  try {
-    state = context.worlds.state(edit.worldId);
-  } catch (error) {
-    if (error instanceof UnknownWorldError) return notFound(`no world named ${edit.worldId}`);
-    throw error;
-  }
+  const state = context.authorize(user, edit.worldId);
+  if (state === null) return notFound();
 
   const parameters = state.world.descriptor.parameters;
   if (edit.operation.kind === 'dig' && edit.operation.reach > parameters.maxEditReachBricks) {
     return badRequest(`a dig may reach at most ${parameters.maxEditReachBricks} bricks`);
   }
 
-  const result = await context.worlds.submit(edit);
+  let result: SubmitResult;
+  try {
+    result = await context.worlds.submit(edit);
+  } catch (error) {
+    // The world was deleted while the edit was held for its predecessor.
+    if (error instanceof UnknownWorldError) return notFound();
+    throw error;
+  }
 
   // The nearest products first, so the cap keeps what the player is looking at rather than
   // whatever happened to sort first.
@@ -114,6 +117,9 @@ export async function handleEditPost(request: Request, context: ServiceContext):
       throw error;
     }
   }
+
+  // Rebuilding took time, and the world may have been deleted in it.
+  if (context.authorize(user, edit.worldId) === null) return notFound();
 
   const response: EditResponse = {
     protocolVersion: PROTOCOL_VERSION,
