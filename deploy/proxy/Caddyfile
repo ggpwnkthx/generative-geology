@@ -1,0 +1,101 @@
+# The only part of the deployment that browsers reach. It ends HTTP/3, HTTP/2 and HTTP/1.1, holds the
+# certificates, serves the viewer's files, and passes everything else on over HTTP/1.1.
+#
+# research/04-hosting-and-identity.md, "Where HTTP/3 ends". The reasons for each setting that is
+# easy to undo by accident are beside it; tools/deploy/check.ts fails when one of them changes.
+#
+# From the environment:
+#   PLANET_PLAY_HOST          host name of the viewer and the service, without https://
+#   PLANET_AUTH_HOST          host name of Dex, the host of the issuer in deploy/dex/launch-values.json
+#   PLANET_VIEWER_ROOT        directory of the built viewer
+#   PLANET_SERVICE_UPSTREAM   where the service listens
+#   PLANET_DEX_UPSTREAMS      where the Dex instances listen, separated by spaces
+{
+	# Nothing may change the running configuration. A new Caddyfile takes a restart.
+	admin off
+
+	servers {
+		protocols h1 h2 h3
+		# QUIC early data can be replayed by an attacker, and Caddy allows it unless told not to.
+		0rtt off
+		# There is no trusted_proxies here on purpose: without it Caddy discards the forwarded
+		# addresses a client sends and writes its own.
+	}
+
+	# Requests are not logged, but failures are, with the address they were for. During sign-in the
+	# query of that address holds one-time codes, so it is cut off.
+	log {
+		format filter {
+			wrap json
+			request>uri regexp \?.* ?-
+			request>headers>Referer delete
+		}
+	}
+
+	# Open event streams would otherwise hold up a stop until their pages are closed.
+	grace_period 10s
+}
+
+(upstream) {
+	# Caddy overwrites X-Forwarded-For, -Host and -Proto. It passes these two on as the client sent
+	# them, and nothing behind it may take them for something the proxy vouches for.
+	header_up -Forwarded
+	header_up -X-Real-IP
+
+	transport http {
+		versions 1.1
+		# Shorter than the service's 180 seconds, so that the proxy is always the one to close an idle
+		# connection. A POST sent while the service closes one fails with a 502.
+		keepalive 60s
+	}
+}
+
+# The service. Responses are not buffered, and that needs no setting: Caddy passes an event stream
+# (text/event-stream) and any response without a length on as it arrives. `encode` stays away from
+# here for the same reason, and because what the service sends is its own business.
+(service) {
+	reverse_proxy {$PLANET_SERVICE_UPSTREAM:service:8787} {
+		import upstream
+	}
+}
+
+{$PLANET_PLAY_HOST} {
+	# The service's own routes have no prefix, so /api is removed, as src/viewer/vite.config.ts does.
+	handle_path /api/* {
+		import service
+	}
+
+	# Sign-in keeps its public path: /auth/callback is registered with Dex exactly like this.
+	handle /auth/* {
+		import service
+	}
+
+	handle {
+		root {$PLANET_VIEWER_ROOT:/srv/viewer}
+		encode zstd gzip
+
+		# The names of built assets change with their contents. The page that names them does not.
+		@asset {
+			path /assets/*
+			file
+		}
+		@page not path /assets/*
+		header @asset Cache-Control "max-age=31536000, immutable"
+		header @page Cache-Control no-cache
+
+		file_server
+	}
+}
+
+{$PLANET_AUTH_HOST} {
+	reverse_proxy {$PLANET_DEX_UPSTREAMS:dex-1:5556 dex-2:5556} {
+		import upstream
+
+		# Any instance can continue what another began, because the state is in their database. A
+		# request waits longer than an instance that has come back stays marked as down.
+		lb_try_duration 5s
+		fail_duration 2s
+		health_uri /healthz
+		health_interval 2s
+	}
+}
