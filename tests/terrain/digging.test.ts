@@ -1,4 +1,7 @@
 // Digging: which bricks an operation changes, tunnels across the cube edge, and where water settles.
+//
+// That the shaft between the slice's two cavities gives them one fluid level is in
+// tests/geology/slice.test.ts.
 import {describe, expect, test} from 'bun:test';
 import {
   BRICK_CHANNELS,
@@ -20,12 +23,10 @@ import {
   readSnapshot,
   requestBrick,
   requestPatch,
-  riverInfluence,
   sampleSurfaceBatch,
   sampleVolumeBatch,
   scaleVector,
   surfaceContext,
-  waterTable,
   type BrickId,
   type DigOperation,
   type Vec3,
@@ -220,39 +221,6 @@ describe('the shaft from the drained cave to the flooded cavity', () => {
   const {edits, results} = dig(context, digs);
   const joins = results.findIndex(({body}) => body !== null);
   const [cave, cavity] = planet.deposits.slice(1).map(({id}) => id) as [string, string];
-  const tableAt = ({x, y, z}: Vec3): number => {
-    const scale = RADIUS / Math.hypot(x, y, z);
-    return waterTable(planet, riverInfluence(planet.rivers, x * scale, y * scale, z * scale, 0));
-  };
-
-  test('holds no fluid until it opens the cavity, and then makes one body with one level', () => {
-    expect(joins).toBeGreaterThan(10);
-    for (const {body, fluidBricks, fluidLevels} of results.slice(0, joins)) {
-      expect([body, fluidBricks, fluidLevels]).toEqual([null, [], []]);
-    }
-    expect(edits.bodies).toHaveLength(1);
-    const [body] = edits.bodies;
-    expect(body!.networks).toEqual([cave, cavity]);
-    expect(body!.digs).toEqual(digs.map((_, i) => i));
-    expect(body!.fluid).toBe('water');
-    // The river's level, which is the water table here: 24 m below the cave, 5 m above the cavity.
-    expect(body!.volumeM3).toBeNull();
-    expect(Math.abs(body!.levelMeters - tableAt(digs[joins]!.centre))).toBeLessThan(0.05);
-    expect(results[joins]!.fluidLevels.map(({network}) => network)).toEqual([cave, cavity]);
-    for (const [i, result] of results.entries()) if (i > joins) expect(result.replaces).toEqual([`body-${i - 1}`]);
-  });
-
-  test('fills with water up to that level, and the cave above it stays dry', () => {
-    const {levelMeters} = edits.bodies[0]!;
-    const inShaft = alongPath(tunnelPath('Joining shaft'), 0.2);
-    const {fluid, cavity: open} = sampleVolumeBatch(inShaft, ['fluid', 'cavity'], withEdits(edits));
-    expect(open!.every(c => c === 1)).toBe(true);
-    const wet = inShaft.map(({x, y, z}) => Math.hypot(x, y, z) - RADIUS <= levelMeters);
-    expect([...fluid!].map(Boolean)).toEqual(wet);
-    expect(new Set(wet).size).toBe(2);
-    const hearts = [at(0.8602698, 45.001529, 232), at(0.8602248, 45.0017988, 196.5)];
-    expect([...sampleVolumeBatch(hearts, ['fluid'], withEdits(edits)).fluid!]).toEqual([0, 1]);
-  });
 
   test('reports exactly the bricks that change, also those only the water reaches', () => {
     const ids = cavityBricks(CAVITIES, planet);

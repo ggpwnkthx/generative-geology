@@ -1,4 +1,6 @@
-// The drained cave and the flooded cavity: one code path, two descriptors.
+// The drained cave and the flooded cavity as they stand, and each storage type on one shape.
+//
+// That one code path makes both cavities is in tests/geology/slice.test.ts.
 import {describe, expect, test} from 'bun:test';
 import {
   FLUID_NAMES,
@@ -14,7 +16,6 @@ import {
   readSnapshot,
   sampleVolumeBatch,
   scaleVector,
-  surfaceContext,
   type PlacedDeposit,
   type Vec3,
 } from '@planet/core';
@@ -58,19 +59,6 @@ describe('the two cavities', () => {
     expect(sample(above)).toMatchObject({density: 1, material: 'limestone', cavity: 0, saturation: 0});
     const below = heart(cavity);
     expect(sample(scaleVector(below, 1 - 15 / RADIUS))).toMatchObject({material: 'limestone', cavity: 0, saturation: 1});
-  });
-
-  test('swap contents when their fill histories are swapped, and nothing else about them changes', () => {
-    const swapped = structuredClone(SLICE_DATA.snapshot) as unknown as {deposits: {name: string; fill: unknown[]}[]};
-    const [a, b] = ['Drained cave', 'Flooded cavity'].map(name => swapped.deposits.find(d => d.name === name)!);
-    // Each keeps its own steps; only what came in differs.
-    a!.fill = [{step: 118, substance: 'water', levelMeters: null}];
-    b!.fill = [{step: 124, substance: 'water', levelMeters: null}, {step: 124, substance: 'air', levelMeters: null}];
-    const other = surfaceContext(openPlanet(SLICE_DESCRIPTOR, readSnapshot(swapped), SLICE_DRAINAGE));
-    const points = [heart(cave), heart(cavity)];
-    const before = sampleVolumeBatch(points, VOLUME_CHANNELS, context);
-    const after = sampleVolumeBatch(points, VOLUME_CHANNELS, other);
-    expect(after).toEqual({...before, fluid: before.fluid!.slice().reverse(), saturation: before.saturation!.slice().reverse()});
   });
 });
 
