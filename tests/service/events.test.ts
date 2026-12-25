@@ -2,6 +2,8 @@
 import {afterEach, describe, expect, test} from 'bun:test';
 import {DEV_SEED} from '@planet/core';
 import {
+  EDIT_SCHEMA_VERSION,
+  formatBrickBox,
   formatProductKey,
   HEADERS,
   parseEventMessage,
@@ -13,11 +15,12 @@ import {
   type WorldResponse,
 } from '@planet/protocol';
 import {startService, type Service, type ServiceOptions} from '@planet/service';
+import {deepBrick, OPENED, OPENING, PLANET_DATA} from './digging.ts';
 
 const running: Service[] = [];
 function start(eventsKeepAliveMs = 20_000, options: ServiceOptions = {}): Service {
   const service = startService(
-    {host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8},
+    {host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA},
     {eventsKeepAliveMs, holdMs: 50, ...options},
   );
   running.push(service);
@@ -104,15 +107,15 @@ function dig(worldId: string, editId: string): EditRequest {
     worldId,
     editId,
     predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation: OPENING,
   };
 }
 
-const PATCH: ProductRef = {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']};
+const PATCH: ProductRef = {type: 'patch', id: OPENED, channels: ['height', 'material']};
 const BRICK: ProductRef = {
   type: 'brick',
-  id: {level: 0, i: 0, j: 0, k: 0},
+  id: deepBrick(),
   channels: ['material', 'density', 'fluid'],
 };
 
@@ -154,10 +157,13 @@ describe('opening a stream', () => {
     expect(snapshot.worldRevision).toEqual({epoch: 0, sequence: 1});
     await whole.cancel();
 
-    const away = new EventReader(await openStream(service, world.worldId, '&area=3.3.-2.3.3.-2'));
+    const {i, j, k} = deepBrick();
+    const elsewhere = formatBrickBox({i0: i, j0: j, k0: k, i1: i, j1: j, k1: k});
+    const away = new EventReader(await openStream(service, world.worldId, `&area=${elsewhere}`));
     const narrow = await away.message();
     if (narrow.type !== 'snapshot') throw new Error('expected a snapshot');
     expect(narrow.index.bricks).toEqual([]);
+    expect(narrow.index.products.filter(({identity}) => identity.type === 'brick')).toEqual([]);
     await away.cancel();
   });
 

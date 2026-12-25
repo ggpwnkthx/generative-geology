@@ -5,12 +5,14 @@
 // generates nothing: products come from the service, and the kernel runs only on test vectors.
 import {ProductClient, type ProductResult} from '@planet/client';
 import {
+  BRICK_CHANNELS,
   cellAt,
   contentHash,
   DEV_SEED,
   encodeProduct,
   decodeProduct,
   GENERATOR_VERSION,
+  pointDirection,
   randomUnit,
   selfTest,
   SELFTEST_HASH,
@@ -18,9 +20,10 @@ import {
   type PatchId,
   type ProfileName,
 } from '@planet/core';
-import {HEADERS, identityText, PROTOCOL_VERSION, refText, type EditRequest, type ProductRef, type WorldResponse} from '@planet/protocol';
+import {EDIT_SCHEMA_VERSION, HEADERS, identityText, PROTOCOL_VERSION, refText, type EditRequest, type ProductRef, type WorldResponse} from '@planet/protocol';
 import {ENCODING_FIXTURES, harnessRows} from '../../../tests/cross-runtime/rows.ts';
 import {CAMERA_PATHS, pathHash} from '../../../tests/fixtures/camera-paths/index.ts';
+import {OPENED, OPENING, WIDENING} from '../../../tests/fixtures/slice/sites.ts';
 import {evaluateVector, VECTORS} from '../../../tests/numerics/vectors.ts';
 import {CameraPathPlayer} from '../src/camera-path.ts';
 import {fromScene} from '../src/globe.ts';
@@ -78,9 +81,17 @@ const patch = (level: number, x: number, y: number): ProductRef => ({
   channels: ['height', 'material'],
 });
 
-/** Every patch the service can serve today: face 0, levels 0 to 2. */
-const ALL_PATCHES: readonly ProductRef[] = [0, 1, 2].flatMap(level =>
+/** Face 0 at levels 0 to 2, which is what the page draws and the two levels above it. */
+const COARSE_PATCHES: readonly ProductRef[] = [0, 1, 2].flatMap(level =>
   Array.from({length: 4 ** level}, (_unused, at) => patch(level, at % 2 ** level, Math.floor(at / 2 ** level))),
+);
+
+/** The patches around the place the checks dig, at the finest levels: those it opens, and as many it does not. */
+const DUG_PATCHES: readonly ProductRef[] = [15, 16, 17].flatMap(level =>
+  Array.from({length: 16}, (_unused, at) => {
+    const cells = 2 ** (OPENED.level - level);
+    return patch(level, OPENED.x / cells + (at % 4) - 2, OPENED.y / cells + Math.floor(at / 4) - 2);
+  }),
 );
 
 async function createWorld(baseUrl: string, profile: ProfileName): Promise<WorldResponse> {
@@ -103,11 +114,11 @@ async function newClient(baseUrl: string): Promise<ProductClient> {
 
 type Edit = Omit<EditRequest, 'protocolVersion' | 'worldId'>;
 const START = {kind: 'revision', revision: {epoch: 0, sequence: 0}} as const;
-const dig = (editId: string, predecessor: Edit['predecessor'], at = 0): Edit => ({
+const dig = (editId: string, predecessor: Edit['predecessor'], operation = OPENING): Edit => ({
   editId,
   predecessor,
-  schemaVersion: 1,
-  operation: {kind: 'dig', brick: {level: 0, i: at, j: at, k: 0}, reach: 1},
+  schemaVersion: EDIT_SCHEMA_VERSION,
+  operation,
 });
 
 async function until(condition: () => boolean, failure: string): Promise<void> {
@@ -124,9 +135,9 @@ async function conversation(baseUrl: string, withStream: boolean): Promise<strin
   const stream = withStream ? client.openEvents() : null;
   try {
     if (withStream) await until(() => client.indexLoaded, 'the event stream delivered no snapshot in 5 s');
-    const before = await client.getProduct(patch(2, 0, 0), {refresh: true});
+    const before = await client.getProduct(patch(OPENED.level, OPENED.x, OPENED.y), {refresh: true});
     const edit = await client.postEdit(dig('edit-1', START));
-    const after = await client.getProduct(patch(2, 0, 0), {refresh: true});
+    const after = await client.getProduct(patch(OPENED.level, OPENED.x, OPENED.y), {refresh: true});
     return JSON.stringify({
       before: [before.key, before.contentHash],
       outcome: edit.outcome,
@@ -245,11 +256,13 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
     async run({baseUrl}) {
       // A client of its own: the overlay reports what the world on screen cost, not what this did.
       const client = await newClient(baseUrl);
-      const refs: ProductRef[] = [...ALL_PATCHES];
-      for (let at = 0; at < 48; at++) {
-        const id = {level: 0, i: at % 4, j: Math.floor(at / 4) % 4, k: -Math.floor(at / 16)};
-        refs.push({type: 'brick', id, channels: ['material', 'density', 'fluid']});
-      }
+      // The bricks are those of the slice's caves.
+      const caves = await client.cavityBricks(cellAt(pointDirection([0.86, 45]), 12));
+      must(caves.length >= 48, `the service names ${caves.length} bricks with caves`);
+      const refs: ProductRef[] = [
+        ...COARSE_PATCHES,
+        ...caves.slice(0, 48).map(id => ({type: 'brick', id, channels: BRICK_CHANNELS}) as const),
+      ];
       let bytes = 0;
       // A few at a time: the service refuses work beyond its queue, and the page is drawing too.
       const queue = [...refs];
@@ -259,7 +272,7 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
         }
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
-      return `all ${ALL_PATCHES.length} patches and 48 bricks verified, ${(bytes / 1048576).toFixed(1)} MB`;
+      return `all ${COARSE_PATCHES.length} patches and 48 bricks verified, ${(bytes / 1048576).toFixed(1)} MB`;
     },
   },
   {
@@ -271,9 +284,9 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
       must(first.outcome.status === 'applied', `the first edit was ${first.outcome.status}`);
       must(JSON.stringify(again.outcome) === JSON.stringify(first.outcome), 'the retry got a different outcome');
       must(again.worldRevision.sequence === 1, 'the retry was applied again');
-      const orphan = await client.postEdit(dig('edit-2', {kind: 'edit', editId: 'never-sent'}, 1));
+      const orphan = await client.postEdit(dig('edit-2', {kind: 'edit', editId: 'never-sent'}, WIDENING));
       must(orphan.outcome.status === 'retry', `an edit with no predecessor was ${orphan.outcome.status}`);
-      const repaired = await client.postEdit(dig('edit-2', {kind: 'edit', editId: 'edit-1'}, 1));
+      const repaired = await client.postEdit(dig('edit-2', {kind: 'edit', editId: 'edit-1'}, WIDENING));
       must(repaired.outcome.status === 'applied', 'an outcome was recorded for the orphan edit');
       return 'a retry is applied once; an orphan edit is retryable and leaves no record';
     },
@@ -282,22 +295,23 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
     id: 'dig-keys',
     async run({baseUrl}) {
       const client = await newClient(baseUrl);
-      const before = new Map<string, ProductResult>();
-      for (const ref of ALL_PATCHES) before.set(refText(ref), await client.getProduct(ref));
+      const patches = [...COARSE_PATCHES, ...DUG_PATCHES];
+      // Side by side: one after another, each would wait for a frame of the page.
+      const before = await Promise.all(patches.map(ref => client.getProduct(ref)));
       const edit = await client.postEdit(dig('edit-1', START));
       const listed = new Set(edit.indexChanges.flatMap(change => (change.kind === 'product' ? [identityText(change.identity)] : [])));
+      // Asked of the service again, so an unlisted product that did change would be caught.
+      const after = await Promise.all(patches.map(ref => client.getProduct(ref, {refresh: true})));
       let changed = 0;
-      for (const ref of ALL_PATCHES) {
-        const old = before.get(refText(ref))!;
-        // Asked of the service again, so an unlisted product that did change would be caught.
-        const now = await client.getProduct(ref, {refresh: true});
+      for (const [index, ref] of patches.entries()) {
+        const [old, now] = [before[index]!, after[index]!];
         const rekeyed = listed.has(identityText({type: ref.type, id: ref.id} as Parameters<typeof identityText>[0]));
         must((now.key !== old.key) === rekeyed, `${refText(ref)}: its key disagrees with the edit's list`);
         must((now.contentHash !== old.contentHash) === rekeyed, `${refText(ref)}: its content disagrees with its key`);
         if (rekeyed) changed++;
       }
-      must(changed > 0 && changed < ALL_PATCHES.length, `the dig changed ${changed} of ${ALL_PATCHES.length} patches`);
-      return `a dig changed ${changed} patches and left the other ${ALL_PATCHES.length - changed} identical`;
+      must(changed > 0 && changed < patches.length, `the dig changed ${changed} of ${patches.length} patches`);
+      return `a dig changed ${changed} patches and left the other ${patches.length - changed} identical`;
     },
   },
   {

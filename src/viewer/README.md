@@ -1,7 +1,7 @@
 # Viewer
 
-A Vite + Three.js page. It creates a dev world, asks the service for the placeholder region's
-patches through `@planet/client`, draws what the client verified, and reports what that cost. It
+A Vite + Three.js page. It creates a dev world, asks the service for sixteen
+patches of face 0 through `@planet/client`, draws what the client verified, and reports what that cost. It
 generates nothing.
 
 ```

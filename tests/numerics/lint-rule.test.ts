@@ -250,20 +250,15 @@ describe('the ESLint rule', () => {
     const entries = repoConfig as unknown as {files?: string[]; rules?: Record<string, unknown>}[];
     const generation = entries.filter(entry => entry.rules?.['forbidden-ops/forbidden-ops'] === 'error');
     expect(generation.length).toBe(1);
-    // The service's own product generator is generation code too: the placeholder products it makes
-    // are planet data, so the rule applies to it exactly as it would inside src/core.
-    expect(generation[0]?.files).toEqual([
-      'src/core/**/*.ts',
-      'generators/**/*.ts',
-      'src/service/products/placeholder.ts',
-    ]);
+    // The service has none of its own: it calls the core.
+    expect(generation[0]?.files).toEqual(['src/core/**/*.ts', 'generators/**/*.ts']);
   });
 
   // A later entry or an ignore pattern could still switch the rule off for those files, so ESLint
   // is asked what it would do with one from each place.
   test('ESLint applies the rule wherever there is generation code', async () => {
     const eslint = new ESLint({cwd: resolve(import.meta.dir, '../..')});
-    for (const file of ['src/core/math/sort.ts', 'generators/1.0.0/src/seed.ts', 'src/service/products/placeholder.ts']) {
+    for (const file of ['src/core/math/sort.ts', 'generators/1.0.0/src/seed.ts']) {
       expect({file, ignored: await eslint.isPathIgnored(file)}).toEqual({file, ignored: false});
       const {rules} = (await eslint.calculateConfigForFile(file)) as {rules: Record<string, unknown>};
       // ESLint's own way to write a rule that is on, reports errors and has no options.

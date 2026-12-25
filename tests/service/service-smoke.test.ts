@@ -8,7 +8,7 @@ import {
   loadConfig,
   parseJobRequest,
   QueueFullError,
-  runJob,
+  createJobRunner,
   startService,
   WorkerPool,
   type JobOutcome,
@@ -17,6 +17,9 @@ import {
   type ServiceConfig,
 } from '@planet/service';
 import {handleJobSubmit} from '../../src/service/http/jobs.ts';
+
+/** Runs a job in this process, as a worker would. */
+const runJob = createJobRunner([]);
 
 const JOB: JobRequest = {kind: 'placeholder.checksum', seed: DEV_SEED, samples: 5_000};
 

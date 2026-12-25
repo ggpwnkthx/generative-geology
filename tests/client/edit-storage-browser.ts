@@ -13,6 +13,7 @@ import {chromium, firefox, webkit, type BrowserType, type Page} from 'playwright
 import {DEV_SEED} from '@planet/core';
 import {DEVELOPMENT_CALLER, startService} from '@planet/service';
 import type {editPage} from './edit-storage-page.ts';
+import {digNumber, PLANET_DATA} from '../service/digging.ts';
 
 const BROWSERS: Record<string, BrowserType> = {chromium, firefox, webkit};
 
@@ -34,7 +35,7 @@ const built = await Bun.build({
 if (!built.success) throw new Error(`browser bundle failed:\n${built.logs.map(String).join('\n')}`);
 const script = await built.outputs[0]!.text();
 
-const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64}, {holdMs: 50});
+const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA}, {holdMs: 50});
 const {worldId} = service.worlds.createWorld(DEV_SEED, 'dev', DEVELOPMENT_CALLER.user.id);
 /** The page and the service on one origin, as the proxy has them. */
 const site = Bun.serve({
@@ -83,8 +84,12 @@ try {
   const log = (): number[] =>
     service.worlds
       .state(worldId)
-      .digLog.map(entry => (entry.operation.kind === 'dig' ? entry.operation.brick.i : -1));
+      .edits.digs.map(digNumber);
+  // In the middle: some are in the world and others are not.
+  const deadline = performance.now() + 10_000;
+  while (log().length === 0 && performance.now() < deadline) await Bun.sleep(1);
   const before = log().length;
+  if (before === 0 || before === 30) throw new Error(`the tab was to be closed in the middle, not after ${before} digs`);
   await left.close();
   await right.waitForFunction(() => (globalThis as unknown as Scope).editPage.waiting() === 0, null, {timeout: 20_000});
 

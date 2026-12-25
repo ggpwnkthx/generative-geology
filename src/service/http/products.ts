@@ -23,10 +23,10 @@ import {
 import type {User} from '../auth/authorize.ts';
 import {unservableReason} from '../edits/dependencies.ts';
 import type {ProductFetch} from '../products/service.ts';
-import {productRevision} from '../edits/index.ts';
+import {editedState, productRevision} from '../edits/index.ts';
 import type {World} from '../edits/state.ts';
 import {CancelledError, QueueFullError} from '../workers/pool.ts';
-import {badRequest, jsonError, notFound, worldHeaders, type ServiceContext} from './context.ts';
+import {badRequest, jsonError, noPlanet, notFound, worldHeaders, type ServiceContext} from './context.ts';
 import {fetchProduct} from './limits.ts';
 import {now, productTiming} from './timing.ts';
 
@@ -84,8 +84,9 @@ export async function handleProductGet(
   }
 
   const identity = identityOf(key.ref);
-  const unservable = unservableReason(identity);
+  const unservable = unservableReason(identity, world.descriptor.parameters);
   if (unservable !== null) return badRequest(unservable);
+  if (!context.planets.has(world.profile)) return noPlanet(world);
 
   // The key must be the one the index gives this product now.
   const revision = productRevision(state, identity);
@@ -107,7 +108,7 @@ export async function handleProductGet(
   context.limits.egress(user.id);
   let result: ProductFetch;
   try {
-    result = await fetchProduct(context, user, state, key.ref, revision, signal);
+    result = await fetchProduct(context, user, editedState(state), key.ref, revision, signal);
   } catch (error) {
     if (error instanceof CancelledError) return jsonError('the request was aborted', 499);
     if (error instanceof QueueFullError) return jsonError(error.message, 503);
@@ -127,8 +128,14 @@ export async function handleProductGet(
     [HEADERS.worldRevision]: formatRevision(state.head.revision),
     [HEADERS.serverTiming]: formatServerTiming(productTiming(result, now() - readyAt)),
   };
-  context.limits.sent(user.id, result.bytes.length);
+  // Compressed unless the client does not take it, which no browser does; the hash is of what it
+  // unpacks to either way.
+  const packed = /(^|[\s,])gzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(request.headers.get('accept-encoding') ?? '');
   // A response body wants a view over its own buffer; the fetch result is typed over any buffer, so
   // it is copied into one. The copy is the price of not trusting a view's offset and length.
-  return new Response(new Uint8Array(result.bytes), {status: 200, headers});
+  const body = new Uint8Array(result.packed);
+  const sent = packed ? body : Bun.gunzipSync(body);
+  if (packed) headers['content-encoding'] = 'gzip';
+  context.limits.sent(user.id, sent.length);
+  return new Response(sent, {status: 200, headers});
 }

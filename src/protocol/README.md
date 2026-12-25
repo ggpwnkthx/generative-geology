@@ -12,7 +12,8 @@ the protocol cannot come to depend on which HTTP version carries it.
 | `version.ts` | `PROTOCOL_VERSION`, the edit schema versions this build accepts, the header names and the identifier alphabet |
 | `revision.ts` | `(epoch, sequence)`, its comparison, and its one text form |
 | `products.ts` | Product references, identities and cache keys |
-| `edits.ts` | The edit request and response, the placeholder operations, and the predecessor's wire form |
+| `edits.ts` | The edit request and response, the operation, which is the core's dig in metres, and the predecessor's wire form |
+| `cavities.ts` | The bricks natural cavities may open under a cell |
 | `events.ts` | The stream's messages and their server-sent-event framing |
 | `worlds.ts` | World creation and the world description |
 | `base64.ts` | Canonical base64, for the product bytes an edit response carries |

@@ -17,8 +17,14 @@ export const PROTOCOL_VERSION = '1';
  *
  * BUILD_PLAN.md, "Decisions": every edit carries a schemaVersion, the service validates it,
  * rejects unknown versions, and preserves it in the log, checkpoints and exports.
+ *
+ * Version 1 was sprint 03's placeholder, a brick and a reach in bricks. Every world is disposable
+ * until the first release, so it is gone rather than converted.
  */
-export const EDIT_SCHEMA_VERSIONS: readonly number[] = [1];
+export const EDIT_SCHEMA_VERSIONS: readonly number[] = [2];
+
+/** The version a client writes. */
+export const EDIT_SCHEMA_VERSION = 2;
 
 /** True when this build understands the edit schema version. */
 export function isSupportedEditSchemaVersion(value: unknown): value is number {

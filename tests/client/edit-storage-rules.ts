@@ -11,8 +11,8 @@ function edit(userId: string, worldId: string, position: number, editId = `${use
     editId,
     position,
     predecessor: {kind: 'revision', revision: {epoch: 0, sequence: position}},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: position, j: -1, k: 0}, reach: 1},
+    schemaVersion: 2,
+    operation: {kind: 'dig', centre: {x: 16 * position, y: -1.5, z: 0}, radiusMeters: 2},
     createdAt: 1_000 + position,
   };
 }

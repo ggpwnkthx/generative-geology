@@ -1,8 +1,7 @@
 // The viewer's own parts: what the overlay says, who may use the debug modes, and what a tile is.
 import {describe, expect, test} from 'bun:test';
 import {ProductTimings} from '@planet/client';
-import {DEV_PARAMETERS, DEV_SEED, type PatchProduct} from '@planet/core';
-import {generatePlaceholderProduct} from '@planet/service';
+import {DEV_PARAMETERS, type PatchProduct} from '@planet/core';
 import {buildDebugGroup, type DebugTile} from '../../src/viewer/debug/scene.ts';
 import {
   DEBUG_MODES,
@@ -15,18 +14,9 @@ import {
 import {FrameTimes} from '../../src/viewer/overlay/frame-time.ts';
 import {formatOverlay, generationCallsPerPatch, type OverlayStats} from '../../src/viewer/overlay/stats.ts';
 import {HEIGHT_SCALE, tileGeometry, tilePlacement, tileSize} from '../../src/viewer/src/tiles.ts';
+import {slicePatch} from './patches.ts';
 
-function patch(quads = 4): PatchProduct {
-  const product = generatePlaceholderProduct({
-    ref: {type: 'patch', id: {face: 0, level: 2, x: 1, y: 1}, channels: ['height', 'material']},
-    seed: new TextEncoder().encode(DEV_SEED),
-    generatorVersion: '0.1.0',
-    parameters: {...DEV_PARAMETERS, patchQuads: quads},
-    edits: {digs: [], fluids: []},
-  });
-  if (product.type !== 'patch') throw new Error('expected a patch');
-  return product;
-}
+const patch = (quads: number): PatchProduct => slicePatch({face: 0, level: 2, x: 1, y: 1}, quads);
 
 function stats(overrides: Partial<OverlayStats> = {}): OverlayStats {
   return {

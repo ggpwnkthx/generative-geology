@@ -1,3 +1,4 @@
+import type {PlanetData} from '../planets.ts';
 import type {JobOutcome, JobRequest, WorkerRequest, WorkerResponse} from './protocol.ts';
 import {WORKER_ENTRY} from './worker-entry.ts';
 
@@ -29,6 +30,11 @@ export type RunOptions = {
   readonly signal?: AbortSignal;
   /** Called when a worker starts the job, which is where the queue wait ends. */
   readonly onStart?: () => void;
+  /**
+   * Goes in front of the jobs that are not, and is never refused because the queue is full. It is for
+   * work that something already admitted waits for.
+   */
+  readonly urgent?: boolean;
 };
 
 type Queued = {
@@ -37,6 +43,7 @@ type Queued = {
   resolve: (outcome: JobOutcome) => void;
   reject: (error: Error) => void;
   onStart: (() => void) | undefined;
+  urgent: boolean;
   signal: AbortSignal | undefined;
   onAbort: (() => void) | undefined;
 };
@@ -52,25 +59,29 @@ type Running = {
 
 /**
  * A fixed set of workers with a bounded queue in front of them. A job runs on whichever worker is
- * free, so results must never depend on which one that was; the pool never reorders jobs.
+ * free, so results must never depend on which one that was. Jobs start in the order they came, the
+ * urgent ones before the others.
  */
 export class WorkerPool {
   readonly size: number;
   readonly maxQueue: number;
 
+  readonly #planets: readonly PlanetData[];
   readonly #idle: Worker[] = [];
   readonly #queue: Queued[] = [];
   readonly #running = new Map<string, Running>();
   #nextJobId = 0;
   #closed = false;
 
-  constructor(size: number, maxQueue: number) {
+  /** The planet data is what the workers can open planets from; without it they can generate none. */
+  constructor(size: number, maxQueue: number, planets: readonly PlanetData[] = []) {
     if (!Number.isInteger(size) || size < 1) throw new Error(`pool size must be a positive integer, got ${size}`);
     if (!Number.isInteger(maxQueue) || maxQueue < 0) {
       throw new Error(`queue bound must be a non-negative integer, got ${maxQueue}`);
     }
     this.size = size;
     this.maxQueue = maxQueue;
+    this.#planets = planets;
     for (let i = 0; i < size; i++) this.#idle.push(this.#spawn());
   }
 
@@ -92,16 +103,16 @@ export class WorkerPool {
    */
   run(job: JobRequest, options: RunOptions = {}): Promise<JobOutcome> {
     if (this.#closed) return Promise.reject(new Error('worker pool is closed'));
-    const {signal} = options;
+    const {signal, urgent = false} = options;
     if (signal?.aborted === true) return Promise.reject(new CancelledError());
-    if (this.#idle.length === 0 && this.#queue.length >= this.maxQueue) {
+    if (!urgent && this.#idle.length === 0 && this.#queue.length >= this.maxQueue) {
       return Promise.reject(
         new QueueFullError(`queue is full: ${this.size} workers busy, ${this.maxQueue} waiting`),
       );
     }
     return new Promise<JobOutcome>((resolve, reject) => {
       const jobId = `job-${++this.#nextJobId}`;
-      const item: Queued = {jobId, job, resolve, reject, onStart: options.onStart, signal, onAbort: undefined};
+      const item: Queued = {jobId, job, resolve, reject, onStart: options.onStart, urgent, signal, onAbort: undefined};
       if (signal !== undefined) {
         const onAbort = (): void => {
           const index = this.#queue.indexOf(item);
@@ -116,7 +127,8 @@ export class WorkerPool {
         item.onAbort = onAbort;
         signal.addEventListener('abort', onAbort, {once: true});
       }
-      this.#queue.push(item);
+      const behind = urgent ? this.#queue.findIndex(other => !other.urgent) : -1;
+      this.#queue.splice(behind < 0 ? this.#queue.length : behind, 0, item);
       this.#dispatch();
     });
   }
@@ -174,6 +186,8 @@ export class WorkerPool {
     const worker = new Worker(WORKER_ENTRY, {type: 'module'});
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => this.#onMessage(worker, event.data);
     worker.onerror = event => this.#onWorkerLost(worker, event.message ?? 'worker error');
+    const start: WorkerRequest = {planets: this.#planets};
+    worker.postMessage(start);
     return worker;
   }
 

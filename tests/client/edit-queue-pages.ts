@@ -11,19 +11,16 @@ import {
   type EditTransport,
   type OutgoingEdit,
 } from '@planet/client';
+import {deepDig, digNumber} from '../service/digging.ts';
 
 export const START: Revision = {epoch: 0, sequence: 0};
 
 /** The nth dig: each has a brick of its own, so the order they were applied in can be read back. */
 export function digAt(n: number): EditOperation {
-  return {kind: 'dig', brick: {level: 0, i: n, j: 0, k: 0}, reach: 0};
+  return deepDig(n);
 }
 
-/** Which dig an operation is. */
-export function digNumber(operation: EditOperation): number {
-  if (operation.kind !== 'dig') throw new Error('not a dig');
-  return operation.brick.i;
-}
+export {digNumber};
 
 /** Waits until something is true, and fails the test when it does not come true. */
 export async function until(condition: () => boolean, what: string): Promise<void> {

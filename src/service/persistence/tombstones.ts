@@ -1,9 +1,9 @@
 // Tombstones: the record that a world was deleted.
 //
 // BUILD_PLAN.md, "Decisions": a tombstoned world answers like one the user cannot access and counts
-// against the world cap until it is purged. This is v0, in memory: it lasts as long as the service
-// runs. Outliving the 30-day edit retry window, and purging after it, need the durable store and are
-// sprint 21's work.
+// against the world cap until it is purged. This is v0, in memory; a world file carries them over a
+// restart (world-file.ts). Outliving the 30-day edit retry window, and purging after it, need the
+// durable store and are sprint 21's work.
 
 export type Tombstone = {
   readonly worldId: string;
@@ -18,6 +18,8 @@ export interface TombstoneStore {
   countFor(ownerId: string): number;
   /** Gives one user's tombstones to another, when their accounts are merged. */
   transfer(from: string, to: string): void;
+  /** Every tombstone, oldest first. */
+  all(): Tombstone[];
 }
 
 export class MemoryTombstoneStore implements TombstoneStore {
@@ -41,5 +43,9 @@ export class MemoryTombstoneStore implements TombstoneStore {
     for (const [worldId, tombstone] of this.#tombstones) {
       if (tombstone.ownerId === from) this.#tombstones.set(worldId, {...tombstone, ownerId: to});
     }
+  }
+
+  all(): Tombstone[] {
+    return [...this.#tombstones.values()];
   }
 }

@@ -107,7 +107,7 @@ describe('storing and sending', () => {
 
   test('an operation the protocol cannot carry is refused before it is stored', async () => {
     const page = await browser().open({send: new HandService().send});
-    await expect(page.queue.enqueue({kind: 'dig', brick: {level: 0, i: 0.5, j: 0, k: 0}, reach: 1})).rejects.toThrow('not an edit');
+    await expect(page.queue.enqueue({...digAt(0), radiusMeters: -1})).rejects.toThrow('not an edit');
     await quiet();
     expect(page.queue.unconfirmed).toEqual([]);
   });
@@ -283,11 +283,11 @@ describe('rejections', () => {
     const service = new HandService();
     const page = await browser().open({send: service.send});
     const ids = await digAll(page, 1, 3);
-    (await service.request(2)).fail(new EditRequestError(400, 'a dig may reach at most 8 bricks'));
+    (await service.request(2)).fail(new EditRequestError(400, 'a dig changes at most 8 bricks'));
     await until(() => page.settled.length === 2, 'the refusal');
     expect(page.settled).toEqual([
-      {status: 'refused', reason: 'a dig may reach at most 8 bricks', editId: ids[1]!, operation: digAt(2), after: null},
-      {status: 'refused', reason: 'a dig may reach at most 8 bricks', editId: ids[2]!, operation: digAt(3), after: ids[1]!},
+      {status: 'refused', reason: 'a dig changes at most 8 bricks', editId: ids[1]!, operation: digAt(2), after: null},
+      {status: 'refused', reason: 'a dig changes at most 8 bricks', editId: ids[2]!, operation: digAt(3), after: ids[1]!},
     ]);
 
     // The service never had the second, so the first is still the end of the chain.

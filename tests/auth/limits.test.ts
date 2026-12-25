@@ -1,6 +1,6 @@
 // Several users at once against a real service: what one uses up is theirs alone, and nothing leaks.
 import {afterEach, describe, expect, test} from 'bun:test';
-import {contentHash, DEV_SEED, MAX_BRICK_INDEX} from '@planet/core';
+import {contentHash, DEV_SEED, type DigOperation} from '@planet/core';
 import {
   formatProductKey,
   HEADERS,
@@ -11,6 +11,7 @@ import {
   type WorldResponse,
 } from '@planet/protocol';
 import {BRICK_RECORD_BYTES, CancelledError, type Limits, type ServiceConfig, type WorkerPool} from '@planet/service';
+import {deepBrick, deepDig, OPENING, TOO_LARGE} from '../service/digging.ts';
 import {ALICE, ALICE_DISCORD, BOB, dig, patchKey, Setup, visible, type Browser} from './harness.ts';
 
 const setups: Setup[] = [];
@@ -34,10 +35,10 @@ async function start(limits: Partial<Limits> = {}, config: Partial<ServiceConfig
 }
 
 /**
- * Holds every job back until the test finishes it, and counts them.
+ * Holds every product job back until the test finishes it, and counts them. Edits are applied as ever.
  *
- * An edit rebuilds up to 32 products, which takes a second. Where a test is not about them, the gate
- * is told to pretend: it answers with a byte in place of each.
+ * An edit rebuilds dozens of products. Where a test is not about them, the gate is told to pretend:
+ * it answers with a byte in place of each.
  */
 class Gate {
   readonly waiting: ReturnType<typeof Promise.withResolvers<void>>[] = [];
@@ -48,6 +49,7 @@ class Gate {
   constructor(pool: WorkerPool, {pretend = false} = {}) {
     const run = pool.run.bind(pool);
     pool.run = async (job, options = {}) => {
+      if (job.kind === 'edit') return run(job, options);
       this.started++;
       if (!this.#open) {
         const held = Promise.withResolvers<void>();
@@ -58,7 +60,7 @@ class Gate {
       if (this.failing) return {ok: false, error: 'the job failed'};
       if (!pretend) return run(job, options);
       const bytes = new Uint8Array(1);
-      return {ok: true, kind: 'product', value: {bytes, contentHash: contentHash(bytes), generationMs: 0}};
+      return {ok: true, kind: 'product', value: {packed: Bun.gzipSync(bytes), contentHash: contentHash(bytes)}, used: []};
     };
   }
 
@@ -75,7 +77,7 @@ class Gate {
 /** Asks for an unedited brick far from everything, so that each `i` is a product of its own. */
 function brick(browser: Browser, world: WorldResponse, i: number, signal?: AbortSignal): Promise<Response> {
   const key = formatProductKey(
-    planetKey(world.planetId, {type: 'brick', id: {level: 0, i: 1_000 + i, j: 0, k: 0}, channels: ['material', 'density']}),
+    planetKey(world.planetId, {type: 'brick', id: deepBrick(1_000 + i), channels: ['material', 'density']}),
   );
   const path = `/products?key=${encodeURIComponent(key)}`;
   const headers = {[HEADERS.worldId]: world.worldId};
@@ -205,8 +207,13 @@ describe('generation jobs', () => {
 
     const cached = await brick(alice, world, 1);
     expect(cached.headers.get(HEADERS.productSource)).toBe('service-cache');
+    // What is sent is what is counted, and that is compressed.
+    expect(cached.headers.get('content-encoding')).toBe('gzip');
     const {byteLength} = await cached.arrayBuffer();
-    expect(sent).toEqual([byteLength, byteLength]);
+    expect(sent.length).toBe(2);
+    expect(sent[1]).toBe(sent[0]!);
+    expect(sent[0]).toBeGreaterThan(50);
+    expect(sent[0]).toBeLessThan(byteLength / 10);
     gate.open();
     await Promise.all(busy);
   });
@@ -299,18 +306,16 @@ describe('an edit', () => {
     const {setup, alice} = await start();
     const {worldId} = await alice.createWorld();
     const gate = new Gate(setup.service.pool);
-    const at = (i: number, reach: number): EditRequest => ({
-      ...dig(worldId),
-      operation: {kind: 'dig', brick: {level: 0, i, j: 0, k: 0}, reach},
-    });
-    expect((await edit(alice, at(0, 9))).status).toBe(400);
-    expect((await edit(alice, at(MAX_BRICK_INDEX, 1))).status).toBe(400);
+    const of = (operation: DigOperation): EditRequest => ({...dig(worldId), operation});
+    expect((await edit(alice, of(TOO_LARGE))).status).toBe(400);
+    const offTheLattice = {...deepDig(), centre: {x: 1e9, y: 0, z: 0}};
+    expect((await edit(alice, of(offTheLattice))).status).toBe(400);
     const large = await alice.request('/edits', {method: 'POST', body: JSON.stringify(dig(worldId)) + ' '.repeat(16 * 1024)});
     expect(large.status).toBe(413);
     expect(setup.service.worlds.state(worldId).outcomes.size).toBe(0);
     expect(gate.started).toBe(0);
     gate.open();
-    await expectAppliesNow(alice, at(0, 1));
+    await expectAppliesNow(alice, of(OPENING));
   });
 
   test('beyond those awaiting an answer is refused, and applies later under the same id', async () => {
@@ -318,7 +323,7 @@ describe('an edit', () => {
     const [hers, his] = [await alice.createWorld(), await bob.createWorld()];
     const gate = new Gate(setup.service.pool, {pretend: true});
     const answered = edit(alice, dig(hers.worldId, 'edit-1'));
-    await until(() => gate.started === 1);
+    await until(() => gate.started > 0);
     const second = edit(alice, dig(hers.worldId, 'edit-2', 'edit-1'));
     await until(() => setup.service.worlds.state(hers.worldId).outcomes.size === 2);
     expectRefused(await edit(alice, dig(hers.worldId, 'edit-3', 'edit-2')), 1);
@@ -341,22 +346,26 @@ describe('an edit', () => {
     await until(() => setup.service.limits.open(id).waiting === 1);
     expectRefused(await brick(alice, world, 3));
     const answer = expectAppliesNow(alice, dig(world.worldId));
-    await until(() => setup.service.limits.open(id).waiting === 2);
+    // More than may wait otherwise: its own products are let in all the same.
+    await until(() => setup.service.limits.open(id).waiting > 2);
     gate.open();
-    expect((await answer).rebuiltProducts.length).toBe(32);
+    // Everything it gave a new key: 12 patches, and the 36 bricks in and around the two it dug.
+    const {rebuiltProducts, indexChanges} = await answer;
+    expect(rebuiltProducts.length).toBe(48);
+    expect(indexChanges.filter(({kind}) => kind === 'product').length).toBe(48);
     expect(statuses(await Promise.all(products))).toEqual([200, 200]);
   });
 
   test('that changes too much at once is refused until there is time for it, but its answer is not', async () => {
-    const {setup, alice, bob, clock} = await start({editWorkBurst: 200, editWorkPerSecond: 25});
+    const {setup, alice, bob, clock} = await start({editWorkBurst: 3, editWorkPerSecond: 1});
     const [hers, his] = [await alice.createWorld(), await bob.createWorld()];
     new Gate(setup.service.pool, {pretend: true}).open();
-    // A dig with a reach of 1 is 125 products' work.
+    // The dig changes two bricks.
     await expectAppliesNow(alice, dig(hers.worldId));
-    expectRefused(await edit(alice, dig(hers.worldId, 'edit-2', 'edit-1')), 2);
+    expectRefused(await edit(alice, dig(hers.worldId, 'edit-2', 'edit-1')), 1);
     expect((await edit(alice, dig(hers.worldId))).status).toBe(200);
     await expectAppliesNow(bob, dig(his.worldId));
-    clock.ms += 2_000;
+    clock.ms += 1_000;
     await expectAppliesNow(alice, dig(hers.worldId, 'edit-2', 'edit-1'), 2);
   });
 
@@ -371,15 +380,16 @@ describe('an edit', () => {
 
     await expectAppliesNow(alice, dig(full.worldId));
     const size = JSON.stringify(dig(full.worldId)).length;
-    // A dig with a reach of 1 changes 27 bricks.
-    expect(storedBytes.of(id)).toBe(seeds + size + 27 * BRICK_RECORD_BYTES);
+    // The dig changes two bricks, lets water into one of them and opens 12 patches.
+    const records = 15 * BRICK_RECORD_BYTES;
+    expect(storedBytes.of(id)).toBe(seeds + size + records);
     // Neither a resent edit nor one that is not decided takes any room.
     await edit(alice, dig(full.worldId));
     await edit(alice, dig(full.worldId, 'edit-9', 'edit-8'));
-    expect(storedBytes.of(id)).toBe(seeds + size + 27 * BRICK_RECORD_BYTES);
+    expect(storedBytes.of(id)).toBe(seeds + size + records);
     // A rejected one does, because its answer is kept.
     await edit(alice, dig(full.worldId, 'edit-r'));
-    expect(storedBytes.of(id)).toBeGreaterThan(seeds + size + 27 * BRICK_RECORD_BYTES);
+    expect(storedBytes.of(id)).toBeGreaterThan(seeds + size + records);
 
     let last = 'edit-1';
     for (let i = 2; storedBytes.of(id) + size <= 5_000; last = `edit-${i++}`) {
@@ -398,9 +408,15 @@ describe('the egress budget', () => {
     // 3,600 bytes an hour is one a second.
     const {setup, alice, bob, clock} = await start({egressBurstBytes: 50, egressBytesPerHour: 3_600});
     const [hers, his] = [await alice.createWorld(), await bob.createWorld()];
-    const {byteLength} = await (await brick(alice, hers, 1)).arrayBuffer();
-    expect(byteLength).toBeGreaterThan(50);
-    const owed = byteLength - 50;
+    let sent = 0;
+    const count = setup.service.limits.sent.bind(setup.service.limits);
+    setup.service.limits.sent = (userId, bytes) => {
+      sent += bytes;
+      count(userId, bytes);
+    };
+    await brick(alice, hers, 1);
+    expect(sent).toBeGreaterThan(50);
+    const owed = sent - 50;
 
     expectRefused(await brick(alice, hers, 1), owed + 1);
     expectRefused(await edit(alice, dig(hers.worldId)), owed + 1);

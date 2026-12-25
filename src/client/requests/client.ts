@@ -14,7 +14,7 @@
 //   - the product's own identity must match the reference that was requested.
 //
 // The client generates nothing: it asks, verifies, caches and reports.
-import {contentHash, decodeProduct, type Product, type ProfileName} from '@planet/core';
+import {contentHash, decodeProduct, type BrickId, type PatchId, type Product, type ProfileName} from '@planet/core';
 import {
   decodeBase64,
   formatProductKey,
@@ -25,6 +25,7 @@ import {
   INITIAL_REVISION,
   isRevision,
   newerRevision,
+  parseCavitiesResponse,
   parseEditResponse,
   parseProductKey,
   parseServerTiming,
@@ -385,23 +386,51 @@ export class ProductClient {
     if (!response.ok) throw new Error(`the service answered ${response.status} for edit ${request.editId}`);
     const parsed = parseEditResponse(await response.json());
     if (!parsed.ok) throw new Error(`the service answered an edit unreadably: ${parsed.error}`);
-    this.applyEditResponse(parsed.value);
+    await this.applyEditResponse(parsed.value);
     return parsed.value;
   }
 
-  /** Learns from the answer to an edit, whoever posted it: see `postEdit`. */
-  applyEditResponse(response: EditResponse): void {
+  /**
+   * Learns from the answer to an edit, whoever posted it: see `postEdit`.
+   *
+   * What the edit changed is known at once. Unpacking the products takes a moment, so whether one is
+   * still current is asked after that.
+   */
+  async applyEditResponse(response: EditResponse): Promise<void> {
     this.#worldRevision = newerRevision(this.#worldRevision, response.worldRevision);
     this.applyIndexChanges(response.indexChanges);
-    for (const product of response.rebuiltProducts) {
-      const bytes = decodeBase64(product.bytes);
-      if (bytes === null) throw new Error(`rebuilt product ${product.key} is not canonical base64`);
+    // Side by side: each takes a few turns of the event loop, and a page has a frame between them.
+    const unpacked = await Promise.all(
+      response.rebuiltProducts.map(async product => {
+        const packed = decodeBase64(product.bytes);
+        if (packed === null) throw new Error(`rebuilt product ${product.key} is not canonical base64`);
+        return {product, bytes: await unpack(packed)};
+      }),
+    );
+    for (const {product, bytes} of unpacked) {
       if (contentHash(bytes) !== product.contentHash) {
         throw new Error(`rebuilt product ${product.key} does not hash to what the service reported`);
       }
       this.#bytesReceived += bytes.length;
       if (this.#isCurrent(product.key)) this.#cache.set(product.key, bytes);
     }
+  }
+
+  /**
+   * The bricks that natural cavities may open under a surface cell. With `editedBricks` these are all
+   * the bricks there is anything to see in: the ground elsewhere is what the patches show. They are
+   * the planet's, so no edit changes them and one answer is enough.
+   */
+  async cavityBricks(cell: PatchId, options: {signal?: AbortSignal | undefined} = {}): Promise<readonly BrickId[]> {
+    const {face, level, x, y} = cell;
+    const response = await this.#request(
+      join(this.#base, `/worlds/${encodeURIComponent(this.#worldId)}/cavities?cell=${face}.${level}.${x}.${y}`),
+      {signal: options.signal ?? null},
+    );
+    if (!response.ok) throw new Error(`the service answered ${response.status} for the cavities of a cell`);
+    const parsed = parseCavitiesResponse(await response.json());
+    if (!parsed.ok) throw new Error(`the service listed cavities unreadably: ${parsed.error}`);
+    return parsed.value.bricks;
   }
 
   /** Counts bytes that were sent to the service for this client by someone else. */
@@ -535,6 +564,12 @@ export class ProductClient {
 /** The newer of the revision already known, if there is one, and one just heard of. */
 function latest(known: Revision | undefined, heard: Revision): Revision {
   return known === undefined ? heard : newerRevision(known, heard);
+}
+
+/** Undoes gzip. */
+async function unpack(packed: Uint8Array): Promise<Uint8Array> {
+  const stream = new Response(new Uint8Array(packed)).body!.pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /** The canonical text of a brick, matching the service's. */

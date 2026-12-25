@@ -1,7 +1,8 @@
 // The product endpoint: by key, with the index deciding what the key should be.
 import {afterEach, describe, expect, test} from 'bun:test';
-import {contentHash, decodeProduct, DEV_SEED, encodeProduct} from '@planet/core';
+import {contentHash, decodeProduct, DEV_SEED, brickAt, cellAt, encodeProduct, requestBrick, requestFeatures, requestPatch, type PatchId} from '@planet/core';
 import {
+  EDIT_SCHEMA_VERSION,
   formatProductKey,
   HEADERS,
   parseProductKey,
@@ -11,11 +12,13 @@ import {
   type ProductRef,
   type WorldResponse,
 } from '@planet/protocol';
-import {generatePlaceholderProduct, startService, type Service} from '@planet/service';
+import {startService, type Service} from '@planet/service';
+import {at, volumeContext} from '../fixtures/slice/digging.ts';
+import {deepBrick, OPENED, OPENING, PLANET_DATA} from './digging.ts';
 
 const running: Service[] = [];
 function start(): Service {
-  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8});
+  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8, planetData: PLANET_DATA});
   running.push(service);
   return service;
 }
@@ -33,10 +36,10 @@ async function createWorld(service: Service, profile: 'release' | 'dev' = 'dev')
   return (await response.json()) as WorldResponse;
 }
 
-const PATCH: ProductRef = {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']};
+const PATCH: ProductRef & {type: 'patch'} = {type: 'patch', id: OPENED, channels: ['height', 'material']};
 const BRICK: ProductRef = {
   type: 'brick',
-  id: {level: 0, i: 0, j: 0, k: 0},
+  id: deepBrick(),
   channels: ['material', 'density', 'fluid'],
 };
 
@@ -76,22 +79,72 @@ describe('fetching a product', () => {
     expect([...encodeProduct(product)]).toEqual([...bytes]);
   });
 
-  test('the bytes are what the placeholder generator produces for that reference', async () => {
+  test('patches, bricks and feature sets are byte for byte what the core makes', async () => {
     const service = start();
     const world = await createWorld(service);
-    const response = await get(service, formatProductKey(planetKey(world.planetId, BRICK)), world.worldId);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const state = service.worlds.state(world.worldId);
-    const expected = encodeProduct(
-      generatePlaceholderProduct({
-        ref: BRICK,
-        seed: state.world.descriptor.seed,
-        generatorVersion: state.world.descriptor.generatorVersion,
-        parameters: state.world.descriptor.parameters,
-        edits: {digs: [], fluids: []},
+    const context = volumeContext();
+    // On the slice's ground, where all three tiers and the features are, and in the sea.
+    const onLand = (level: number): PatchId => cellAt(at(0.86, 45, 0), level);
+    const refs: ProductRef[] = [
+      ...[2, 7, 12, 17].map(level => ({type: 'patch', id: onLand(level), channels: ['height', 'material']}) as const),
+      PATCH,
+      {type: 'brick', id: brickAt(at(0.86, 45, 218), context.planet.parameters), channels: ['material', 'density', 'fluid']},
+      BRICK,
+      {type: 'features', id: onLand(4), channels: ['features']},
+      {type: 'features', id: onLand(9), channels: ['features']},
+    ];
+    await Promise.all(
+      refs.map(async ref => {
+        const response = await get(service, formatProductKey(planetKey(world.planetId, ref)), world.worldId);
+        expect(response.status).toBe(200);
+        const product =
+          ref.type === 'patch'
+            ? requestPatch(ref.id, ref.channels, context)
+            : ref.type === 'brick'
+              ? requestBrick(ref.id, ref.channels, context)
+              : requestFeatures(ref.id, context.planet);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        expect(contentHash(bytes)).toBe(contentHash(encodeProduct(product)));
+        expect(response.headers.get(HEADERS.productHash)).toBe(contentHash(bytes));
       }),
     );
-    expect([...bytes]).toEqual([...expected]);
+  });
+
+  test('are sent compressed to whoever accepts that, and plain to others', async () => {
+    const service = start();
+    const world = await createWorld(service);
+    const key = formatProductKey(planetKey(world.planetId, BRICK));
+    const [packed, plain] = [
+      await get(service, key, world.worldId, {'accept-encoding': 'gzip'}),
+      await get(service, key, world.worldId, {'accept-encoding': 'identity'}),
+    ];
+    expect([packed.headers.get('content-encoding'), plain.headers.get('content-encoding')]).toEqual(['gzip', null]);
+    const [a, b] = [new Uint8Array(await packed.arrayBuffer()), new Uint8Array(await plain.arrayBuffer())];
+    expect(contentHash(a)).toBe(contentHash(b));
+  });
+
+  test('a profile the service has no planet for gets no products, edits or cavities', async () => {
+    const service = start();
+    const world = await createWorld(service, 'release');
+    const responses = [
+      await get(service, formatProductKey(planetKey(world.planetId, PATCH)), world.worldId),
+      await fetch(`${service.url}/worlds/${world.worldId}/cavities?cell=0.12.0.0`),
+      await fetch(`${service.url}/edits`, {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({
+          protocolVersion: PROTOCOL_VERSION,
+          worldId: world.worldId,
+          editId: 'edit-1',
+          predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
+          schemaVersion: EDIT_SCHEMA_VERSION,
+          operation: OPENING,
+        }),
+      }),
+    ];
+    // Not 400: a browser would drop the edit for good.
+    expect(responses.map(({status}) => status)).toEqual([501, 501, 501]);
+    expect(service.worlds.state(world.worldId).outcomes.size).toBe(0);
   });
 
   test('a second fetch of the same key is served from the cache, with the same bytes', async () => {
@@ -172,19 +225,17 @@ describe('fetching a product', () => {
     expect((await get(service, otherWorld, world.worldId)).status).toBe(400);
   });
 
-  test('refuses a product this sprint cannot place', async () => {
+  test('refuses a product no planet has', async () => {
     const service = start();
     const world = await createWorld(service);
-    const onAnotherFace: ProductRef = {type: 'patch', id: {face: 3, level: 0, x: 0, y: 0}, channels: ['height']};
-    const tooDeep: ProductRef = {type: 'patch', id: {face: 0, level: 9, x: 0, y: 0}, channels: ['height']};
+    const tooDeep: ProductRef = {type: 'patch', id: {face: 0, level: 18, x: 0, y: 0}, channels: ['height']};
     const offTheGrid: ProductRef = {type: 'patch', id: {face: 0, level: 1, x: 5, y: 0}, channels: ['height']};
-    const otherLevel: ProductRef = {type: 'brick', id: {level: 1, i: 0, j: 0, k: 0}, channels: ['density']};
+    const otherLevel: ProductRef = {type: 'brick', id: {...deepBrick(), level: 1}, channels: ['density']};
 
     for (const [ref, pattern] of [
-      [onAnotherFace, /face 0 only/],
-      [tooDeep, /levels 0 to 2/],
-      [offTheGrid, /coordinates in \[0, 1\]/],
-      [otherLevel, /one brick lattice level/],
+      [tooDeep, /finest patches have level 17/],
+      [offTheGrid, /no such cell/],
+      [otherLevel, /no such brick/],
     ] as const) {
       const response = await get(service, formatProductKey(planetKey(world.planetId, ref)), world.worldId);
       expect(response.status).toBe(400);
@@ -208,8 +259,8 @@ describe('fetching a product', () => {
         worldId: world.worldId,
         editId: 'edit-1',
         predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-        schemaVersion: 1,
-        operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+        schemaVersion: EDIT_SCHEMA_VERSION,
+        operation: OPENING,
       }),
     });
     expect(edit.status).toBe(200);
@@ -223,7 +274,7 @@ describe('fetching a product', () => {
 
     const fresh = await get(service, body.currentKey, world.worldId);
     expect(fresh.status).toBe(200);
-    // A product whose revision changed has different bytes: the dig reached what it reads.
+    // The dig opened the ground at one of its samples, so its bytes differ as well.
     expect(fresh.headers.get(HEADERS.productHash)).not.toBe(hashBefore);
   });
 

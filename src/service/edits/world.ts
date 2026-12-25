@@ -10,21 +10,26 @@
 //     missing", which is not recorded as an outcome;
 //   - if an edit is rejected, every edit chained after it is rejected too.
 //
+// Working out what an edit changes can take a second, so it happens elsewhere (jobs/generator.ts)
+// while this thread goes on answering. A world applies one edit at a time: until that is done nobody
+// knows the world's head, so everything that depends on it waits. Other worlds do not.
+//
 // Everything here is in memory. Sprints 20 and 21 replace the store with a database — the world
 // head written in the same transaction as each edit, retry records kept for the retry window,
 // compaction into brick checkpoints — and none of the semantics above change.
-import {describePlanet, normalizeSeed, planetId as planetIdOf, type BrickId, type ProfileName} from '@planet/core';
+import {describePlanet, NO_EDITS, normalizeSeed, planetId as planetIdOf, withEdit, type EditResult, type ProfileName} from '@planet/core';
 import {
   compareRevisions,
+  formatRevision,
   INITIAL_REVISION,
   revisionEquals,
   type EditOutcome,
   type EditRequest,
   type Revision,
 } from '@planet/protocol';
-import {brickKey, bricksChangedByDig} from './dependencies.ts';
-import {indexChangesFor} from './index.ts';
-import type {PendingEdit, SubmitResult, World, WorldState} from './state.ts';
+import type {Generator} from '../jobs/generator.ts';
+import {editedState, recordEdit} from './index.ts';
+import type {AppliedEdit, SubmitResult, WaitingEdit, World, WorldState} from './state.ts';
 
 /** How long an edit whose predecessor has not arrived is held before it is answered. */
 export const DEFAULT_HOLD_MS = 250;
@@ -52,7 +57,11 @@ export type WorldChange = {
   readonly changes: SubmitResult['indexChanges'];
 };
 
-type Decision = {kind: 'apply'} | {kind: 'reject'; reason: string} | {kind: 'hold'};
+/** Works out what an operation changes in a world with these edits, on a worker. */
+export type ApplyOperation = Generator['edit'];
+
+/** `wait` is for an edit that will be decided once the one being applied is; `hold` for one whose predecessor is missing. */
+type Decision = {kind: 'apply'} | {kind: 'reject'; reason: string} | {kind: 'wait'} | {kind: 'hold'};
 
 /** What a request that applied nothing gets. */
 function unchanged(state: WorldState, outcome: EditOutcome, duplicate = false): SubmitResult {
@@ -60,21 +69,40 @@ function unchanged(state: WorldState, outcome: EditOutcome, duplicate = false): 
     outcome,
     worldRevision: state.head.revision,
     indexChanges: [],
-    touchedBricks: [],
-    edited: {world: state.world, digLog: state.digLog, fluids: state.fluids},
+    applied: null,
+    edited: editedState(state),
     duplicate,
+  };
+}
+
+/** A world nothing has been done to. */
+export function newWorldState(world: World): WorldState {
+  return {
+    world,
+    head: {revision: INITIAL_REVISION, latestEditId: null},
+    applied: new Map(),
+    outcomes: new Map(),
+    edits: NO_EDITS,
+    bricks: new Map(),
+    patches: new Map(),
+    changes: new Map(),
+    products: new Map(),
+    waiting: [],
+    applying: null,
   };
 }
 
 export class WorldStore {
   readonly #states = new Map<string, WorldState>();
   readonly #listeners = new Set<(change: WorldChange) => void>();
+  readonly #apply: ApplyOperation;
   readonly #holdMs: number;
 
-  constructor(holdMs: number = DEFAULT_HOLD_MS) {
+  constructor(apply: ApplyOperation, holdMs: number = DEFAULT_HOLD_MS) {
     if (!Number.isInteger(holdMs) || holdMs < 0) {
       throw new Error(`hold time must be a non-negative integer, got ${holdMs}`);
     }
+    this.#apply = apply;
     this.#holdMs = holdMs;
   }
 
@@ -106,17 +134,20 @@ export class WorldStore {
       profile,
       dev: profile === 'dev',
     };
-    this.#states.set(worldId, {
-      world,
-      head: {revision: INITIAL_REVISION, latestEditId: null},
-      applied: new Map(),
-      outcomes: new Map(),
-      bricks: new Map(),
-      fluids: new Map(),
-      digLog: [],
-      pending: [],
-    });
+    this.#states.set(worldId, newWorldState(world));
     return world;
+  }
+
+  /** Puts back a world that was saved. */
+  restore(state: WorldState): void {
+    const {worldId} = state.world;
+    if (this.#states.has(worldId)) throw new Error(`world ${worldId} exists already`);
+    this.#states.set(worldId, state);
+  }
+
+  /** Every world, in the order they were created. */
+  states(): WorldState[] {
+    return [...this.#states.values()];
   }
 
   /** The world with this id, or undefined. */
@@ -148,17 +179,15 @@ export class WorldStore {
   /**
    * Forgets a world and everything in it.
    *
-   * An edit held for its predecessor is refused as one to a world that does not exist, which is what
-   * it now is. The tombstone that keeps the id from coming back is the caller's (auth/delete.ts).
+   * An edit that is not decided yet is refused as one to a world that does not exist, which is what
+   * it now is. That goes for the one being applied too: what comes of it is dropped. The tombstone
+   * that keeps the id from coming back is the caller's (auth/delete.ts).
    */
   remove(worldId: string): void {
     const state = this.#states.get(worldId);
     if (state === undefined) return;
     this.#states.delete(worldId);
-    for (const entry of state.pending.splice(0)) {
-      clearTimeout(entry.timer);
-      entry.reject(new UnknownWorldError(worldId));
-    }
+    for (const entry of takeUndecided(state)) entry.reject(new UnknownWorldError(worldId));
   }
 
   /** The state of a world. */
@@ -197,73 +226,81 @@ export class WorldStore {
    * Submits an edit.
    *
    * A known edit id returns its recorded outcome and applies nothing. An edit whose predecessor is
-   * the head applies. An edit whose predecessor was applied but is no longer the head, or was
-   * itself rejected, is rejected and recorded. An edit whose predecessor has not arrived is held
-   * for `holdMs`; if the predecessor is decided in that time the edit is decided with it, and
+   * the head applies, once no other is being applied. An edit whose predecessor was applied but is no
+   * longer the head, or was itself rejected, is rejected and recorded, and so is one that the world
+   * as it is does not allow. An edit whose predecessor has not arrived is held for `holdMs`; if the
+   * predecessor arrives in that time the edit is decided after it, however long that takes, and
    * otherwise it is answered with a retryable outcome that is not recorded.
+   *
+   * Rejects when the edit could not be worked out. Nothing is recorded then either.
    */
   submit(request: EditRequest): Promise<SubmitResult> {
     const state = this.state(request.worldId);
-    const result = this.#decide(state, request);
-    if (result !== null) {
-      this.#drain(state);
-      return Promise.resolve(result);
-    }
-
     return new Promise<SubmitResult>((resolve, reject) => {
-      const entry: PendingEdit = {
+      const entry: WaitingEdit = {
         request,
         resolve,
         reject,
+        overdue: false,
         timer: setTimeout(() => {
-          // This copy, not just any with its edit id: a client that resent the edit has several.
-          const index = state.pending.indexOf(entry);
-          if (index >= 0) state.pending.splice(index, 1);
-          resolve(this.#retry(state, 'predecessor missing'));
+          entry.overdue = true;
+          this.#decide(state);
         }, this.#holdMs),
       };
-      state.pending.push(entry);
+      state.waiting.push(entry);
+      this.#decide(state);
     });
   }
 
-  /** Answers every held edit and stops the timers. */
+  /** Answers every edit that is not decided and stops the timers. */
   close(): void {
     for (const state of this.#states.values()) {
-      for (const entry of state.pending.splice(0)) {
-        clearTimeout(entry.timer);
-        entry.resolve(this.#retry(state, 'the service is stopping'));
-      }
+      for (const entry of takeUndecided(state)) entry.resolve(retry(state, 'the service is stopping'));
     }
   }
 
   /**
-   * Decides an edit, or returns null when it has to wait for its predecessor.
+   * Decides every waiting edit that can be decided now.
    *
-   * The retry record comes first, for a held edit as much as for a new request. A client that
-   * resends an edit while the first copy is held has two copies waiting; once one is decided, the
+   * They are looked at in arrival order, and one that still has to wait is left alone rather than
+   * blocking the ones behind it: an edit can only apply when its predecessor is the head, so nothing
+   * can be applied out of order. Each decision can settle others, so this goes on until none does.
+   *
+   * The retry record comes first, for an edit that has waited as much as for a new one. A client that
+   * resends an edit while the first copy is waiting has two copies here; once one is decided, the
    * other must return that outcome rather than be judged again, against a world it is already in.
    */
-  #decide(state: WorldState, request: EditRequest): SubmitResult | null {
-    const recorded = state.outcomes.get(request.editId);
-    if (recorded !== undefined) return unchanged(state, recorded.outcome, true);
+  #decide(state: WorldState): void {
+    for (let progressed = true; progressed; ) {
+      progressed = false;
+      for (const entry of [...state.waiting]) {
+        const recorded = state.outcomes.get(entry.request.editId);
+        const decision = recorded === undefined ? this.#classify(state, entry.request) : null;
+        if (decision?.kind === 'wait') continue;
+        if (decision?.kind === 'hold' && (!entry.overdue || this.#isComing(state, entry))) continue;
 
-    const decision = this.#classify(state, request);
-    if (decision.kind === 'hold') return null;
-    return decision.kind === 'apply'
-      ? this.#apply(state, request)
-      : this.#reject(state, request, decision.reason);
+        progressed = true;
+        state.waiting.splice(state.waiting.indexOf(entry), 1);
+        clearTimeout(entry.timer);
+        if (recorded !== undefined) entry.resolve(unchanged(state, recorded.outcome, true));
+        else if (decision?.kind === 'apply') this.#start(state, entry);
+        else if (decision?.kind === 'reject') entry.resolve(reject(state, entry.request, decision.reason));
+        else entry.resolve(retry(state, 'predecessor missing'));
+      }
+    }
   }
 
   #classify(state: WorldState, request: EditRequest): Decision {
     const {head} = state;
     const {predecessor} = request;
+    const next: Decision = {kind: state.applying === null ? 'apply' : 'wait'};
     if (predecessor.kind === 'revision') {
-      if (revisionEquals(predecessor.revision, head.revision)) return {kind: 'apply'};
+      if (revisionEquals(predecessor.revision, head.revision)) return next;
       // A client that is ahead of the service is waiting for edits this region has not seen.
       if (compareRevisions(predecessor.revision, head.revision) > 0) return {kind: 'hold'};
-      return {kind: 'reject', reason: `the world has moved past revision ${predecessor.revision.epoch}.${predecessor.revision.sequence}`};
+      return {kind: 'reject', reason: `the world has moved past revision ${formatRevision(predecessor.revision)}`};
     }
-    if (head.latestEditId === predecessor.editId) return {kind: 'apply'};
+    if (head.latestEditId === predecessor.editId) return next;
     if (state.applied.has(predecessor.editId)) {
       return {kind: 'reject', reason: `predecessor ${predecessor.editId} is no longer the world's latest edit`};
     }
@@ -274,96 +311,95 @@ export class WorldStore {
     return {kind: 'hold'};
   }
 
-  #apply(state: WorldState, request: EditRequest): SubmitResult {
-    const revision: Revision = {epoch: state.head.revision.epoch, sequence: state.head.revision.sequence + 1};
-    const {operation} = request;
-    const touched: BrickId[] = [];
-
-    if (operation.kind === 'dig') {
-      const parameters = state.world.descriptor.parameters;
-      const changed = bricksChangedByDig(operation, parameters.brickVoxels * parameters.voxelMeters);
-      for (const brick of changed) {
-        const key = brickKey(brick);
-        const existing = state.bricks.get(key);
-        if (existing === undefined) {
-          state.bricks.set(key, {revision, operations: [operation]});
-        } else {
-          existing.revision = revision;
-          existing.operations.push(operation);
-        }
-        touched.push(brick);
-      }
-      state.digLog = [...state.digLog, {revision, operation, bricks: changed}];
-    } else {
-      state.fluids = new Map(state.fluids).set(operation.body, {
-        body: operation.body,
-        level: operation.level,
-        bricks: [...operation.bricks],
-        revision,
-      });
-      touched.push(...operation.bricks);
+  /** True when what a held edit waits for is here, and only has to be decided. */
+  #isComing(state: WorldState, {request: {editId, predecessor}}: WaitingEdit): boolean {
+    const {applying, waiting} = state;
+    // Any edit that applies can bring the world to the revision.
+    if (predecessor.kind === 'revision') {
+      return applying !== null || waiting.some(({request}) => this.#classify(state, request).kind === 'apply');
     }
+    // An edit that names itself, or a ring of them, waits for nothing that will ever be decided.
+    const seen = new Set([editId]);
+    let wanted = predecessor.editId;
+    while (applying?.request.editId !== wanted) {
+      if (seen.has(wanted)) return false;
+      seen.add(wanted);
+      const before = waiting.find(({request}) => request.editId === wanted);
+      if (before === undefined) return false;
+      // Its own turn has come, or it is not in a chain and has a time of its own to run out.
+      if (before.request.predecessor.kind === 'revision') return true;
+      if (this.#classify(state, before.request).kind !== 'hold') return true;
+      wanted = before.request.predecessor.editId;
+    }
+    return true;
+  }
 
-    const outcome: EditOutcome = {status: 'applied', revision};
-    state.applied.set(request.editId, {
-      editId: request.editId,
-      revision,
-      schemaVersion: request.schemaVersion,
-      operation,
-    });
-    state.outcomes.set(request.editId, {outcome, schemaVersion: request.schemaVersion});
-    state.head = {revision, latestEditId: request.editId};
+  /** Has an edit worked out, and decides what waits for it afterwards. */
+  #start(state: WorldState, entry: WaitingEdit): void {
+    state.applying = entry;
+    const {world, edits} = state;
+    const planet = {planetId: world.planetId, descriptor: world.descriptor};
+    this.#apply(planet, entry.request.operation, edits)
+      .then(
+        applied => {
+          // The world was deleted, or the service is stopping, and the edit has had its answer.
+          if (state.applying !== entry) return;
+          state.applying = null;
+          entry.resolve(
+            applied.ok ? this.#commit(state, entry.request, applied.result) : reject(state, entry.request, applied.reason),
+          );
+        },
+        (error: unknown) => {
+          if (state.applying !== entry) return;
+          state.applying = null;
+          entry.reject(error instanceof Error ? error : new Error(String(error)));
+        },
+      )
+      .finally(() => this.#decide(state));
+  }
 
-    const indexChanges = indexChangesFor(state, touched);
+  #commit(state: WorldState, request: EditRequest, result: EditResult): SubmitResult {
+    const {epoch, sequence} = state.head.revision;
+    const revision: Revision = {epoch, sequence: sequence + 1};
+    const {editId, schemaVersion, operation} = request;
+    const {bricks, fluidBricks, patches} = result;
+    const applied: AppliedEdit = {editId, revision, schemaVersion, operation, bricks, fluidBricks, patches};
+    // A fluid body is named by the revision of the edit that made it (BUILD_PLAN.md, "Stable identifiers").
+    state.edits = withEdit(state.edits, operation, result, formatRevision(revision));
+    const indexChanges = recordEdit(state, applied);
+    state.head = {revision, latestEditId: editId};
     for (const listener of this.#listeners) {
       listener({worldId: state.world.worldId, revision, changes: indexChanges});
     }
     return {
-      outcome,
+      outcome: {status: 'applied', revision},
       worldRevision: revision,
       indexChanges,
-      touchedBricks: touched,
-      edited: {world: state.world, digLog: state.digLog, fluids: state.fluids},
+      applied,
+      edited: editedState(state),
       duplicate: false,
     };
   }
+}
 
-  #reject(state: WorldState, request: EditRequest, reason: string): SubmitResult {
-    const outcome: EditOutcome = {status: 'rejected', reason};
-    // A rejection is recorded, so a retry of it returns the same answer and a chain after it is
-    // rejected too.
-    state.outcomes.set(request.editId, {outcome, schemaVersion: request.schemaVersion});
-    return unchanged(state, outcome);
-  }
+/** Takes every edit that is not decided out of a world. */
+function takeUndecided(state: WorldState): WaitingEdit[] {
+  const entries = state.waiting.splice(0);
+  if (state.applying !== null) entries.unshift(state.applying);
+  state.applying = null;
+  for (const {timer} of entries) clearTimeout(timer);
+  return entries;
+}
 
-  #retry(state: WorldState, reason: string): SubmitResult {
-    // Nothing is recorded: the client may send the same edit again with the same id.
-    return unchanged(state, {status: 'retry', reason});
-  }
+function reject(state: WorldState, request: EditRequest, reason: string): SubmitResult {
+  const outcome: EditOutcome = {status: 'rejected', reason};
+  // A rejection is recorded, so a retry of it returns the same answer and a chain after it is
+  // rejected too.
+  state.outcomes.set(request.editId, {outcome, schemaVersion: request.schemaVersion});
+  return unchanged(state, outcome);
+}
 
-  /**
-   * Answers every held edit that can now be decided.
-   *
-   * Held edits are examined in arrival order, and an edit that still has to wait is left alone
-   * rather than blocking the ones behind it: an edit can only apply when its predecessor is the
-   * head, so nothing can be applied out of order.
-   */
-  #drain(state: WorldState): void {
-    let progressed = true;
-    while (progressed) {
-      progressed = false;
-      for (let index = 0; index < state.pending.length; ) {
-        const entry = state.pending[index]!;
-        const result = this.#decide(state, entry.request);
-        if (result === null) {
-          index++;
-          continue;
-        }
-        state.pending.splice(index, 1);
-        clearTimeout(entry.timer);
-        progressed = true;
-        entry.resolve(result);
-      }
-    }
-  }
+function retry(state: WorldState, reason: string): SubmitResult {
+  // Nothing is recorded: the client may send the same edit again with the same id.
+  return unchanged(state, {status: 'retry', reason});
 }

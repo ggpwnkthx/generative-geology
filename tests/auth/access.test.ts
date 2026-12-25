@@ -2,6 +2,7 @@
 import {afterEach, beforeEach, describe, expect, test} from 'bun:test';
 import {ProductClient} from '@planet/client';
 import {formatProductKey, HEADERS, worldKey, type WorldResponse} from '@planet/protocol';
+import {OPENED, TOO_LARGE} from '../service/digging.ts';
 import {ALICE, BOB, dig, patchKey, Setup, streamEnd, visible, type Browser, type RequestOptions} from './harness.ts';
 
 let setup: Setup;
@@ -20,7 +21,7 @@ function aboutWorld(world: WorldResponse): [string, string, RequestOptions][] {
   const edited = formatProductKey(
     worldKey(
       worldId,
-      {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']},
+      {type: 'patch', id: OPENED, channels: ['height', 'material']},
       {epoch: 0, sequence: 1},
     ),
   );
@@ -36,10 +37,12 @@ function aboutWorld(world: WorldResponse): [string, string, RequestOptions][] {
     ['resent edit', '/edits', {method: 'POST', body: dig(worldId)}],
     ['an edit too large', '/edits', {
       method: 'POST',
-      body: {...dig(worldId), operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 99}},
+      body: {...dig(worldId), operation: TOO_LARGE},
     }],
     ['stream', `/events?worldId=${worldId}`, {}],
     ['stream with a bad area', `/events?worldId=${worldId}&area=nonsense`, {}],
+    ['cavities', `/worlds/${worldId}/cavities?cell=0.12.0.0`, {}],
+    ['cavities of no cell', `/worlds/${worldId}/cavities?cell=nonsense`, {}],
     ['delete', `/worlds/${worldId}`, {method: 'DELETE'}],
   ];
 }
@@ -131,7 +134,7 @@ describe('a deleted world', () => {
     alice = await setup.member(ALICE);
     const {worldId} = await alice.createWorld();
     const held = alice.request('/edits', {method: 'POST', body: dig(worldId, 'edit-2', 'edit-1')});
-    while (setup.service.worlds.state(worldId).pending.length === 0) await Bun.sleep(1);
+    while (setup.service.worlds.state(worldId).waiting.length === 0) await Bun.sleep(1);
     await alice.request(`/worlds/${worldId}`, {method: 'DELETE'});
     expect((await held).status).toBe(404);
   });

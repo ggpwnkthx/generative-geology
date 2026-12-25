@@ -2,10 +2,8 @@
 //
 // Users are kept apart completely: nothing here depends on, or tells, what anyone else is doing. The
 // ids come from sessions, so nobody can make up a user to get a fresh allowance.
-import type {EditOperation} from '@planet/protocol';
 import {monotonicClock, TokenBucket, type Clock} from './bucket.ts';
 import type {Limits} from './config.ts';
-import {editWork} from './edits.ts';
 import {LimitError} from './error.ts';
 import {JobSlots} from './jobs.ts';
 
@@ -99,15 +97,15 @@ export class UserLimits {
   }
 
   /**
-   * Counts an edit until the returned function is called. An edit that was decided before, given as
-   * null, makes no work.
+   * Counts an edit until the returned function is called. `work` is the bricks it changes: see
+   * `editWork`. An edit that was decided before makes none.
    */
-  edit(userId: string, operation: EditOperation | null): () => void {
+  edit(userId: string, work: number): () => void {
     const use = this.#use(userId);
     if (use.edits >= this.limits.editsInFlight) {
       throw new LimitError('too many of your edits are awaiting an answer', BUSY_RETRY_MS);
     }
-    const wait = operation === null ? 0 : use.editWork.take(editWork(operation));
+    const wait = work === 0 ? 0 : use.editWork.take(work);
     if (wait > 0) throw new LimitError('your edits change too much at once', wait);
     use.edits++;
     let counted = true;

@@ -27,6 +27,13 @@ export type ServiceConfig = {
   proxyAddresses?: readonly string[];
   /** Unix socket on which an operator creates invitations. Without it nobody can be invited. */
   operatorSocket?: string;
+  /**
+   * A directory with a `snapshot.json` and a `drainage.json`: the planet that worlds of the snapshot's
+   * profile are on. Without it worlds can be created, but nothing of them generated.
+   */
+  planetData?: string;
+  /** A file the worlds are kept in between runs. Without it they last as long as the service runs. */
+  worldFile?: string;
   /** The limits that differ from the defaults. */
   limits?: Partial<Limits>;
 };
@@ -96,6 +103,8 @@ export function loadConfig(
   const signIn = readSignIn(env);
   const proxyAddresses = readProxyAddresses(env);
   const operatorSocket = readText(env, 'PGS_OPERATOR_SOCKET');
+  const planetData = readText(env, 'PGS_PLANET_DATA');
+  const worldFile = readText(env, 'PGS_WORLD_FILE');
   const limits = readLimits(env);
   return {
     host: env['PGS_HOST'] ?? DEFAULT_HOST,
@@ -105,6 +114,8 @@ export function loadConfig(
     ...(signIn === undefined ? {} : {signIn}),
     ...(proxyAddresses === undefined ? {} : {proxyAddresses}),
     ...(operatorSocket === undefined ? {} : {operatorSocket}),
+    ...(planetData === undefined ? {} : {planetData}),
+    ...(worldFile === undefined ? {} : {worldFile}),
     ...(Object.keys(limits).length === 0 ? {} : {limits}),
   };
 }

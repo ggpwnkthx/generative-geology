@@ -4,33 +4,33 @@
 // if it already holds those bytes, and otherwise one shared job generates them. The edited state
 // travels with the job, because the core knows nothing about worlds and the service does the
 // bookkeeping itself.
-import {contentHash} from '@planet/core';
+import type {BrickId, PatchId} from '@planet/core';
 import {
   formatProductKey,
   identityOf,
   planetKey,
+  refText,
+  PROTOCOL_VERSION,
   worldKey,
   type JobState,
   type ProductKey,
   type ProductRef,
   type Revision,
 } from '@planet/protocol';
-import {editsFor} from '../edits/index.ts';
-import type {EditedState} from '../edits/state.ts';
+import {editsFor, lastChange} from '../edits/index.ts';
+import type {EditedState, World} from '../edits/state.ts';
 import type {EventHub} from '../events/hub.ts';
-import type {WorkerPool} from '../workers/pool.ts';
-import type {ProductJob} from '../workers/protocol.ts';
-import type {ProductCache} from './cache.ts';
-import {ProductJobs} from './jobs.ts';
+import type {Generator} from '../jobs/generator.ts';
+import {SharedJobs} from '../jobs/shared.ts';
+import type {PlanetRef} from '../workers/protocol.ts';
+import type {PackedProduct, ProductCache} from './cache.ts';
 
 /** Where the bytes of a product came from. */
 export type ProductSource = 'service-cache' | 'generated';
 
-export type ProductFetch = {
+export type ProductFetch = PackedProduct & {
   /** The canonical key the product was served under. */
   readonly key: string;
-  readonly bytes: Uint8Array;
-  readonly contentHash: string;
   readonly source: ProductSource;
   readonly queueMs: number;
   readonly generationMs: number;
@@ -40,16 +40,31 @@ export type ProductFetch = {
 
 export class ProductService {
   readonly #cache: ProductCache;
-  readonly #jobs: ProductJobs;
+  readonly #generator: Generator;
+  readonly #jobs: SharedJobs<PackedProduct>;
 
-  constructor(pool: WorkerPool, cache: ProductCache, hub: EventHub) {
+  constructor(generator: Generator, cache: ProductCache, hub: EventHub) {
     this.#cache = cache;
-    this.#jobs = new ProductJobs(pool, hub);
+    this.#generator = generator;
+    this.#jobs = new SharedJobs((job, worlds) => {
+      for (const worldId of worlds) hub.publish(worldId, {type: 'job', protocolVersion: PROTOCOL_VERSION, worldId, job});
+    });
   }
 
   /** The bounded cache of generated products. */
   get cache(): ProductCache {
     return this.#cache;
+  }
+
+  /** What the refinement cache holds. */
+  get refinements(): Generator['cached'] {
+    return this.#generator.cached;
+  }
+
+  /** Forgets every product and refinement. They are generated again, the same, when asked for. */
+  clearCaches(): void {
+    this.#cache.clear();
+    this.#generator.clear();
   }
 
   /** The state of every job a world has an interest in. */
@@ -68,58 +83,61 @@ export class ProductService {
   }
 
   /**
+   * What the cache keeps a product under: the last dig that changed its bytes.
+   *
+   * One dig gives dozens of bricks a new key because they are next to it, and changes one or a few of
+   * them. This way the others are not generated again.
+   */
+  #contentKey(state: EditedState, ref: ProductRef): string {
+    const position = lastChange(state, identityOf(ref));
+    const {planetId, worldId} = state.world;
+    return position === null ? `${planetId} ${refText(ref)}` : `${worldId} ${refText(ref)} ${position}`;
+  }
+
+  /** True when a product can be answered without generating anything. */
+  holds(state: EditedState, ref: ProductRef): boolean {
+    return this.#cache.get(this.#contentKey(state, ref)) !== undefined;
+  }
+
+  /**
    * Fetches a product, generating it if the cache does not hold it.
    *
    * The revision and the state must be of the same moment. The key says the product holds the edits
-   * up to that revision, and what is generated here is kept, and shared, under that key.
+   * up to that revision, and what is generated here is kept, and shared, under that key. So the state
+   * is one that later edits leave alone (`editedState`), not the live one.
    */
   async fetch(
     state: EditedState,
     ref: ProductRef,
     revision: Revision | null,
     signal?: AbortSignal,
+    urgent = false,
   ): Promise<ProductFetch> {
     const key = formatProductKey(this.keyFor(state, ref, revision));
-    const cached = this.#cache.get(key);
+    const contentKey = this.#contentKey(state, ref);
+    const cached = this.#cache.get(contentKey);
     if (cached !== undefined) {
-      return {
-        key,
-        bytes: cached,
-        contentHash: contentHash(cached),
-        source: 'service-cache',
-        queueMs: 0,
-        generationMs: 0,
-        shared: false,
-      };
+      return {...cached, key, source: 'service-cache', queueMs: 0, generationMs: 0, shared: false};
     }
 
-    const job: ProductJob = {
-      kind: 'product',
-      ref,
-      seed: state.world.descriptor.seed,
-      generatorVersion: state.world.descriptor.generatorVersion,
-      parameters: state.world.descriptor.parameters,
-      edits: editsFor(state, identityOf(ref)),
-    };
-    const result = await this.#jobs.run(state.world.worldId, key, job, signal);
-
-    // The worker reports the hash it computed. Recomputing it here means a worker that returned
-    // bytes which do not hash to what it claims cannot put them into the world.
-    const recomputed = contentHash(result.bytes);
-    if (recomputed !== result.contentHash) {
-      throw new Error(
-        `the worker reported hash ${result.contentHash} for bytes that hash to ${recomputed}`,
-      );
-    }
-    this.#cache.set(key, result.bytes);
-    return {
+    const {world} = state;
+    const {value, queueMs, runMs, shared} = await this.#jobs.run(
       key,
-      bytes: result.bytes,
-      contentHash: recomputed,
-      source: 'generated',
-      queueMs: result.queueMs,
-      generationMs: result.generationMs,
-      shared: result.shared,
-    };
+      work => this.#generator.product(planetOf(world), ref, editsFor(state, identityOf(ref)), {...work, urgent}),
+      signal,
+      world.worldId,
+    );
+    this.#cache.set(contentKey, value);
+    return {...value, key, source: 'generated', queueMs, generationMs: runMs, shared};
   }
+
+  /** The bricks natural cavities may open under a surface cell of a world's planet. */
+  cavities(world: World, cell: PatchId, signal?: AbortSignal): Promise<readonly BrickId[]> {
+    return this.#generator.cavities(planetOf(world), cell, signal === undefined ? {} : {signal});
+  }
+}
+
+/** What a worker is told about a world: its planet, and nothing of whose it is. */
+function planetOf({planetId, descriptor}: World): PlanetRef {
+  return {planetId, descriptor};
 }

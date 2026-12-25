@@ -1,4 +1,5 @@
 import type {Server} from 'bun';
+import type {ProfileName} from '@planet/core';
 import {isId, PROTOCOL_VERSION} from '@planet/protocol';
 import {createAuthorize} from '../auth/authorize.ts';
 import {worldTotal} from '../auth/delete.ts';
@@ -13,11 +14,15 @@ import {resolveLimits} from '../limits/config.ts';
 import {LimitError} from '../limits/error.ts';
 import {StoredBytes} from '../limits/storage.ts';
 import {UserLimits} from '../limits/users.ts';
+import {Generator} from '../jobs/generator.ts';
 import {MemoryTombstoneStore, type TombstoneStore} from '../persistence/tombstones.ts';
+import {readWorldFile, WorldFile} from '../persistence/world-file.ts';
+import {planetDataHash, readPlanetData} from '../planets.ts';
 import {ProductCache} from '../products/cache.ts';
 import {ProductService} from '../products/service.ts';
 import {WorkerPool} from '../workers/pool.ts';
 import {handleAuth, identify} from './auth.ts';
+import {handleCavities} from './cavities.ts';
 import {
   DEFAULT_KEEP_ALIVE_MS,
   forbidden,
@@ -57,6 +62,8 @@ export type ServiceOptions = {
   readonly cacheEntries?: number;
   /** How many bytes the memory cache holds. */
   readonly cacheBytes?: number;
+  /** How many bytes of refinements are kept. */
+  readonly refinementBytes?: number;
   /** How long sessions and login attempts last. */
   readonly signIn?: SignInOptions;
   /** The clock the limits refill by. */
@@ -70,6 +77,7 @@ export type Service = {
   readonly pool: WorkerPool;
   readonly worlds: WorldStore;
   readonly products: ProductService;
+  readonly generator: Generator;
   readonly hub: EventHub;
   /** The accounts, invitations and sessions, or null without sign-in. */
   readonly signIn: SignIn | null;
@@ -85,8 +93,15 @@ export type Service = {
 
 export function startService(config: ServiceConfig, options: ServiceOptions = {}): Service {
   assertListenAddress(config);
-  const pool = new WorkerPool(config.workers, config.maxQueue);
-  const worlds = new WorldStore(options.holdMs);
+  // Everything that is read is read before anything is started, so that nothing is left running when
+  // it cannot be used.
+  const planets = config.planetData === undefined ? [] : [readPlanetData(config.planetData)];
+  const planetHashes = new Map<ProfileName, string>(planets.map(data => [data.profile, planetDataHash(data)]));
+  const saved = config.worldFile === undefined ? null : readWorldFile(config.worldFile, planetHashes);
+
+  const pool = new WorkerPool(config.workers, config.maxQueue, planets);
+  const generator = new Generator(pool, options.refinementBytes);
+  const worlds = new WorldStore((planet, operation, edits) => generator.edit(planet, operation, edits), options.holdMs);
   const hub = new EventHub();
   // A world's head and index changes are what a stream carries as revision events. The store knows
   // nothing about streams; this is the one place the two are joined.
@@ -100,7 +115,7 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     });
   });
   const cache = new ProductCache(options.cacheEntries, options.cacheBytes);
-  const products = new ProductService(pool, cache, hub);
+  const products = new ProductService(generator, cache, hub);
   const tombstones = new MemoryTombstoneStore();
   const signIn = config.signIn === undefined ? null : new SignIn(config.signIn, worlds, tombstones, options.signIn);
   // The viewer creates a world each time it is loaded without one, and none is ever purged, so a cap
@@ -110,11 +125,20 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
   const userLimits = new UserLimits(limits, clock);
   const loginLimits = new LoginLimits(limits, clock);
   const storedBytes = new StoredBytes(worlds);
+  for (const {state, storedBytes: bytes} of saved?.worlds ?? []) {
+    worlds.restore(state);
+    storedBytes.restore(state, bytes);
+  }
+  for (const tombstone of saved?.tombstones ?? []) tombstones.add(tombstone);
+  const worldFile =
+    config.worldFile === undefined ? null : new WorldFile(config.worldFile, planetHashes, {worlds, tombstones, storedBytes});
   const context: ServiceContext = {
     config,
     pool,
     worlds,
     products,
+    planets: new Set(planetHashes.keys()),
+    worldFile,
     hub,
     eventsKeepAliveMs: options.eventsKeepAliveMs ?? DEFAULT_KEEP_ALIVE_MS,
     signIn,
@@ -159,6 +183,7 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
     pool,
     worlds,
     products,
+    generator,
     hub,
     signIn,
     tombstones,
@@ -172,6 +197,7 @@ export function startService(config: ServiceConfig, options: ServiceOptions = {}
       await operator?.stop();
       await server.stop(true);
       await pool.close();
+      worldFile?.save();
     },
   };
 }
@@ -195,6 +221,8 @@ function route(
     });
   }
   if (pathname.startsWith('/auth/')) {
+    // Merging two accounts gives worlds another owner.
+    if (pathname === '/auth/link/confirm') context.worldFile?.changed();
     return handleAuth(request, context, clientAddress(peer, request.headers, context.config));
   }
 
@@ -229,6 +257,10 @@ function route(
     }
     if (action === 'export') {
       return request.method === 'GET' ? handleExportWorld(worldId, context, user) : methodNotAllowed('GET');
+    }
+    if (action === 'cavities') {
+      if (request.method !== 'GET') return methodNotAllowed('GET');
+      return whileSignedIn(request, caller, context, signal => handleCavities(request, worldId, context, user, signal));
     }
     return notFound();
   }
