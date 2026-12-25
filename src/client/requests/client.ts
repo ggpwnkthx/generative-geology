@@ -379,7 +379,7 @@ export class ProductClient {
     this.#bytesSent += body.length;
     const response = await this.#request(join(this.#base, '/edits'), {
       method: 'POST',
-      headers: {'content-type': 'application/json'},
+      headers: {'content-type': 'application/json', [HEADERS.request]: '1'},
       body,
     });
     if (!response.ok) throw new Error(`the service answered ${response.status} for edit ${request.editId}`);

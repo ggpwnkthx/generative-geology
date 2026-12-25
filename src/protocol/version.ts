@@ -43,6 +43,11 @@ export const HEADERS = {
   profile: 'x-planet-profile',
   /** The protocol version of the message. */
   protocolVersion: 'x-protocol-version',
+  /**
+   * Sent as `1` with every request that changes something. A page on another site cannot add it
+   * without the service's permission, which it never gives.
+   */
+  request: 'x-planet-request',
   /** How the service spent the request: queue, generation, transfer. */
   serverTiming: 'server-timing',
   /** `generated` or `service-cache`: which is what makes a fetch cold or warm. */
