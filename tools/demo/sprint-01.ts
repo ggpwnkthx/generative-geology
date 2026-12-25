@@ -9,7 +9,7 @@
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {DEV_SEED} from '@planet/core';
-import {loadConfig, runJob, startService, type JobRequest, type JobOutcome} from '@planet/service';
+import {createJobRunner, loadConfig, startService, type JobRequest, type JobOutcome} from '@planet/service';
 
 const job: JobRequest = {kind: 'placeholder.checksum', seed: DEV_SEED, samples: 100_000};
 
@@ -31,7 +31,7 @@ try {
     body: JSON.stringify(job),
   });
   const {outcome} = (await response.json()) as {outcome: JobOutcome};
-  const direct = runJob(job);
+  const direct = createJobRunner([])(job);
 
   console.log(`job       ${job.kind}, ${job.samples} samples`);
   console.log(`worker    ${JSON.stringify(outcome)}`);

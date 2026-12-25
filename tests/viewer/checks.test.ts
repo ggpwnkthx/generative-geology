@@ -3,14 +3,13 @@
 import {describe, expect, test} from 'bun:test';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {DEV_PARAMETERS, DEV_SEED} from '@planet/core';
-import {generatePlaceholderProduct} from '@planet/service';
 import {buildBoard, type HostReport, type Result} from '../../src/viewer/checks/board.ts';
 import {PAGE_CHECKS} from '../../src/viewer/checks/browser.ts';
 import {EVIDENCE} from '../../src/viewer/checks/evidence.ts';
 import {acceptanceItems, parsePlan, readySprints} from '../../src/viewer/checks/plan.ts';
 import {globeGeometry} from '../../src/viewer/src/globe.ts';
 import {readJunit, testGroups} from '../../tools/checks/host.ts';
+import {slicePatch} from './patches.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const FILES = Object.fromEntries(
@@ -122,15 +121,10 @@ describe('the host runner', () => {
   });
 });
 
-test('a patch lies on the front of the globe, clear of it even where it is dug, and faces outwards', () => {
-  const product = generatePlaceholderProduct({
-    ref: {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']},
-    seed: new TextEncoder().encode(DEV_SEED),
-    generatorVersion: '0.1.0',
-    parameters: {...DEV_PARAMETERS, patchQuads: 8},
-    edits: {digs: [{kind: 'dig', brick: {level: 0, i: 1, j: 1, k: 0}, reach: 1}], fluids: []},
-  });
-  if (product.type !== 'patch') throw new Error('expected a patch');
+test('a patch lies on the front of the globe, clear of it even at the bottom of the sea, and faces outwards', () => {
+  const product = slicePatch({face: 0, level: 0, x: 0, y: 0}, 8);
+  // Most of this face is sea, so its ground lies kilometres below the planet's radius.
+  expect(Math.min(...product.height!)).toBeLessThan(-4_000);
   const {positions, indices} = globeGeometry(product, 1);
   const point = (index: number): [number, number, number] => [positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!];
   for (let index = 0; index < positions.length / 3; index++) {

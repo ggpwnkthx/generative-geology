@@ -180,7 +180,8 @@ export class WorldStore {
    * Forgets a world and everything in it.
    *
    * An edit that is not decided yet is refused as one to a world that does not exist, which is what
-   * it now is. That goes for the one being applied too: what comes of it is dropped. The tombstone that keeps the id from coming back is the caller's (auth/delete.ts).
+   * it now is. That goes for the one being applied too: what comes of it is dropped. The tombstone
+   * that keeps the id from coming back is the caller's (auth/delete.ts).
    */
   remove(worldId: string): void {
     const state = this.#states.get(worldId);
@@ -325,8 +326,9 @@ export class WorldStore {
       seen.add(wanted);
       const before = waiting.find(({request}) => request.editId === wanted);
       if (before === undefined) return false;
-      // One that is not in a chain has a time of its own to run out.
+      // Its own turn has come, or it is not in a chain and has a time of its own to run out.
       if (before.request.predecessor.kind === 'revision') return true;
+      if (this.#classify(state, before.request).kind !== 'hold') return true;
       wanted = before.request.predecessor.editId;
     }
     return true;

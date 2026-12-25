@@ -28,6 +28,7 @@ import {requestInvitation} from '@planet/service';
 import {chromium} from 'playwright';
 import {CLIENT_SECRET, FakeIssuer} from '../auth/fake-issuer.ts';
 import {dig} from '../auth/harness.ts';
+import {PLANET_DATA} from './digging.ts';
 
 const {values: args} = parseArgs({
   options: {
@@ -390,6 +391,7 @@ async function main(): Promise<void> {
     PGS_HOST: '127.0.0.1',
     PGS_PORT: String(servicePort),
     PGS_WORKERS: '2',
+    PGS_PLANET_DATA: PLANET_DATA,
     PGS_OIDC_ISSUER: issuer,
     PGS_OIDC_CLIENT_ID: 'planet-service',
     PGS_OIDC_CLIENT_SECRET: secret,

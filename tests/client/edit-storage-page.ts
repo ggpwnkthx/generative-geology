@@ -1,5 +1,6 @@
 // What edit-storage-browser.ts loads into its pages.
 import {BrowserTabs, EditQueue, editTransport, IndexedDbEditStorage, ProductClient} from '../../src/client/index.ts';
+import {deepDig} from '../fixtures/slice/sites.ts';
 import {STORAGE_RULES} from './edit-storage-rules.ts';
 
 let queue: EditQueue | null = null;
@@ -31,7 +32,7 @@ export const editPage = {
 
   async dig(first: number, count: number): Promise<void> {
     for (let n = first; n < first + count; n++) {
-      await queue!.enqueue({kind: 'dig', brick: {level: 0, i: n, j: 0, k: 0}, reach: 0});
+      await queue!.enqueue(deepDig(n));
     }
   },
 

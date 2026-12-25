@@ -2,7 +2,7 @@
 //
 // Every vertex is a grid point of the patch's own cell, taken from the core's inverse projection
 // (`cellPoint`), so the globe shows the real QSC cells and two patches that share a grid point
-// place it in the same direction. The heights are still the placeholder's.
+// place it in the same direction. The heights are exaggerated: see tiles.ts.
 import {cellPoint, type PatchProduct, type Vec3} from '@planet/core';
 import {tileGeometry, tilePlacement, type TileGeometry} from './tiles.ts';
 

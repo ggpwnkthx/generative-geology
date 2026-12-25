@@ -1,7 +1,8 @@
 // A service with sign-in, the issuer it trusts, and browsers that use them.
 import {DEV_SEED} from '@planet/core';
-import {formatProductKey, planetKey, PROTOCOL_VERSION, type EditRequest, type WorldResponse} from '@planet/protocol';
+import {EDIT_SCHEMA_VERSION, formatProductKey, planetKey, PROTOCOL_VERSION, type EditRequest, type WorldResponse} from '@planet/protocol';
 import {startService, type Service, type ServiceConfig, type ServiceOptions} from '@planet/service';
+import {OPENED, OPENING, PLANET_DATA} from '../service/digging.ts';
 import {CLIENT_ID, CLIENT_SECRET, FakeIssuer, type Person} from './fake-issuer.ts';
 
 /** What browsers call the service. It is not where the service listens: a proxy is in between. */
@@ -101,7 +102,8 @@ export class Setup {
         host: '127.0.0.1',
         port: 0,
         workers: 1,
-        maxQueue: 8,
+        maxQueue: 64,
+        planetData: PLANET_DATA,
         signIn: {issuer: this.issuer.url, clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, publicOrigin: ORIGIN},
         ...config,
       },
@@ -132,7 +134,7 @@ export class Setup {
 
 export function patchKey(world: WorldResponse): string {
   return formatProductKey(
-    planetKey(world.planetId, {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']}),
+    planetKey(world.planetId, {type: 'patch', id: OPENED, channels: ['height', 'material']}),
   );
 }
 
@@ -143,8 +145,8 @@ export function dig(worldId: string, editId = 'edit-1', after?: string): EditReq
     editId,
     predecessor:
       after === undefined ? {kind: 'revision', revision: {epoch: 0, sequence: 0}} : {kind: 'edit', editId: after},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation: OPENING,
   };
 }
 

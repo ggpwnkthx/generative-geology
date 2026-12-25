@@ -221,6 +221,8 @@ function route(
     });
   }
   if (pathname.startsWith('/auth/')) {
+    // Merging two accounts gives worlds another owner.
+    if (pathname === '/auth/link/confirm') context.worldFile?.changed();
     return handleAuth(request, context, clientAddress(peer, request.headers, context.config));
   }
 

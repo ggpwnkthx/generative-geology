@@ -1,7 +1,7 @@
 // The viewer: it draws what the service sends and generates nothing.
 //
 // A page load creates a dev world (unless the URL names one), connects the client to it, fetches the
-// placeholder region's patches, verifies their hashes, draws them, and reports what that cost in the
+// sixteen level 2 patches of face 0, verifies their hashes, draws them, and reports what that cost in the
 // stats overlay. The debug modes and the camera-path replay are available on a loopback origin only.
 import {brickIdToString, brickMeters, DEV_SEED, profileParameters, type PatchId, type ProfileParameters} from '@planet/core';
 import {ProductClient, type ProductResult} from '@planet/client';
@@ -202,9 +202,8 @@ async function start(): Promise<void> {
   const profile = connected.profile;
 
   // The stream keeps the client's index current, which is what lets it serve an unedited product
-  // from its own cache.
-  const area = {i0: -1, j0: -1, k0: -3, i1: 4, j1: 4, k1: 1};
-  client.openEvents({area});
+  // from its own cache. It covers the whole world: what is drawn here is a face of the planet.
+  client.openEvents();
 
   // The cut-off levels are profile parameters; the viewer reads them from the core rather than
   // deciding them, because a patch's level alone fixes its tiers.

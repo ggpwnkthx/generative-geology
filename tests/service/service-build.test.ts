@@ -6,9 +6,15 @@ import {spawn, type ChildProcess} from 'node:child_process';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {DEV_SEED} from '@planet/core';
-import {runJob, type JobOutcome, type JobRequest} from '@planet/service';
+import {contentHash, DEV_SEED, encodeProduct, requestPatch} from '@planet/core';
+import {formatProductKey, HEADERS, planetKey, PROTOCOL_VERSION, type ProductRef, type WorldResponse} from '@planet/protocol';
+import {createJobRunner, type JobOutcome, type JobRequest} from '@planet/service';
 import {buildService} from '../../tools/bundle/service.ts';
+import {volumeContext} from '../fixtures/slice/digging.ts';
+import {OPENED, PLANET_DATA} from './digging.ts';
+
+/** Runs a job in this process, as a worker would. */
+const runJob = createJobRunner([]);
 
 const JOB: JobRequest = {kind: 'placeholder.checksum', seed: DEV_SEED, samples: 5_000};
 
@@ -25,7 +31,7 @@ afterEach(async () => {
 /** Starts the bundle on a free port and resolves once it prints the URL it listens on. */
 function startBundle(outdir: string): Promise<{child: ChildProcess; url: string}> {
   const child = spawn(process.execPath, [join(outdir, 'main.js')], {
-    env: {...process.env, PGS_PORT: '0', PGS_WORKERS: '2'},
+    env: {...process.env, PGS_PORT: '0', PGS_WORKERS: '2', PGS_PLANET_DATA: PLANET_DATA},
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   children.push(child);
@@ -70,6 +76,21 @@ describe('service bundle', () => {
     expect(response.status).toBe(200);
     const {outcome} = (await response.json()) as {outcome: JobOutcome};
     expect(outcome).toEqual(runJob(JOB));
+
+    // The planet is not in the bundle. It comes from the directory the service is given.
+    const world = (await (
+      await fetch(`${url}/worlds`, {
+        method: 'POST',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({protocolVersion: PROTOCOL_VERSION, seed: DEV_SEED, profile: 'dev'}),
+      })
+    ).json()) as WorldResponse;
+    const patch: ProductRef = {type: 'patch', id: OPENED, channels: ['height', 'material']};
+    const product = await fetch(`${url}/products?key=${encodeURIComponent(formatProductKey(planetKey(world.planetId, patch)))}`, {
+      headers: {[HEADERS.worldId]: world.worldId},
+    });
+    const expected = contentHash(encodeProduct(requestPatch(OPENED, ['height', 'material'], volumeContext())));
+    expect([product.status, contentHash(new Uint8Array(await product.arrayBuffer()))]).toEqual([200, expected]);
 
     // A signal must stop it cleanly, which is how the host will stop it.
     const exit = new Promise<number | null>(resolveExit => child.on('exit', code => resolveExit(code)));

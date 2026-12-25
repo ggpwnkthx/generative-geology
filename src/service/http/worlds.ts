@@ -67,6 +67,7 @@ export function handleGetWorld(worldId: string, context: ServiceContext, user: U
 export function handleDeleteWorld(worldId: string, context: ServiceContext, user: User): Response {
   if (!deleteWorld(user, worldId, context)) return notFound();
   // Before the answer, so that no crash after it brings the world back.
+  context.worldFile?.changed();
   context.worldFile?.save();
   return new Response(null, {status: 204, headers: NO_STORE});
 }

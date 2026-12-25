@@ -243,7 +243,10 @@ if (!(await isPortFree(HOST, PORT))) {
 console.log(`starting the service on ${HOST}:${PORT} and the viewer…`);
 
 let serviceExited = false;
-const service = startChild('service', [process.execPath, '--watch', join('src', 'service', 'main.ts')], REPO_ROOT);
+const service = startChild('service', [process.execPath, '--watch', join('src', 'service', 'main.ts')], REPO_ROOT, {
+  // Dev worlds are on the hand-written slice, unless something else is asked for.
+  PGS_PLANET_DATA: process.env['PGS_PLANET_DATA'] ?? join(REPO_ROOT, 'tests', 'fixtures', 'slice'),
+});
 const viewer = startChild('viewer', [process.execPath, 'run', 'dev'], VIEWER_DIR, {
   PGS_CHECKS_PORT: String(hostChecks.port),
 });

@@ -17,8 +17,8 @@ export type TilePlacement = {
   readonly size: number;
 };
 
-/** How much a product's height moves the surface, in scene units. */
-export const HEIGHT_SCALE = 0.15;
+/** How much a metre of height moves the surface, in scene units: 10 km, the deepest sea, is 0.15. */
+export const HEIGHT_SCALE = 0.15 / 10_000;
 
 /** The side of a patch at a level: the plane is one unit across, and a level halves the side. */
 export function tileSize(level: number): number {
@@ -46,13 +46,17 @@ export type TileGeometry = {
   readonly bounds: {readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number]};
 };
 
-/** The colour of each material code the placeholder generator writes. */
+/** The colour of each material code, in the order of the core's `MATERIAL_NAMES`. */
 const MATERIAL_COLORS: readonly (readonly [number, number, number])[] = [
-  [0.16, 0.24, 0.42], // low ground
-  [0.24, 0.42, 0.26], // middle ground
-  [0.62, 0.55, 0.38], // high ground
-  [0.78, 0.24, 0.2], // dug
-  [0.2, 0.55, 0.66], // wet
+  [0.78, 0.24, 0.2], // void: an opening in the ground
+  [0.62, 0.55, 0.38], // sediment
+  [0.7, 0.46, 0.28], // sandstone
+  [0.6, 0.62, 0.58], // limestone
+  [0.32, 0.34, 0.38], // shale
+  [0.62, 0.48, 0.46], // granite
+  [0.24, 0.3, 0.3], // basalt
+  [0.82, 0.66, 0.2], // ore
+  [0.86, 0.86, 0.8], // calcite
 ];
 
 /** The colour of a sample: its material code, or a grey ramp from its height when it has none. */
@@ -60,7 +64,7 @@ function sampleColor(material: number | undefined, height: number): readonly [nu
   if (material !== undefined) {
     return MATERIAL_COLORS[material] ?? MATERIAL_COLORS[1]!;
   }
-  const shade = Math.min(1, Math.max(0, 0.5 + height * 0.5));
+  const shade = Math.min(1, Math.max(0, 0.5 + height / 20_000));
   return [shade, shade, shade];
 }
 

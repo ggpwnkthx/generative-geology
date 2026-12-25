@@ -6,7 +6,9 @@
 import {afterEach, describe, expect, setDefaultTimeout, test} from 'bun:test';
 import {EditQueue, editTransport, ProductClient, type EditTransport} from '@planet/client';
 import {DEV_SEED} from '@planet/core';
+import {EDIT_SCHEMA_VERSION} from '@planet/protocol';
 import {DEVELOPMENT_CALLER, startService, type Service} from '@planet/service';
+import {deepBrick, PLANET_DATA, TOO_LARGE} from '../service/digging.ts';
 import {Browser, digAt, digNumber, until, type Page} from './edit-queue-pages.ts';
 
 // Generation is the slow part here, and a busy machine makes it slower still.
@@ -22,7 +24,7 @@ afterEach(async () => {
 type Setting = {service: Service; worldId: string; browser: Browser};
 
 function setting(): Setting {
-  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64}, {holdMs: 15});
+  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA}, {holdMs: 15});
   const browser = new Browser();
   cleanUp.push(() => service.stop(), () => browser.close());
   return {service, worldId: service.worlds.createWorld(DEV_SEED, 'dev', DEVELOPMENT_CALLER.user.id).worldId, browser};
@@ -49,7 +51,7 @@ async function openPage(
 
 /** The digs in the world, in the order the service applied them. */
 const inWorld = ({service, worldId}: Setting): number[] =>
-  service.worlds.state(worldId).digLog.map(entry => digNumber(entry.operation));
+  service.worlds.state(worldId).edits.digs.map(digNumber);
 
 const upTo = (count: number): number[] => Array.from({length: count}, (_, index) => index + 1);
 
@@ -181,7 +183,7 @@ describe('against the real service', () => {
       worldId: world.worldId,
       editId: 'elsewhere',
       predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-      schemaVersion: 1,
+      schemaVersion: EDIT_SCHEMA_VERSION,
       operation: digAt(100),
     });
     for (const n of upTo(10)) await page.queue.enqueue(digAt(n));
@@ -217,7 +219,7 @@ describe('against the real service', () => {
   test('a dig that reaches too far is refused, and later digs go on', async () => {
     const world = setting();
     const page = await openPage(world, fetch);
-    await page.queue.enqueue({kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1_000});
+    await page.queue.enqueue(TOO_LARGE);
     await until(() => page.settled.length === 1, 'the refusal');
     expect(page.settled[0]!.status).toBe('refused');
     await page.queue.enqueue(digAt(1));
@@ -235,7 +237,7 @@ describe('against the real service', () => {
     await page.queue.enqueue(digAt(0));
     await until(() => page.settled.length === 1, 'the outcome');
     expect(headers).toEqual(['1', '1']);
-    expect(page.client.editedBricks.map(entry => entry.brick)).toEqual([{level: 0, i: 0, j: 0, k: 0}]);
+    expect(page.client.editedBricks.map(entry => entry.brick)).toEqual([deepBrick(0)]);
     expect(page.client.stats().cachedProducts).toBeGreaterThan(0);
     expect(page.client.stats().bytesSent).toBeGreaterThan(0);
   });

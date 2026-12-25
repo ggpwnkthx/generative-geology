@@ -1,9 +1,9 @@
 // The bounded cache of generated products.
 //
 // BUILD_PLAN.md, "Performance contract": the service keeps bounded memory and disk caches; all
-// evict, and evicted data regenerates identically. This is the memory half. An entry is
-// named by what last changed the product's bytes (products/service.ts), so it can never be stale: a
-// product that has changed is asked for under another name.
+// evict, and evicted data regenerates identically. This is the memory half. An entry is named by what
+// last changed the product's bytes (products/service.ts), so it can never be stale: a product that
+// has changed is asked for under another name.
 //
 // Products are kept compressed, as they are sent: a brick of 320 kB takes a few kB.
 //

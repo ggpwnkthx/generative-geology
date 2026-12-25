@@ -1,15 +1,12 @@
 // The limits by themselves, on a clock the test moves.
 import {describe, expect, test} from 'bun:test';
-import {MAX_BRICK_INDEX, MIN_BRICK_INDEX, profileParameters} from '@planet/core';
-import type {EditOperation} from '@planet/protocol';
+import {digBricks, MAX_BRICK_INDEX, MIN_BRICK_INDEX, profileParameters, type DigOperation} from '@planet/core';
 import {
   addressGroup,
   CancelledError,
   DEFAULT_LIMITS,
   editRefusal,
   editWork,
-  identitiesReadingBricks,
-  bricksChangedByDig,
   JobSlots,
   limitVariable,
   LimitError,
@@ -19,6 +16,7 @@ import {
   TokenBucket,
   UserLimits,
 } from '@planet/service';
+import {deepDig, largestDig, OPENING, TOO_LARGE} from './digging.ts';
 
 class TestClock {
   ms = 0;
@@ -26,7 +24,6 @@ class TestClock {
 }
 
 const live = (): AbortSignal => new AbortController().signal;
-const digAt = (i: number, reach: number, j = 0, k = 0): EditOperation => ({kind: 'dig', brick: {level: 0, i, j, k}, reach});
 
 /** The error a refused call throws. */
 function refusal(call: () => unknown): LimitError {
@@ -219,9 +216,9 @@ describe('users', () => {
     expect(refusal(() => users.request('a')).retryAfterMs).toBe(10);
     users.request('b');
 
-    users.edit('a', digAt(0, 1));
-    refusal(() => users.edit('a', digAt(0, 1)));
-    users.edit('b', digAt(0, 1))();
+    users.edit('a', 1);
+    refusal(() => users.edit('a', 1));
+    users.edit('b', 1)();
 
     await users.job('a', 'x', live());
     void users.job('a', 'y', live());
@@ -235,7 +232,7 @@ describe('users', () => {
     const clock = new TestClock();
     const users = new UserLimits(DEFAULT_LIMITS, clock.read);
     users.sent('debtor', 10e9);
-    const release = users.edit('busy', digAt(0, 0));
+    const release = users.edit('busy', 1);
     for (let i = 0; i < 20_000; i++) {
       clock.ms += 1_000;
       users.request(`visitor-${i}`);
@@ -264,61 +261,65 @@ describe('users', () => {
 describe('an edit', () => {
   const parameters = profileParameters('dev');
 
-  test('reaches no further than the profile allows and stays on the lattice', () => {
-    const most = parameters.maxEditReachBricks;
-    expect(most).toBe(8);
-    expect(editRefusal(digAt(0, most), parameters)).toBeNull();
-    expect(editRefusal(digAt(0, most + 1), parameters)).toContain('at most 8');
-    for (const axis of ['i', 'j', 'k'] as const) {
-      for (const [at, reach, allowed] of [
-        [MAX_BRICK_INDEX, 0, true],
-        [MAX_BRICK_INDEX, 1, false],
-        [MAX_BRICK_INDEX - 8, 8, true],
-        [MAX_BRICK_INDEX + 1, 0, false],
-        [MIN_BRICK_INDEX, 0, true],
-        [MIN_BRICK_INDEX + 7, 8, false],
-        [MIN_BRICK_INDEX - 1, 0, false],
+  test('changes no more bricks than the profile allows and stays on the lattice', () => {
+    expect(parameters.maxEditReachBricks).toBe(8);
+    expect(editRefusal(largestDig(), parameters)).toBeNull();
+    expect(editRefusal(TOO_LARGE, parameters)).toContain('at most 8');
+    expect(editRefusal({...deepDig(), radiusMeters: 0.5}, parameters)).toContain('at least 1 m');
+    expect(editRefusal({...deepDig(), radiusMeters: 1e9}, parameters)).toContain('at most 8');
+    const meters = parameters.brickVoxels * parameters.voxelMeters;
+    for (const axis of ['x', 'y', 'z'] as const) {
+      for (const [brick, allowed] of [
+        [MAX_BRICK_INDEX, true],
+        [MAX_BRICK_INDEX + 1, false],
+        [MIN_BRICK_INDEX, true],
+        [MIN_BRICK_INDEX - 1, false],
       ] as const) {
-        const brick = {level: 0, i: 0, j: 0, k: 0, [axis]: at};
-        expect([axis, at, reach, editRefusal({kind: 'dig', brick, reach}, parameters) === null]).toEqual([axis, at, reach, allowed]);
+        const centre = {x: 8, y: 8, z: 8, [axis]: (brick + 0.5) * meters};
+        const refusal = editRefusal({kind: 'dig', centre, radiusMeters: 2}, parameters);
+        expect([axis, brick, refusal === null]).toEqual([axis, brick, allowed]);
       }
     }
-    const fluid = (level: number, i: number): EditOperation => ({
-      kind: 'fluid.level',
-      body: 'lake',
-      level: 1,
-      bricks: [{level: 0, i: 0, j: 0, k: 0}, {level, i, j: 0, k: 0}],
-    });
-    expect(editRefusal(fluid(0, 1), parameters)).toBeNull();
-    expect(editRefusal(fluid(0, MAX_BRICK_INDEX + 1), parameters)).not.toBeNull();
-    expect(editRefusal(fluid(1, 1), parameters)).not.toBeNull();
   });
 
-  test('is estimated at no less work than the brick products it changes', () => {
-    for (let reach = 0; reach <= 8; reach++) {
-      const operation = digAt(0, reach, 0, -100);
-      if (operation.kind !== 'dig') throw new Error('not a dig');
-      const changed = identitiesReadingBricks(bricksChangedByDig(operation, 16)).length;
-      expect(editWork(operation)).toBeGreaterThanOrEqual(changed);
-      expect(editWork(operation)).toBeLessThan(changed * 2);
+  test('costs what it changes: its bricks, one to eight', () => {
+    const operations: [DigOperation, number][] = [[deepDig(), 1], [OPENING, 2], [largestDig(), 8]];
+    for (const [operation, bricks] of operations) {
+      expect(digBricks(operation, parameters).length).toBe(bricks);
+      expect(editWork(operation, parameters)).toBe(bricks);
     }
+  });
+
+  test('every 100 ms is never refused, with eight in flight and each as large as it can be', () => {
+    const clock = new TestClock();
+    const users = new UserLimits(DEFAULT_LIMITS, clock.read);
+    const inFlight: (() => void)[] = [];
+    const work = editWork(largestDig(), parameters);
+    // Eight at once, as after a pause of the network, and then a minute of digging.
+    for (let i = 0; i < 8; i++) inFlight.push(users.edit('a', work));
+    for (; clock.ms < 60_000; clock.ms += 100) {
+      inFlight.shift()!();
+      inFlight.push(users.edit('a', work));
+    }
+    expect(users.open('a').edits).toBe(8);
   });
 
   test('of the largest size leaves time for everyone else', () => {
     const clock = new TestClock();
     const users = new UserLimits(DEFAULT_LIMITS, clock.read);
+    const work = editWork(largestDig(), parameters);
     let applied = 0;
     for (; clock.ms < 60_000; clock.ms += 10) {
       try {
-        users.edit('a', digAt(0, 8))();
+        users.edit('a', work)();
         applied++;
       } catch (error) {
         expect(error).toBeInstanceOf(LimitError);
       }
     }
-    // Eight at once and two a second after that, out of a hundred tried each second.
-    expect(applied).toBeGreaterThan(100);
-    expect(applied).toBeLessThan(140);
+    // Sixteen at once and twenty a second after that, out of a hundred tried each second.
+    expect(applied).toBeGreaterThan(1_200);
+    expect(applied).toBeLessThan(1_220);
   });
 });
 

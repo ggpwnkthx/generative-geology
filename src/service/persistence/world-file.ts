@@ -96,8 +96,6 @@ export class WorldFile {
 
   /** Writes the file now. When this returns it is on the disk; when it throws, the old one is. */
   save(): void {
-    if (this.#timer !== null) clearTimeout(this.#timer);
-    this.#timer = null;
     const {worlds, tombstones, storedBytes} = this.#stores;
     const data = {
       format: WORLD_FILE_FORMAT,
@@ -106,6 +104,9 @@ export class WorldFile {
       tombstones: tombstones.all(),
     };
     writeAtomically(this.#path, JSON.stringify(data));
+    // Only now: a save that failed leaves the one that is planned to try again.
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
   }
 }
 

@@ -21,7 +21,7 @@
     "numbers:check": "bun tools/numbers/sync.ts --check",
     "numbers:sync": "bun tools/numbers/sync.ts --write",
     "dev": "bun tools/dev.ts",
-    "dev:service": "bun --watch src/service/main.ts",
+    "dev:service": "PGS_PLANET_DATA=tests/fixtures/slice bun --watch src/service/main.ts",
     "dev:viewer": "bun run --filter @planet/viewer dev",
     "demo": "bun tools/demo/sprint-01.ts",
     "demo:02": "bun tools/demo/sprint-02.ts",

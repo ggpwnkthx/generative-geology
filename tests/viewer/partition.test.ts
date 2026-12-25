@@ -5,7 +5,6 @@ import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {
   DEV_PARAMETERS,
-  DEV_SEED,
   DIRECTIONS,
   FACE_COUNT,
   RELEASE_PARAMETERS,
@@ -19,10 +18,8 @@ import {
   patchIdToString,
   qscForward,
   type PatchId,
-  type PatchProduct,
   type Vec3,
 } from '@planet/core';
-import {generatePlaceholderProduct} from '@planet/service';
 import {
   checkAreas,
   checkBrickIds,
@@ -45,6 +42,7 @@ import {
 import {fromScene, globeGeometry, toScene} from '../../src/viewer/src/globe.ts';
 import {scanForbiddenOperations} from '../../tools/lint/forbidden-ops/index.ts';
 import {RADIUS, angleBetween, cross, dot} from '../partition/helpers.ts';
+import {slicePatch} from './patches.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const name = (id: PatchId): string => patchIdToString(id);
@@ -228,7 +226,7 @@ describe('in the scene', () => {
   });
 
   test('the lines on the globe clear the highest ground a patch has', () => {
-    const product = patchOn({face: 0, level: 0, x: 0, y: 0}, 32);
+    const product = slicePatch({face: 0, level: 0, x: 0, y: 0}, 32);
     const {positions} = globeGeometry(product, 1);
     let highest = 0;
     for (let at = 0; at < positions.length; at += 3) {
@@ -251,22 +249,10 @@ describe('in the scene', () => {
   });
 });
 
-function patchOn(id: PatchId, quads: number): PatchProduct {
-  const product = generatePlaceholderProduct({
-    ref: {type: 'patch', id, channels: ['height', 'material']},
-    seed: new TextEncoder().encode(DEV_SEED),
-    generatorVersion: '0.1.0',
-    parameters: {...DEV_PARAMETERS, patchQuads: quads},
-    edits: {digs: [], fluids: []},
-  });
-  if (product.type !== 'patch') throw new Error('expected a patch');
-  return product;
-}
-
 test('a patch lies on the globe inside its own cell, on every face, and faces outwards', () => {
   for (const id of [...cellsAt(1), {face: 4, level: 2, x: 3, y: 0}, {face: 5, level: 5, x: 0, y: 17}]) {
     const quads = 8;
-    const {positions, indices} = globeGeometry(patchOn(id, quads), 1);
+    const {positions, indices} = globeGeometry(slicePatch(id, quads), 1);
     const point = (index: number): Vec3 => fromScene(positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!);
     for (let row = 0; row <= quads; row++) {
       for (let column = 0; column <= quads; column++) {

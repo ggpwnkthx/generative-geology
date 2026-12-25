@@ -1,9 +1,9 @@
 // Tombstones: the record that a world was deleted.
 //
 // BUILD_PLAN.md, "Decisions": a tombstoned world answers like one the user cannot access and counts
-// against the world cap until it is purged. This is v0, in memory; a world
-// file carries them over a restart (world-file.ts). Outliving the 30-day edit retry window, and purging after it, need the durable store and are
-// sprint 21's work.
+// against the world cap until it is purged. This is v0, in memory; a world file carries them over a
+// restart (world-file.ts). Outliving the 30-day edit retry window, and purging after it, need the
+// durable store and are sprint 21's work.
 
 export type Tombstone = {
   readonly worldId: string;

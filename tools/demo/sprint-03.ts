@@ -19,8 +19,9 @@
 import {spawnSync} from 'node:child_process';
 import {join, resolve} from 'node:path';
 import {ProductClient} from '@planet/client';
-import {contentHash, decodeProduct, DEV_PARAMETERS, DEV_SEED, encodeProduct, sha256Hex} from '@planet/core';
+import {contentHash, decodeProduct, DEV_SEED, encodeProduct, requestPatch, sha256Hex} from '@planet/core';
 import {
+  EDIT_SCHEMA_VERSION,
   formatProductKey,
   identityText,
   planetKey,
@@ -28,12 +29,16 @@ import {
   type ProductRef,
   type WorldResponse,
 } from '@planet/protocol';
-import {generatePlaceholderProduct, startService} from '@planet/service';
+import {startService} from '@planet/service';
 import {FrameTimes} from '../../src/viewer/overlay/frame-time.ts';
 import {formatOverlay, type OverlayStats} from '../../src/viewer/overlay/stats.ts';
 import {CAMERA_PATHS, pathHash, samplesOf} from '../../tests/fixtures/camera-paths/index.ts';
+import {volumeContext} from '../../tests/fixtures/slice/digging.ts';
+import {deepDig, OPENED, OPENING} from '../../tests/fixtures/slice/sites.ts';
 
 const REPO_ROOT = resolve(import.meta.dir, '../..');
+/** The planet the service serves: the hand-written slice. */
+const PLANET_DATA = join(REPO_ROOT, 'tests/fixtures/slice');
 const HARNESS = join(REPO_ROOT, 'tests/cross-runtime/harness.ts');
 
 let failed = false;
@@ -57,16 +62,12 @@ async function createWorld(base: string, profile: 'release' | 'dev'): Promise<Wo
   return (await response.json()) as WorldResponse;
 }
 
-const PATCH: ProductRef = {type: 'patch', id: {face: 0, level: 2, x: 0, y: 0}, channels: ['height', 'material']};
+/** A patch of the seabed, and what its key says it is. The dig below opens it. */
+const PATCH: ProductRef & {type: 'patch'} = {type: 'patch', id: OPENED, channels: ['height', 'material']};
+const BESIDE = identityText({type: 'patch', id: {...OPENED, x: OPENED.x + 1}});
 
 console.log('1. the canonical encoding');
-const product = generatePlaceholderProduct({
-  ref: PATCH,
-  seed: new TextEncoder().encode(DEV_SEED),
-  generatorVersion: '0.1.0',
-  parameters: DEV_PARAMETERS,
-  edits: {digs: [], fluids: []},
-});
+const product = requestPatch(PATCH.id, PATCH.channels, volumeContext());
 const bytes = encodeProduct(product);
 const decoded = decodeProduct(bytes);
 check(
@@ -115,12 +116,12 @@ if (bunRows === null) {
 
 console.log('');
 console.log('3. a product over HTTP, hashed and drawn');
-const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8}, {holdMs: 30});
+const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA}, {holdMs: 30});
 try {
   const world = await createWorld(service.url, 'dev');
   const client = new ProductClient({baseUrl: service.url, worldId: world.worldId});
   await client.connect();
-  const stream = client.openEvents({area: {i0: -1, j0: -1, k0: -3, i1: 4, j1: 4, k1: 1}});
+  const stream = client.openEvents();
   await Bun.sleep(30);
 
   const fetched = await client.getProduct(PATCH);
@@ -173,21 +174,21 @@ try {
   const applied = await client.postEdit({
     editId: 'edit-1',
     predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation: OPENING,
   });
   check(applied.outcome.status === 'applied', `the edit applied at revision 0.${applied.worldRevision.sequence}`);
   const rekeyed = applied.indexChanges.flatMap(change =>
     change.kind === 'product' ? [identityText(change.identity)] : [],
   );
-  check(rekeyed.includes('patch:0.2.0.0'), 'the patch over the dig has a new key');
-  check(!rekeyed.includes('patch:0.2.3.3'), 'a patch that reads nothing the dig changed keeps its key');
+  check(rekeyed.includes(identityText({type: 'patch', id: OPENED})), 'the patch over the dig has a new key');
+  check(!rekeyed.includes(BESIDE), 'a patch that reads nothing the dig changed keeps its key');
 
   const retried = await client.postEdit({
     editId: 'edit-1',
     predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation: OPENING,
   });
   check(
     retried.outcome.status === 'applied' && retried.worldRevision.sequence === 1,
@@ -197,15 +198,15 @@ try {
   const orphan = await client.postEdit({
     editId: 'edit-9',
     predecessor: {kind: 'edit', editId: 'never-arrives'},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 1, j: 1, k: 0}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation: deepDig(),
   });
   check(orphan.outcome.status === 'retry', 'an edit whose predecessor never arrives gets a retryable answer');
   const later = await client.postEdit({
     editId: 'edit-9',
     predecessor: {kind: 'edit', editId: 'edit-1'},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 1, j: 1, k: 0}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation: deepDig(),
   });
   check(
     later.outcome.status === 'applied',
@@ -216,17 +217,8 @@ try {
   console.log('5. dev and release');
   const release = await createWorld(service.url, 'release');
   check(release.planetId !== world.planetId, 'a dev world and a release world with the same seed are different planets');
-  const releaseKey = formatProductKey(planetKey(release.planetId, PATCH));
-  const before = await fetch(`${service.url}/products?key=${encodeURIComponent(releaseKey)}`, {
-    headers: {'x-world-id': release.worldId},
-  });
-  const after = await fetch(`${service.url}/products?key=${encodeURIComponent(releaseKey)}`, {
-    headers: {'x-world-id': release.worldId},
-  });
-  check(
-    before.headers.get('x-product-hash') === after.headers.get('x-product-hash'),
-    'an edit in the dev world never reaches the release world',
-  );
+  const {worldRevision} = (await (await fetch(`${service.url}/worlds/${release.worldId}`)).json()) as WorldResponse;
+  check(worldRevision.sequence === 0, 'an edit in the dev world never reaches the release world');
 
   console.log('');
   console.log('6. the event stream');
@@ -240,7 +232,7 @@ try {
 console.log('');
 console.log('7. the protocol with and without a stream open');
 async function conversation(withStream: boolean): Promise<string> {
-  const second = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8}, {holdMs: 30});
+  const second = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA}, {holdMs: 30});
   try {
     const world = await createWorld(second.url, 'dev');
     const client = new ProductClient({baseUrl: second.url, worldId: world.worldId});
@@ -251,8 +243,8 @@ async function conversation(withStream: boolean): Promise<string> {
     const edit = await client.postEdit({
       editId: 'edit-1',
       predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-      schemaVersion: 1,
-      operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+      schemaVersion: EDIT_SCHEMA_VERSION,
+      operation: OPENING,
     });
     const rebuilt = edit.rebuiltProducts[0];
     stream?.close();

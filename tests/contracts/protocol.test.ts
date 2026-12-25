@@ -8,6 +8,7 @@ import type {BrickId, PatchId, Product} from '@planet/core';
 import {
   compareRevisions,
   decodeBase64,
+  EDIT_SCHEMA_VERSION,
   encodeBase64,
   formatBrickBox,
   formatEventMessage,
@@ -22,11 +23,13 @@ import {
   newerRevision,
   parseBrickBox,
   parseBrickId,
+  parseCavitiesResponse,
   parseCreateWorldRequest,
   parseEditRequest,
   parseEditResponse,
   parseEventMessage,
   parseIdentityText,
+  parseOperation,
   parseProductIdentity,
   parseProductKey,
   parseRefText,
@@ -295,24 +298,14 @@ describe('edit requests', () => {
     worldId: 'world-1',
     editId: 'edit-1',
     predecessor: {kind: 'revision', revision: INITIAL_REVISION},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 1, j: -2, k: 3}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation: {kind: 'dig', centre: {x: 6_371_000.25, y: -2, z: 0}, radiusMeters: 2.5},
   };
 
-  test('parse the two placeholder operations', () => {
+  test('parse a dig, in metres', () => {
     expect(parseEditRequest(dig)).toEqual({ok: true, value: dig});
-    const fluid: EditRequest = {
-      ...dig,
-      editId: 'edit-2',
-      predecessor: {kind: 'edit', editId: 'edit-1'},
-      operation: {
-        kind: 'fluid.level',
-        body: 'body-1',
-        level: -12.5,
-        bricks: [{level: 0, i: 1, j: -2, k: 3}],
-      },
-    };
-    expect(parseEditRequest(fluid)).toEqual({ok: true, value: fluid});
+    // What the sender added is not passed on.
+    expect(parseOperation({...dig.operation, note: 'x'})).toEqual({ok: true, value: dig.operation});
   });
 
   test('refuse an unknown protocol version and an unknown schema version', () => {
@@ -320,7 +313,8 @@ describe('edit requests', () => {
     expect(otherProtocol.ok).toBe(false);
     expect(otherProtocol.ok === false && otherProtocol.error).toMatch(/unsupported protocol version/);
 
-    for (const schemaVersion of [0, 2, '1', null, undefined]) {
+    // Version 1 was the placeholder's, whose worlds are gone.
+    for (const schemaVersion of [0, 1, 3, '2', null, undefined]) {
       const result = parseEditRequest({...dig, schemaVersion});
       expect(result.ok).toBe(false);
       expect(result.ok === false && result.error).toMatch(/unsupported edit schema version/);
@@ -335,33 +329,19 @@ describe('edit requests', () => {
       ['predecessor', {...dig, predecessor: {kind: 'revision', revision: {epoch: -1, sequence: 0}}}],
       ['predecessor', {...dig, predecessor: {kind: 'now'}}],
       ['predecessor', {...dig, predecessor: 'edit-1'}],
-      ['operation', {...dig, operation: {kind: 'dig', brick: {level: 0, i: 1.5, j: 0, k: 0}, reach: 1}}],
-      ['operation', {...dig, operation: {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}, reach: -1}}],
-      ['operation', {...dig, operation: {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body-1', level: Number.NaN, bricks: []}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body-1', level: -0, bricks: []}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body 1', level: 1, bricks: []}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body-1', level: 1}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body-1', level: 1, bricks: []}}],
-      [
-        'operation',
-        {
-          ...dig,
-          operation: {
-            kind: 'fluid.level',
-            body: 'body-1',
-            level: 1,
-            bricks: [{level: 0, i: 1, j: 2, k: 3}, {level: 0, i: 1, j: 2, k: 3}],
-          },
-        },
-      ],
-      [
-        'operation',
-        {
-          ...dig,
-          operation: {kind: 'fluid.level', body: 'body-1', level: 1, bricks: [{level: 0, i: 1, j: 2}]},
-        },
-      ],
+      ...[
+        {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}, reach: 1},
+        {kind: 'dig', centre: {x: 1, y: 2, z: 3}},
+        {kind: 'dig', centre: {x: 1, y: 2}, radiusMeters: 2},
+        {kind: 'dig', centre: [1, 2, 3], radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: '2', z: 3}, radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: Number.NaN, z: 3}, radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: Number.POSITIVE_INFINITY, z: 3}, radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: -0, z: 3}, radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: 2, z: 3}, radiusMeters: 0},
+        {kind: 'dig', centre: {x: 1, y: 2, z: 3}, radiusMeters: -2},
+        {kind: 'dig', centre: {x: 1, y: 2, z: 3}, radiusMeters: Number.NaN},
+      ].map((operation): [string, unknown] => ['operation', {...dig, operation}]),
       ['operation', {...dig, operation: {kind: 'fill'}}],
       ['operation', {...dig, operation: null}],
       ['body', []],
@@ -383,12 +363,40 @@ describe('edit requests', () => {
   });
 });
 
+describe('a list of cavities', () => {
+  const answer = {
+    protocolVersion: PROTOCOL_VERSION,
+    cell: {face: 4, level: 12, x: 5, y: 0},
+    bricks: [{level: 0, i: 1, j: -2, k: 3}],
+  };
+
+  test('parses, empty or not', () => {
+    expect(parseCavitiesResponse(answer)).toEqual({ok: true, value: answer});
+    expect(parseCavitiesResponse({...answer, bricks: []}).ok).toBe(true);
+  });
+
+  test('is refused when anything is wrong with it', () => {
+    for (const body of [
+      null,
+      [],
+      {...answer, protocolVersion: '2'},
+      {...answer, cell: '4.12.5.0'},
+      {...answer, cell: {face: 4, level: 12, x: 5}},
+      {...answer, bricks: undefined},
+      {...answer, bricks: [{level: 0, i: 1, j: 2}]},
+      {...answer, bricks: [null]},
+    ]) {
+      expect(parseCavitiesResponse(body).ok, JSON.stringify(body)).toBe(false);
+    }
+  });
+});
+
 describe('edit responses', () => {
   const applied: EditResponse = {
     protocolVersion: PROTOCOL_VERSION,
     worldId: 'world-1',
     editId: 'edit-1',
-    schemaVersion: 1,
+    schemaVersion: EDIT_SCHEMA_VERSION,
     outcome: {status: 'applied', revision: {epoch: 0, sequence: 1}},
     worldRevision: {epoch: 0, sequence: 1},
     indexChanges: [
