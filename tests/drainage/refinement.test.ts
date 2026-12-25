@@ -1,22 +1,17 @@
-// The two refinement jobs on the slice: their size, their drainage, and that neighbours agree.
+// The two refinement jobs on the slice: their size, their drainage, and that they are pure.
 //
-// These are the self-consistency checks of the jobs. Whether joins look natural, and the timing of
-// the jobs against their budget, are sprint 07's.
+// How their results join is in domain-join.test.ts, and seams in the ground are in seams.test.ts.
 import {describe, expect, test} from 'bun:test';
 import {
-  KERNEL_CELLS,
   WARP_STRETCH,
-  domainAt,
   refineDomain,
   refineSubBasin,
-  sampleIndex,
   sampleSurfaceBatch,
   subBasinAt,
   type DomainRefinement,
-  type LatticeSamples,
   type SubBasinRefinement,
 } from '@planet/core';
-import {LOWLAND, UPLAND, line, place, sliceContext} from '../fixtures/slice/places.ts';
+import {LOWLAND, UPLAND, place, sliceContext} from '../fixtures/slice/places.ts';
 import {randomDirection, randomSequence} from '../partition/helpers.ts';
 
 const context = sliceContext();
@@ -118,107 +113,8 @@ describe('drainage', () => {
   }, 60_000);
 });
 
-/** Compares two fields wherever both have a sample; returns how many they share. */
-function expectSameWhereShared(
-  a: {samples: LatticeSamples; erosion: Float64Array},
-  b: {samples: LatticeSamples; erosion: Float64Array},
-  wanted: (i: number) => boolean,
-): number {
-  let shared = 0;
-  const {face, x, y, count} = a.samples;
-  for (let i = 0; i < count; i++) {
-    if (!wanted(i)) continue;
-    const other = sampleIndex(b.samples, face[i]!, x[i]!, y[i]!);
-    if (other < 0) continue;
-    shared++;
-    if (!Object.is(a.erosion[i], b.erosion[other])) {
-      throw new Error(`sample ${i}: ${a.erosion[i]} on one side, ${b.erosion[other]} on the other`);
-    }
-  }
-  return shared;
-}
-
-describe('joins', () => {
-  test('erosion is zero on both sides of a domain divide, as far as the other side can see', () => {
-    let near = 0;
-    for (const domain of DOMAINS) {
-      const {samples, erosion} = domain.fields[0]!;
-      for (let i = 0; i < samples.count; i++) {
-        let atDivide = domain.own[i] === 0;
-        for (let dx = -KERNEL_CELLS; dx <= KERNEL_CELLS && !atDivide; dx++) {
-          for (let dy = -KERNEL_CELLS; dy <= KERNEL_CELLS && !atDivide; dy++) {
-            const j = sampleIndex(samples, samples.face[i]!, samples.x[i]! + dx, samples.y[i]! + dy);
-            atDivide = j < 0 || domain.own[j] === 0;
-          }
-        }
-        if (!atDivide) continue;
-        near++;
-        if (erosion[i] !== 0) throw new Error(`sample ${i} of domain ${domain.domain} erodes at the divide`);
-      }
-    }
-    expect(near).toBeGreaterThan(4_000);
-  });
-
-  test('sub-basins that touch hold the same bits wherever their samples overlap, at every level', () => {
-    const {samples} = DOMAINS[1]!.fields[0]!;
-    const {subBasin} = DOMAINS[1]!;
-    const touching = new Set<number>();
-    for (let i = 0; i < samples.count; i++) {
-      if (subBasin[i] !== GORGE.subBasin) continue;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const j = sampleIndex(samples, samples.face[i]!, samples.x[i]! + dx, samples.y[i]! + dy);
-        if (j >= 0 && subBasin[j]! >= 0 && subBasin[j] !== GORGE.subBasin) touching.add(subBasin[j]!);
-      }
-    }
-    expect(touching.size).toBeGreaterThan(3);
-    const own = refinements.subBasin(GORGE);
-    expect(own.fields.length).toBe(3);
-    for (const number of touching) {
-      const other = refinements.subBasin({domain: LOWLAND, subBasin: number});
-      const shared = own.fields.map((field, level) => expectSameWhereShared(field, other.fields[level]!, () => true));
-      for (const count of shared) expect(count).toBeGreaterThan(20);
-    }
-  });
-
-  test('the divide between the domains is no wall or ditch: no strip along it stands out', () => {
-    // Heights across the divide, less the straight line between their ends 12 km away, averaged
-    // along 150 km. A ridge or a ditch the join had made would show in the middle of the average.
-    const west = 43.95;
-    const rows = 100;
-    const across = 24;
-    const profile = new Array<number>(across + 1).fill(0);
-    for (let row = 0; row < rows; row++) {
-      const longitude = west + (row / rows) * 1.4;
-      // The divide: the last place on this meridian that is still upland.
-      let [south, north] = [1.2, 2.6];
-      for (let i = 0; i < 24; i++) {
-        const middle = (south + north) / 2;
-        if (domainAt(planet, place(middle, longitude)) === UPLAND) north = middle;
-        else south = middle;
-      }
-      const half = 12_000 / 111_195;
-      const heights = sampleSurfaceBatch(line([south - half, longitude], [south + half, longitude], across), ['height'], {
-        planet,
-        // Domain detail only: the smaller waves would need every sub-basin on the way.
-        refinements: {...refinements, subBasin: id => emptySubBasin(id)},
-      }).height!;
-      const first = heights[0]!;
-      const last = heights[across]!;
-      heights.forEach((height, i) => (profile[i]! += (height - first - ((last - first) * i) / across) / rows));
-    }
-    // Measured: at most 5.4 m anywhere, and 1.2 m between the middle and the quarters. The noise
-    // of one row varies by some 30 m over this distance, so a hundred leave about 3 m of it.
-    for (const mean of profile) expect(Math.abs(mean)).toBeLessThan(10);
-    const middle = profile[across / 2]!;
-    const beside = (profile[across / 4]! + profile[(3 * across) / 4]!) / 2;
-    expect(Math.abs(middle - beside)).toBeLessThan(4);
-  }, 60_000);
-
-  function emptySubBasin(id: {domain: number; subBasin: number}): SubBasinRefinement {
-    return {...refinements.subBasin(GORGE), id, fields: [{...DOMAINS[0]!.fields[0]!, erosion: new Float64Array(DOMAINS[0]!.own.length)}]};
-  }
-
-  test('the displacement of divides stretches distances by less than it is allowed to', () => {
+describe('the divide', () => {
+  test('its displacement stretches distances by less than it is allowed to', () => {
     // The margin changes by at most twice the displaced distance, so its slope measures it.
     const random = randomSequence(31);
     let steepest = 0;
