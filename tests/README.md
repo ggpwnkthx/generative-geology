@@ -9,8 +9,8 @@ bun test tests/service   # one directory
 
 The directories follow the layout suggested in BUILD_PLAN.md. Each has a README saying what
 belongs in it and which sprint fills it; an empty directory is an empty README, so it stays in
-git. Three directories are additions to that layout: `viewer/`, `tools/` and `client/`, which hold
-the tests of those three packages.
+git. Four directories are additions to that layout: `viewer/`, `tools/` and `client/`, which hold
+the tests of those three packages, and `measure/`.
 
 | Directory | Holds | First sprint |
 |---|---|---|
@@ -30,6 +30,7 @@ the tests of those three packages.
 | `terrain/` | Authoritative surface, water table, bricks | 06 |
 | `traces/` | Repeatable camera paths and performance traces | 03 |
 | `load/` | Queues and per-user limits under load | 12 |
+| `measure/` | Scripts, not tests: they measure the slice for `docs/numbers.md` | 07 |
 | `client-generation/` | The client generation trial | 24 |
 | `client/` | The browser client: what it asks for, what it verifies, what it caches | 03 |
 | `viewer/` | Viewer smoke test, the overlay, the debug modes and the streamed slice | 01, 03, 04, 06 |
