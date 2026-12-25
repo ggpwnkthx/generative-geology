@@ -6,6 +6,7 @@ export {
   DEFAULT_MAX_QUEUE,
   DEFAULT_PORT,
   isLoopback,
+  limitVariable,
   loadConfig,
   type ServiceConfig,
   type SignInConfig,
@@ -19,6 +20,14 @@ export {DEVELOPMENT_CALLER, type Caller, type SignIn, type SignInOptions} from '
 export {clientAddress} from './http/guards.ts';
 export {MemoryTombstoneStore, type Tombstone, type TombstoneStore} from './persistence/tombstones.ts';
 export {startService, type Service, type ServiceOptions} from './http/server.ts';
+export {TokenBucket, type Clock} from './limits/bucket.ts';
+export {DEFAULT_LIMITS, resolveLimits, type Limits} from './limits/config.ts';
+export {addressGroup, LoginLimits, MAX_ADDRESSES} from './limits/addresses.ts';
+export {editRefusal, editWork} from './limits/edits.ts';
+export {LimitError} from './limits/error.ts';
+export {JobSlots} from './limits/jobs.ts';
+export {BRICK_RECORD_BYTES, StoredBytes} from './limits/storage.ts';
+export {UserLimits, type OpenUse} from './limits/users.ts';
 export {parseJobRequest} from './http/jobs.ts';
 export {runJob} from './workers/handlers.ts';
 export {CancelledError, QueueFullError, WorkerPool} from './workers/pool.ts';

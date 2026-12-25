@@ -1,5 +1,6 @@
 // Service configuration. The service reads it from the environment; tests pass it explicitly.
 import {isIP} from 'node:net';
+import {DEFAULT_LIMITS, type Limits} from './limits/config.ts';
 
 /** How users sign in: the OpenID Connect issuer, this service's client there, and its own address. */
 export type SignInConfig = {
@@ -26,6 +27,8 @@ export type ServiceConfig = {
   proxyAddresses?: readonly string[];
   /** Unix socket on which an operator creates invitations. Without it nobody can be invited. */
   operatorSocket?: string;
+  /** The limits that differ from the defaults. */
+  limits?: Partial<Limits>;
 };
 
 export const DEFAULT_HOST = '127.0.0.1';
@@ -93,6 +96,7 @@ export function loadConfig(
   const signIn = readSignIn(env);
   const proxyAddresses = readProxyAddresses(env);
   const operatorSocket = readText(env, 'PGS_OPERATOR_SOCKET');
+  const limits = readLimits(env);
   return {
     host: env['PGS_HOST'] ?? DEFAULT_HOST,
     port: readInteger(env, 'PGS_PORT', DEFAULT_PORT, 0, 65535),
@@ -101,7 +105,23 @@ export function loadConfig(
     ...(signIn === undefined ? {} : {signIn}),
     ...(proxyAddresses === undefined ? {} : {proxyAddresses}),
     ...(operatorSocket === undefined ? {} : {operatorSocket}),
+    ...(Object.keys(limits).length === 0 ? {} : {limits}),
   };
+}
+
+/** The variable that sets a limit: `requestsPerSecond` is `PGS_LIMIT_REQUESTS_PER_SECOND`. */
+export function limitVariable(name: string): string {
+  return `PGS_LIMIT_${name.replace(/[A-Z]/g, letter => `_${letter}`).toUpperCase()}`;
+}
+
+function readLimits(env: Record<string, string | undefined>): Partial<Limits> {
+  const limits: Partial<Record<keyof Limits, number>> = {};
+  for (const name of Object.keys(DEFAULT_LIMITS) as (keyof Limits)[]) {
+    const variable = limitVariable(name);
+    if (readText(env, variable) === undefined) continue;
+    limits[name] = readInteger(env, variable, DEFAULT_LIMITS[name], 1, Number.MAX_SAFE_INTEGER);
+  }
+  return limits;
 }
 
 function readText(env: Record<string, string | undefined>, name: string): string | undefined {
