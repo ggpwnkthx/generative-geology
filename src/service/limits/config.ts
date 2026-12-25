@@ -13,12 +13,7 @@ export type Limits = {
   readonly queuedRequests: number;
   /** Edits of a user awaiting an answer. */
   readonly editsInFlight: number;
-  /**
-   * Products a user's edits may change, sustained and at once.
-   *
-   * Applying an edit happens on the thread that answers everybody, and takes about 5 µs for each
-   * product it may change: 0.2 ms for the smallest dig and 37 ms for the largest.
-   */
+  /** Bricks a user's edits may change, sustained and at once: see `DEFAULT_LIMITS`. */
   readonly editWorkPerSecond: number;
   readonly editWorkBurst: number;
   /** The largest edit, in bytes of its request body. */
@@ -44,10 +39,12 @@ export const DEFAULT_LIMITS: Limits = {
   // With the eight that run this holds the 130 jobs of a full circle (BUILD_PLAN.md, "Performance contract").
   queuedRequests: 128,
   editsInFlight: 8,
-  // Two digs a second at the full reach of 8 bricks, or forty at a reach of 2; at once, eight at the full reach.
-  editWorkPerSecond: 14_000,
-  editWorkBurst: 55_000,
-  // A fluid body of 256 bricks takes about 13 kB.
+  // Continuous digging is 10 digs a second with 8 in flight, each of at most 8 bricks: 80 a second and
+  // 64 at once. This is twice that, so that only something else than digging meets it. README.md
+  // has what an edit costs.
+  editWorkPerSecond: 160,
+  editWorkBurst: 128,
+  // A dig takes about 400 bytes.
   editBytes: 16 * 1024,
   worldCreations: 1,
   worlds: 5,

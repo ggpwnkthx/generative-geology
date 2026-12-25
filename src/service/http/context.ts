@@ -3,6 +3,7 @@ import {PROTOCOL_VERSION, HEADERS} from '@planet/protocol';
 import type {Authorize} from '../auth/authorize.ts';
 import type {SignIn} from '../auth/sign-in.ts';
 import type {ServiceConfig} from '../config.ts';
+import type {ProfileName} from '@planet/core';
 import type {World} from '../edits/state.ts';
 import type {WorldStore} from '../edits/world.ts';
 import type {EventHub} from '../events/hub.ts';
@@ -10,6 +11,7 @@ import type {LoginLimits} from '../limits/addresses.ts';
 import type {StoredBytes} from '../limits/storage.ts';
 import type {UserLimits} from '../limits/users.ts';
 import type {TombstoneStore} from '../persistence/tombstones.ts';
+import type {WorldFile} from '../persistence/world-file.ts';
 import type {ProductService} from '../products/service.ts';
 import type {WorkerPool} from '../workers/pool.ts';
 
@@ -21,6 +23,10 @@ export type ServiceContext = {
   readonly pool: WorkerPool;
   readonly worlds: WorldStore;
   readonly products: ProductService;
+  /** The profiles this service has planet data for. */
+  readonly planets: ReadonlySet<ProfileName>;
+  /** Where the worlds are kept between runs, or null. */
+  readonly worldFile: WorldFile | null;
   readonly hub: EventHub;
   readonly eventsKeepAliveMs: number;
   /** Null when sign-in is not configured, and every request is the development user's. */
@@ -71,6 +77,14 @@ export function signInRequired(): Response {
 
 export function forbidden(message: string): Response {
   return jsonError(message, 403);
+}
+
+/**
+ * 501: the service has no planet data for the world's profile, so there is nothing of it to look at or
+ * to dig in. It is not a 400, which would make the browser give an edit up.
+ */
+export function noPlanet(world: World): Response {
+  return jsonError(`this service has no planet data for the ${world.profile} profile`, 501, worldHeaders(world));
 }
 
 export function methodNotAllowed(allowed: string): Response {

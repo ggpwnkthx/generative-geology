@@ -37,6 +37,8 @@ export function handleHealth(context: ServiceContext, audience: HealthAudience):
     devSeed: DEV_SEED,
     workers: {size: context.pool.size, busy: context.pool.busy, queued: context.pool.queueDepth},
     cache: {entries: context.products.cache.size, bytes: context.products.cache.bytes},
+    refinements: context.products.refinements,
+    planets: [...context.planets],
     worlds: context.worlds.size,
     debug,
   });

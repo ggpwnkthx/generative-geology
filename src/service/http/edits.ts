@@ -3,8 +3,9 @@
 // BUILD_PLAN.md, "Service protocol": an edit is posted as {worldId, editId, predecessor, operation}
 // and returns the outcome, the new revision, the index changes and the rebuilt meshes and collision
 // data near the player. Other affected products are fetched normally.
+//
+// Until meshes are built on the service, the products a mesh is made of stand in for them.
 import {
-  encodeBase64,
   formatRevision,
   HEADERS,
   identityText,
@@ -16,14 +17,13 @@ import {
   type ProductIdentity,
   type RebuiltProduct,
 } from '@planet/protocol';
-import type {BrickId, Channel} from '@planet/core';
+import {brickCenter, type Channel, type DigOperation, type ProfileParameters} from '@planet/core';
 import type {User} from '../auth/authorize.ts';
-import {identityPosition} from '../edits/dependencies.ts';
 import type {SubmitResult, WorldState} from '../edits/state.ts';
 import {UnknownWorldError} from '../edits/world.ts';
 import {CancelledError, QueueFullError} from '../workers/pool.ts';
-import {editRefusal} from '../limits/edits.ts';
-import {badRequest, jsonError, notFound, worldHeaders, type ServiceContext} from './context.ts';
+import {editRefusal, editWork} from '../limits/edits.ts';
+import {badRequest, jsonError, noPlanet, notFound, worldHeaders, type ServiceContext} from './context.ts';
 import {fetchProduct} from './limits.ts';
 
 /** The channels a rebuilt product carries: what the client draws and collides with. */
@@ -37,25 +37,18 @@ const REBUILT_CHANNELS: Record<ProductIdentity['type'], readonly Channel[]> = {
 /**
  * How many products one edit response rebuilds.
  *
- * The radius is what decides which products are near; this bounds the response when an edit touches
- * a lot. Everything beyond it is fetched normally, which is what the protocol says happens to the
- * other affected products.
+ * The radius is what decides which products are near. The largest dig changes 2 × 2 × 2 bricks, which
+ * the products of 4 × 4 × 4 read, and opens at most a few patches of each level. All of those fit: with
+ * fewer the client would ask for the rest after every dig, and soon for more than it may. This only
+ * bounds what a cave full of water can add. The rest is fetched normally.
  */
-export const MAX_REBUILT_PRODUCTS = 32;
+export const MAX_REBUILT_PRODUCTS = 96;
 
-/** The squared distance, in bricks, from a product to the nearest brick the edit touched. */
-function distanceToEdit(identity: ProductIdentity, touched: readonly BrickId[]): number {
-  if (touched.length === 0) return Number.POSITIVE_INFINITY;
-  const position = identityPosition(identity);
-  let nearest = Number.POSITIVE_INFINITY;
-  for (const brick of touched) {
-    const di = position.i - brick.i;
-    const dj = position.j - brick.j;
-    const dk = position.k - brick.k;
-    const distance = di * di + dj * dj + dk * dk;
-    if (distance < nearest) nearest = distance;
-  }
-  return nearest;
+/** The distance from a dig to a product it changed. A patch it opened is where the dig is. */
+function distanceToDig(identity: ProductIdentity, {centre}: DigOperation, parameters: ProfileParameters): number {
+  if (identity.type !== 'brick') return 0;
+  const middle = brickCenter(identity.id, parameters);
+  return Math.hypot(middle.x - centre.x, middle.y - centre.y, middle.z - centre.z);
 }
 
 /** Ascending text order, for a stable tie-break between two products at the same distance. */
@@ -98,12 +91,13 @@ export async function handleEditPost(
   const parameters = state.world.descriptor.parameters;
   const refusal = editRefusal(edit.operation, parameters);
   if (refusal !== null) return badRequest(refusal);
+  if (!context.planets.has(state.world.profile)) return noPlanet(state.world);
 
   limits.egress(user.id);
   // An edit that was decided before gets the same answer again, and needs neither room nor work.
   const known = state.outcomes.has(edit.editId);
   if (!known) limits.storage(storedBytes.of(user.id), bodyBytes);
-  const release = limits.edit(user.id, known ? null : edit.operation);
+  const release = limits.edit(user.id, known ? 0 : editWork(edit.operation, parameters));
   try {
     return await decideEdit(edit, bodyBytes, state, context, user, signal);
   } finally {
@@ -125,43 +119,43 @@ async function decideEdit(
   try {
     result = await context.worlds.submit(edit);
     context.storedBytes.add(state, bodyBytes, result);
+    context.worldFile?.changed();
   } catch (error) {
-    // The world was deleted while the edit was held for its predecessor.
+    // The world was deleted while the edit waited or was being applied.
     if (error instanceof UnknownWorldError) return notFound();
+    // Nothing was decided, so the same edit may be sent again.
+    if (error instanceof QueueFullError) return jsonError(error.message, 503);
     throw error;
   }
 
   // The nearest products first, so the cap keeps what the player is looking at rather than
   // whatever happened to sort first.
-  const brickSize = parameters.brickVoxels * parameters.voxelMeters;
-  const radiusBricks = parameters.rebuiltProductsRadiusMeters / brickSize;
   const near = result.indexChanges
     .flatMap(change => (change.kind === 'product' ? [change] : []))
-    .map(change => ({change, distance: distanceToEdit(change.identity, result.touchedBricks)}))
-    .filter(entry => entry.distance <= radiusBricks * radiusBricks)
+    .map(change => ({change, distance: distanceToDig(change.identity, edit.operation, parameters)}))
+    .filter(entry => entry.distance <= parameters.rebuiltProductsRadiusMeters)
     .sort(
       (a, b) =>
         a.distance - b.distance || byText(identityText(a.change.identity), identityText(b.change.identity)),
     )
     .slice(0, MAX_REBUILT_PRODUCTS);
 
-  const rebuilt: RebuiltProduct[] = [];
-  const seen = new Set<string>();
-  for (const {change} of near) {
-    const ref = refOf(change.identity, REBUILT_CHANNELS[change.identity.type]);
-    try {
-      // From the edits as this one left them, not from the live state: others may have applied
-      // since, and what they changed belongs under newer keys.
-      // The edit is decided, so its products wait for a slot in front of the user's others.
-      const product = await fetchProduct(context, user, result.edited, ref, change.revision, signal, true);
-      if (seen.has(product.key)) continue;
-      seen.add(product.key);
-      rebuilt.push({key: product.key, contentHash: product.contentHash, bytes: encodeBase64(product.bytes)});
-    } catch (error) {
-      if (error instanceof CancelledError) return jsonError('the request was aborted', 499);
-      if (error instanceof QueueFullError) return jsonError(error.message, 503);
-      throw error;
-    }
+  let rebuilt: RebuiltProduct[];
+  try {
+    rebuilt = await Promise.all(
+      near.map(async ({change: {identity, revision}}) => {
+        // From the edits as this one left them, not from the live state: others may have applied
+        // since, and what they changed belongs under newer keys.
+        // The edit is decided, so its products wait for a slot in front of the user's others.
+        const ref = refOf(identity, REBUILT_CHANNELS[identity.type]);
+        const {key, contentHash, packed} = await fetchProduct(context, user, result.edited, ref, revision, signal, true);
+        return {key, contentHash, bytes: Buffer.from(packed).toString('base64')};
+      }),
+    );
+  } catch (error) {
+    if (error instanceof CancelledError) return jsonError('the request was aborted', 499);
+    if (error instanceof QueueFullError) return jsonError(error.message, 503);
+    throw error;
   }
 
   // Rebuilding took time, and the world may have been deleted in it.

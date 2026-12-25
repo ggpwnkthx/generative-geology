@@ -9,7 +9,7 @@
 import type {SubmitResult, WorldState} from '../edits/state.ts';
 import type {WorldStore} from '../edits/world.ts';
 
-/** What it takes to remember that one edit changed one brick. */
+/** What it takes to remember that one edit changed one brick, or opened one patch. */
 export const BRICK_RECORD_BYTES = 64;
 
 export class StoredBytes {
@@ -25,7 +25,7 @@ export class StoredBytes {
   of(userId: string): number {
     let total = 0;
     for (const {worldId, descriptor} of this.#worlds.ownedBy(userId)) {
-      total += descriptor.seed.length + (this.#edits.get(this.#worlds.state(worldId)) ?? 0);
+      total += descriptor.seed.length + this.count(this.#worlds.state(worldId));
     }
     return total;
   }
@@ -33,7 +33,18 @@ export class StoredBytes {
   /** Counts what an edit left in a world, given the size of its request. */
   add(state: WorldState, requestBytes: number, result: SubmitResult): void {
     if (result.duplicate || result.outcome.status === 'retry') return;
-    const bytes = requestBytes + result.touchedBricks.length * BRICK_RECORD_BYTES;
-    this.#edits.set(state, (this.#edits.get(state) ?? 0) + bytes);
+    const {applied} = result;
+    const records = applied === null ? 0 : applied.bricks.length + applied.fluidBricks.length + applied.patches.length;
+    this.#edits.set(state, this.count(state) + requestBytes + records * BRICK_RECORD_BYTES);
+  }
+
+  /** The bytes of one world's edits. */
+  count(state: WorldState): number {
+    return this.#edits.get(state) ?? 0;
+  }
+
+  /** Sets what a world that was saved had counted. */
+  restore(state: WorldState, bytes: number): void {
+    this.#edits.set(state, bytes);
   }
 }

@@ -60,7 +60,7 @@ export function editTransport(options: EditTransportOptions): EditTransport {
     }
     // This throws when a rebuilt product is damaged. The edit is then sent again like any other
     // without a readable answer, and the recorded outcome comes back without products.
-    client.applyEditResponse(parsed.value);
+    await client.applyEditResponse(parsed.value);
     return parsed.value;
   };
 }

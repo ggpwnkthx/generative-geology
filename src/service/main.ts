@@ -14,6 +14,9 @@ console.log(`service listening on ${service.url} with ${config.workers} workers`
 if (config.signIn !== undefined && config.operatorSocket === undefined) {
   console.log('PGS_OPERATOR_SOCKET is not set, so no invitation can be created and nobody new can sign in');
 }
+if (config.planetData === undefined) {
+  console.log('PGS_PLANET_DATA is not set, so there is no planet to generate anything of');
+}
 console.log(`  GET  ${service.url}/health`);
 console.log(`  POST ${service.url}/worlds`);
 console.log(`  GET  ${service.url}/products?key=…`);

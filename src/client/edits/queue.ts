@@ -17,7 +17,7 @@
 //
 // One tab sends for all tabs of a user and world. See tabs.ts.
 import {
-  EDIT_SCHEMA_VERSIONS,
+  EDIT_SCHEMA_VERSION,
   INITIAL_REVISION,
   newerRevision,
   parseEditRequest,
@@ -41,9 +41,6 @@ export const DEFAULT_EDIT_TIMEOUT_MS = 10_000;
 
 /** The wait after a first failure, and the longest one: each failure in a row doubles it. */
 export const DEFAULT_BACKOFF = {firstMs: 250, longestMs: 30_000};
-
-/** The schema this build writes its operations in. */
-const SCHEMA_VERSION = Math.max(...EDIT_SCHEMA_VERSIONS);
 
 /** Refusals of the edit itself. The service records none, but the same edit cannot do better. */
 const REFUSED = new Set([400, 413]);
@@ -201,7 +198,7 @@ export class EditQueue {
       worldId,
       editId,
       predecessor: {kind: 'revision', revision: INITIAL_REVISION},
-      schemaVersion: SCHEMA_VERSION,
+      schemaVersion: EDIT_SCHEMA_VERSION,
       operation,
     });
     if (!checked.ok) throw new Error(`not an edit: ${checked.error}`);
@@ -214,7 +211,7 @@ export class EditQueue {
         editId,
         position: (edits.at(-1)?.position ?? 0) + 1,
         predecessor: this.#predecessorAfter(edits, createdAt),
-        schemaVersion: SCHEMA_VERSION,
+        schemaVersion: EDIT_SCHEMA_VERSION,
         operation: checked.value.operation,
         createdAt,
       };

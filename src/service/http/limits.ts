@@ -65,7 +65,8 @@ export async function fetchProduct(
   const release = await limits.job(user.id, key, signal, urgent);
   const waitedMs = now() - askedAt;
   try {
-    const result = await products.fetch(state, ref, revision, signal);
+    // Urgent work was admitted with its request, so the pool does not turn it away either.
+    const result = await products.fetch(state, ref, revision, signal, urgent);
     return {...result, queueMs: result.queueMs + waitedMs};
   } finally {
     release();

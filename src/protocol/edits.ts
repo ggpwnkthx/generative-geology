@@ -6,11 +6,9 @@
 // instead of applying the edit twice, and an edit whose predecessor has not arrived gets a
 // retryable answer that is not recorded as an outcome.
 //
-// The operations here are the placeholder ones of sprint 03 — a dig that changes bricks and a
-// fluid level — because the real edit operations belong to the geology of sprints 17 to 20. What
-// is final is the envelope: the request and response shapes, the predecessor algebra and the
-// index changes.
-import type {BrickId} from '@planet/core';
+// The one operation is the core's own: a dig, as a sphere in planet-fixed metres. Fluid levels are
+// not something a client sends; the service works them out from the digs.
+import type {BrickId, DigOperation} from '@planet/core';
 import {decodeBase64} from './base64.ts';
 import {isSigned32, isUnsigned32} from './numbers.ts';
 import {parseProductIdentity, parseProductKey, type ProductIdentity} from './products.ts';
@@ -24,36 +22,8 @@ import {
   type ParseResult,
 } from './version.ts';
 
-/** A dig: the placeholder operation that changes bricks. */
-export type DigOperation = {
-  readonly kind: 'dig';
-  /** The brick the dig is centred on. */
-  readonly brick: BrickId;
-  /** How many bricks the operation reaches from its centre, along each axis. */
-  readonly reach: number;
-};
-
-/**
- * A change to the resting level of a fluid body.
- *
- * The body lists its bricks: BUILD_PLAN.md has a fluid body list its cavity networks and dug
- * bricks, and until the geology that derives them exists the edit names them. A later edit naming
- * the same body replaces the list, which is how a body is extended or how several become one.
- */
-export type FluidLevelOperation = {
-  readonly kind: 'fluid.level';
-  /** The fluid body, named by the id the edit that created it gave it. */
-  readonly body: string;
-  /** The new level in metres. */
-  readonly level: number;
-  /** The bricks the body covers. */
-  readonly bricks: readonly BrickId[];
-};
-
-/** How many bricks one fluid body may cover in this sprint's placeholder model. */
-export const MAX_FLUID_BODY_BRICKS = 256;
-
-export type EditOperation = DigOperation | FluidLevelOperation;
+/** Every operation an edit can carry. */
+export type EditOperation = DigOperation;
 
 /**
  * What the client believes the world's latest edit is.
@@ -97,7 +67,10 @@ export type RebuiltProduct = {
   readonly key: string;
   /** SHA-256 of the canonical bytes. */
   readonly contentHash: string;
-  /** The canonical bytes, base64. */
+  /**
+   * The canonical bytes, compressed with gzip, in base64. A dug brick is 320 kB and compresses to a
+   * few kB, and one dig returns dozens of them.
+   */
   readonly bytes: string;
 };
 
@@ -121,38 +94,25 @@ export function parseBrickId(value: unknown): BrickId | null {
   return {level, i, j, k};
 }
 
-function parseOperation(value: unknown): ParseResult<EditOperation> {
+/** A number JSON can carry back unchanged: finite, and not -0, which would be printed as 0. */
+function isPlainNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0);
+}
+
+/**
+ * Parses an operation. It checks the shape; whether the dig is allowed is `digBricks`'s to say.
+ */
+export function parseOperation(value: unknown): ParseResult<EditOperation> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return refused('operation must be an object');
-  const operation = value as Record<string, unknown>;
-  if (operation['kind'] === 'dig') {
-    const brick = parseBrickId(operation['brick']);
-    if (brick === null) return refused('a dig needs a brick with integer level, i, j and k');
-    if (!isUnsigned32(operation['reach'])) return refused('a dig needs a reach that is a non-negative integer');
-    return parsed({kind: 'dig', brick, reach: operation['reach']});
+  const {kind, centre, radiusMeters} = value as Record<string, unknown>;
+  if (kind !== 'dig') return refused(`unknown operation kind ${JSON.stringify(kind)}`);
+  if (typeof centre !== 'object' || centre === null || Array.isArray(centre)) return refused('a dig needs a centre {x, y, z}');
+  const {x, y, z} = centre as Record<string, unknown>;
+  if (!isPlainNumber(x) || !isPlainNumber(y) || !isPlainNumber(z)) {
+    return refused('the centre of a dig is x, y and z in metres, each finite and none of them -0');
   }
-  if (operation['kind'] === 'fluid.level') {
-    if (!isId(operation['body'])) return refused('a fluid level needs a fluid body id');
-    const level = operation['level'];
-    if (typeof level !== 'number' || !Number.isFinite(level)) return refused('a fluid level must be a finite number');
-    if (Object.is(level, -0)) return refused('a fluid level may not be negative zero');
-    const listed = operation['bricks'];
-    if (!Array.isArray(listed) || listed.length === 0) return refused('a fluid body must cover at least one brick');
-    if (listed.length > MAX_FLUID_BODY_BRICKS) {
-      return refused(`a fluid body may cover at most ${MAX_FLUID_BODY_BRICKS} bricks`);
-    }
-    const bricks: BrickId[] = [];
-    const seen = new Set<string>();
-    for (const entry of listed) {
-      const brick = parseBrickId(entry);
-      if (brick === null) return refused('a fluid body lists bricks with integer level, i, j and k');
-      const key = `${brick.level}.${brick.i}.${brick.j}.${brick.k}`;
-      if (seen.has(key)) return refused('a fluid body may not list the same brick twice');
-      seen.add(key);
-      bricks.push(brick);
-    }
-    return parsed({kind: 'fluid.level', body: operation['body'], level, bricks});
-  }
-  return refused(`unknown operation kind ${JSON.stringify(operation['kind'])}`);
+  if (!isPlainNumber(radiusMeters) || radiusMeters <= 0) return refused('a dig needs a radius in metres above 0');
+  return parsed({kind, centre: {x, y, z}, radiusMeters});
 }
 
 function parsePredecessor(value: unknown): ParseResult<EditPredecessor> {
@@ -249,7 +209,7 @@ function parseRebuiltProduct(value: unknown): ParseResult<RebuiltProduct> {
   }
   const bytes = product['bytes'];
   if (typeof bytes !== 'string' || decodeBase64(bytes) === null) {
-    return refused('a rebuilt product needs canonical base64 bytes');
+    return refused('a rebuilt product needs its bytes in canonical base64');
   }
   return parsed({key: keyText, contentHash: hash, bytes});
 }

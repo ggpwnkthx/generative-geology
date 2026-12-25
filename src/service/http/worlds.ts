@@ -44,6 +44,7 @@ export async function handleCreateWorld(request: Request, context: ServiceContex
     if (error instanceof InvalidSeedError) return badRequest(error.message);
     throw error;
   }
+  context.worldFile?.changed();
   const head = context.worlds.head(world.worldId);
   return Response.json(describe(world, head.revision, head.latestEditId), {
     status: 201,
@@ -65,6 +66,8 @@ export function handleGetWorld(worldId: string, context: ServiceContext, user: U
 /** `DELETE /worlds/:worldId` — the owner deletes the world, for good. */
 export function handleDeleteWorld(worldId: string, context: ServiceContext, user: User): Response {
   if (!deleteWorld(user, worldId, context)) return notFound();
+  // Before the answer, so that no crash after it brings the world back.
+  context.worldFile?.save();
   return new Response(null, {status: 204, headers: NO_STORE});
 }
 
