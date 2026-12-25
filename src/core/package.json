@@ -11,6 +11,7 @@
     "./random": "./random/index.ts",
     "./selftest": "./selftest.ts",
     "./encoding": "./encoding/index.ts",
+    "./partition": "./partition/index.ts",
     "./parameters": "./parameters.ts"
   }
 }

@@ -23,7 +23,7 @@ Rules, enforced rather than agreed:
 ## Layout
 
 Directories appear as their first sprint lands. The planned layout is in BUILD_PLAN.md,
-"Suggested project layout": `encoding/` (03, landed), `partition/` (04), `tectonics/` (13),
+"Suggested project layout": `encoding/` (03, landed), `partition/` (04, landed), `tectonics/` (13),
 `drainage/` (14), `geology/` (15), `deposits/` (18), `terrain/{surface,volume,edits,meshing}/`
 (17, 20, 21).
 
@@ -35,6 +35,7 @@ Directories appear as their first sprint lands. The planned layout is in BUILD_P
 | `math/` | The deterministic math kernel: `sin`, `cos`, `tan`, `atan`, `atan2`, `exp`, `log`, `pow`, `cbrt`, `length`, `length3`, the fixed-order reductions and the total-order sort. [README](math/README.md) states the accuracy of each one |
 | `random/` | Indexed randomness — a pure function of (seed, generatorVersion, feature kind, owner ID, index) — over a pure 128-bit hash |
 | `encoding/` | The canonical byte encoding — fixed field order, little-endian, no NaN and no negative zero — the product codecs over it, and SHA-256 as the content hash. `utf8.ts` is the strict text codec the encoder and the seed module share |
+| `partition/` | The equal-area QSC projection, the six face quadtrees with one owner per direction, packed surface and brick IDs, neighbours across face edges, the 16 m brick lattice, and normals, slopes and flow directions from 3D positions. The rules are in [docs/contracts/partition.md](../../docs/contracts/partition.md) |
 | `parameters.ts` | The two named parameter sets, `release` and `dev`, the planet descriptor that carries one of them, and `planetId` |
 | `selftest.ts` | The startup self-test: the short vector set hashed against a golden hash, plus a byte-order probe |
 | `index.ts` | The package entry point |
