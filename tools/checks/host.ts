@@ -18,8 +18,8 @@ const GATES: Readonly<Record<string, readonly string[]>> = {
   build: ['run', 'build'],
 };
 
-/** The slowest files, which start a service per test. Each gets a process of its own. */
-const SLOW_TESTS = ['tests/service/edits.test.ts', 'tests/service/events.test.ts'];
+/** The slowest files: two start a service per test, two generate much of the slice. Each gets a process of its own. */
+const SLOW_TESTS = ['tests/service/edits.test.ts', 'tests/service/events.test.ts', 'tests/terrain/digging.test.ts', 'tests/determinism/surface-order.test.ts'];
 
 const GATE_TIMEOUT_MS = 180_000;
 

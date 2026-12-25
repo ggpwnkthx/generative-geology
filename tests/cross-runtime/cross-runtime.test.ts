@@ -3,18 +3,24 @@
 // fails locally when the two engines on this machine disagree.
 import {describe, expect, test} from 'bun:test';
 import {SELFTEST_HASH} from '@planet/core';
-import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {harnessReport, type Report} from './harness.ts';
 import {ROW_NAMES} from './rows.ts';
 
 const HARNESS = resolve(import.meta.dir, 'harness.ts');
 
-function run(command: string, args: string[]): {report?: Report; error?: Error} {
-  const result = spawnSync(command, args, {encoding: 'utf8'});
-  if (result.error) return {error: result.error as Error};
-  if (result.status !== 0) throw new Error(`${command} exited with ${String(result.status)}: ${result.stderr}`);
-  return {report: JSON.parse(result.stdout) as Report};
+/** Runs the harness in an engine, or returns null when the engine is not on PATH. */
+async function run(command: string): Promise<Report | null> {
+  const path = Bun.which(command);
+  if (path === null) return null;
+  const child = Bun.spawn([path, HARNESS], {stdout: 'pipe', stderr: 'pipe'});
+  const [output, errors, status] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  if (status !== 0) throw new Error(`${command} exited with ${status}: ${errors}`);
+  return JSON.parse(output) as Report;
 }
 
 describe('cross-runtime harness', () => {
@@ -31,18 +37,15 @@ describe('cross-runtime harness', () => {
     expect(harnessReport().rows['selftest']).toBe(SELFTEST_HASH);
   });
 
-  test('Bun and Node agree', () => {
-    const bun = run(process.execPath, [HARNESS]);
-    expect(bun.report?.rt).toStartWith('bun ');
-
-    const node = run('node', [HARNESS]);
-    if (node.error !== undefined) {
+  // Each engine generates products of the slice, which takes seconds on a busy machine.
+  test('Bun and Node agree', async () => {
+    const [bun, node] = await Promise.all([run(process.execPath), run('node')]);
+    expect(bun?.rt).toStartWith('bun ');
+    if (node === null) {
       console.warn('node is not on PATH; only the Bun leg ran. CI runs both on both architectures.');
       return;
     }
-    expect(node.report?.rt).toStartWith('node ');
-    for (const row of ROW_NAMES) {
-      expect(node.report?.rows[row]).toBe(bun.report?.rows[row]);
-    }
-  });
+    expect(node.rt).toStartWith('node ');
+    for (const row of ROW_NAMES) expect(node.rows[row]).toBe(bun!.rows[row]!);
+  }, 60_000);
 });
