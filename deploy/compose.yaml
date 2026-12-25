@@ -1,0 +1,146 @@
+# The whole stack on one machine: proxy, service, two Dex instances and Dex's database.
+#
+# IT HAS NOT BEEN RUN. No container runtime was available where it was written: `docker compose
+# config` accepts it, and tools/deploy/check.ts checks what it exposes. The configurations it mounts
+# have been run without containers, see deploy/README.md. The first person to start it is testing it.
+#
+#   cd deploy && docker compose up -d
+#
+# Values come from deploy/.env, which is not committed; .env.example lists them. Each container is
+# given only the values it needs. Images are pinned by digest: a tag can be moved.
+
+name: planet
+
+x-dex: &dex
+  image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+  command: ["dex", "serve", "/etc/dex/config.yaml"]
+  environment:
+    DEX_DB_PASSWORD: ${DEX_DB_PASSWORD:?}
+    PGS_OIDC_CLIENT_SECRET: ${PGS_OIDC_CLIENT_SECRET:?}
+    GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?}
+    GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?}
+    DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?}
+    DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?}
+  volumes:
+    - ./dex/config.yaml:/etc/dex/config.yaml:ro
+    - ./dex/tls/db-ca.pem:/etc/dex/db-ca.pem:ro
+  networks: [identity, database]
+  depends_on:
+    dex-db:
+      condition: service_healthy
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  proxy:
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    environment:
+      PLANET_PLAY_HOST: ${PLANET_PLAY_HOST:?}
+      PLANET_AUTH_HOST: ${PLANET_AUTH_HOST:?}
+    # The only published ports of the stack. HTTP/3 needs 443 over UDP; 80 redirects to HTTPS.
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+      - "443:443/udp"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../dist/viewer:/srv/viewer:ro
+      # Certificates and the key of the certificate account. Losing it means asking for new ones,
+      # and certificate authorities limit how often that works.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge: {}
+      identity: {}
+      app:
+        ipv4_address: 172.30.8.2
+        # The service reads Dex's discovery document at the issuer's public address. It has no way
+        # out, so inside this network that name leads to the proxy.
+        aliases: ["${PLANET_AUTH_HOST:?}"]
+    depends_on: [service, dex-1, dex-2]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # Accounts, invitations, sessions and worlds are in its memory until sprint 21: a restart loses
+  # them all. It has no health check, because it answers the proxy's address and no other.
+  service:
+    image: oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8
+    command: ["bun", "/app/main.js"]
+    user: "1000:1000"
+    environment:
+      PGS_HOST: 0.0.0.0
+      PGS_PORT: "8787"
+      PGS_PROXY_ADDRESSES: 172.30.8.2
+      PGS_PUBLIC_ORIGIN: https://${PLANET_PLAY_HOST:?}
+      PGS_OIDC_ISSUER: https://${PLANET_AUTH_HOST:?}
+      PGS_OIDC_CLIENT_ID: planet-service
+      PGS_OIDC_CLIENT_SECRET: ${PGS_OIDC_CLIENT_SECRET:?}
+      PGS_OPERATOR_SOCKET: /run/planet/operator.sock
+    volumes:
+      - ../dist/service:/app:ro
+    tmpfs:
+      - /run/planet:uid=1000,gid=1000,mode=0700
+      - /tmp
+    networks:
+      app:
+        # Fixed as well, or it could be handed the proxy's address, because it starts first.
+        ipv4_address: 172.30.8.3
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  dex-1: *dex
+  dex-2: *dex
+
+  # It holds Dex's signing keys. deploy/README.md says how to make the two files in dex/tls.
+  dex-db:
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/db.pem
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/db.key
+    environment:
+      POSTGRES_DB: dex
+      POSTGRES_USER: dex
+      POSTGRES_PASSWORD: ${DEX_DB_PASSWORD:?}
+    volumes:
+      - dex-data:/var/lib/postgresql
+      - ./dex/tls/db.pem:/etc/postgresql/tls/db.pem:ro
+      - ./dex/tls/db.key:/etc/postgresql/tls/db.key:ro
+    networks:
+      database:
+        aliases: [dex-db.internal]
+    healthcheck:
+      # Over TCP: while the image sets the database up, it answers on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dex", "-d", "dex"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+networks:
+  edge: {}
+  # Not internal: Dex has to reach GitHub and Discord. Nothing in it is published.
+  identity: {}
+  # Internal networks have no way in or out other than through a container that is also elsewhere.
+  app:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.8.0/29
+  database:
+    internal: true
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+  dex-data: {}
