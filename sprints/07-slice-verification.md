@@ -1,6 +1,6 @@
 # Sprint 07 — Slice verification (milestone 3a exit)
 
-**Milestone:** 3a · **Depends on:** 06 · **Unblocks:** 09, 10 · **Status:** not started
+**Milestone:** 3a · **Depends on:** 06 · **Unblocks:** 09, 10 · **Status:** in progress
 
 ## Goal
 
@@ -24,6 +24,71 @@ Every milestone 3a exit item is a named, repeatable test on the slice, and the n
 ## Acceptance
 
 All milestone 3a exit items pass: cross-runtime hashes; cache-independent patch hashes; unchanged reloaded tunnel; edit key locality; order-independent domain joins; no seams at shoreline, seaward edge or tier cut-off; identical hashes from two instances on different architectures with no shared data; fault at its present-day position; matching vein halves; one deposit code for cave and cavity; one fluid level after the join; numbers confirmed or revised *(BUILD_PLAN 3a)*.
+
+## Completion record
+
+**In progress, not closed.** Two of the twelve acceptance items need a CI run that does not exist yet: the
+cross-runtime hashes, and the identical hashes from an x64 and an ARM64 instance. The other ten are shown.
+The slice tests are `5fa362d` to `1cb93e5`, the tier cut-offs and the measurements `9d810b2` and
+`a479c64`, and the freeze-readiness review comes with this record.
+
+**No CI run covers this work yet, so nothing in it has run on ARM64, in Firefox, in WebKit or in
+Safari.** The latest run is [51693952255](https://github.com/ggpwnkthx/generative-geology/actions/runs/51693952255)
+at `64f5f09`, from before sprint 06. The evidence below is from one x64 Linux machine on 2026-12-25: Bun
+1.5.0 with typecheck, lint, the numbers check, the build and all 1,104 tests in 79 files, and Node 24.24.0 for
+the second engine. The page checks were not run for this record.
+
+### What is missing
+
+| Item | What has to run | It passes when |
+|---|---|---|
+| Cross-runtime hashes | The CI jobs `cross-runtime` (Bun and Node, x64 and ARM64) and `cross-runtime-browsers` (Chromium, Firefox, WebKit). Safari, which `docs/numbers.md` counts among the tested runtimes, runs only on the weekly schedule or by `workflow_dispatch` | `cross-runtime (compare)` passes with the five `slice-` rows from every leg, Safari's included |
+| Identical hashes from two instances on different architectures | The CI job `two-instances` on both runners | `two instances (compare)` passes |
+
+A push to `main`, a pull request or a manual run starts them. A manual run covers Safari too. When both have passed,
+the status here and in the index changes to complete, with the run's number.
+
+### Deliverables
+
+| Artifact | Evidence |
+|---|---|
+| Cross-runtime product hashes | `tests/cross-runtime/slice-hashes.test.ts`: Bun and Node on x64 agree on each product. It also shows that the comparison in CI fails when one leg differs in any slice row. **The other legs have not run** |
+| Two-instance test | `tests/service/two-instances.test.ts`: two service processes with nothing in common agree on over 100 products, each made by itself. **Both on x64** |
+| Cache-independence test | `tests/determinism/cache-independence.test.ts`: empty caches, refined surroundings, shuffled order, a store that forgets, and a service with 1, 2 and 5 workers |
+| Domain join test | `tests/drainage/domain-join.test.ts` |
+| Seam tests | `tests/drainage/seams.test.ts`; each measure is shown to find a seam that is put there |
+| Edit locality test | `tests/service/edit-keys.test.ts` |
+| Tier cut-off derivation | `tests/terrain/tier-cutoffs.test.ts`, `src/core/terrain/cut-offs.ts`. The levels are fields of the profile, not a table in `tiers.ts`. The derivation gives 6 and 8 for `dev`, as they were |
+| Geology tests | `tests/geology/slice.test.ts` |
+| Numbers update | `docs/numbers.md`, measured by `tests/measure/slice.ts` into `docs/measurements/sprint-07-slice-x64.json` |
+| Freeze-readiness review | `docs/reviews/freeze-readiness-3a.md` |
+
+### Acceptance
+
+| Item | Evidence |
+|---|---|
+| Cross-runtime hashes | **Not shown.** Bun and Node agree on x64: `tests/cross-runtime/slice-hashes.test.ts` |
+| Cache-independent patch hashes | `tests/determinism/cache-independence.test.ts` |
+| Unchanged reloaded tunnel | `tests/persistence/restart.test.ts` |
+| Edit key locality | `tests/service/edit-keys.test.ts` compares the keys that changed with the products that changed, for a shaft that lets water in, a tunnel's portal and an opening in the seabed |
+| Order-independent domain joins | `tests/drainage/domain-join.test.ts` refines both domains and their sub-basins in three orders, and finds no ridge above 2 m along the joins |
+| No seams at shoreline, seaward edge or tier cut-off | `tests/drainage/seams.test.ts`, for both cut-offs |
+| Identical hashes from two instances on different architectures with no shared data | **Not shown.** Two instances on x64 agree: `tests/service/two-instances.test.ts` |
+| Fault at its present-day position | `tests/geology/slice.test.ts` |
+| Matching vein halves | `tests/geology/slice.test.ts` |
+| One deposit code for cave and cavity | `tests/geology/slice.test.ts` exchanges their histories, and their contents change places |
+| One fluid level after the join | `tests/geology/slice.test.ts` |
+| Numbers confirmed or revised | All eight rows have a measured value, a reason and a source in `docs/numbers.md`. Two are confirmed in part: the drainage domain for the size of its job only, and the cut-offs for `dev` only, as this sprint has it |
+
+### Carried forward
+
+- **The CI run**, as above.
+- **The contracts are not ready to freeze.** The review lists seven decisions to take before sprint 10.
+- **Seven faults, found by the review and while correcting it**, none of them reached by the slice. Five are corrected. Two
+  are sprint 19's: a cavity cut in two by a younger fault still counts as one space, and hardened minerals do not move with one.
+- **A `release` domain has not been made.** Its size and cut-offs are sprint 14's.
+- **Frame time and refinement are estimates**, on x64 and without a real graphics card. Streaming misses its 4 ms and
+  digging the 50 ms on the main thread already. Sprints 11, 12 and 17.
 
 ## Numbers
 

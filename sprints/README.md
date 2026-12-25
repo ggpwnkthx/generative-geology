@@ -25,10 +25,10 @@ Every sprint keeps the cross-cutting rules below. Nothing in a sprint file overr
 | 01 | [Tooling, workspaces and skeletons](01-tooling-and-skeletons.md) | 1 | — | Repo builds, tests and lints on x64 and ARM64; reference hardware recorded | complete, 2026-12-23 |
 | 02 | [Deterministic math kernel and hash harness](02-deterministic-math-kernel.md) | 1 | 01 | Kernel hashes match on every tested runtime; TypeScript-vs-WebAssembly decided | complete, 2026-12-24 |
 | 03 | [Protocol, canonical encoding, instrumentation](03-protocol-encoding-instrumentation.md) | 1 | 01, 02 | A product can be requested, hashed, drawn and timed end to end | complete, 2026-12-24 |
-| 04 | [Partition, IDs and coordinate contract](04-partition-and-ids.md) | 2 | 02 | QSC, quadtrees, brick lattice and stable IDs pass their tests | not started |
+| 04 | [Partition, IDs and coordinate contract](04-partition-and-ids.md) | 2 | 02 | QSC, quadtrees, brick lattice and stable IDs pass their tests | complete, 2026-12-25 |
 | 05 | [Global simulation timing spike](05-global-simulation-timing-spike.md) | 2 | 02, 04 | Sample count and history length decided from measurements | not started |
-| 06 | [Slice fixture and local generation path](06-slice-fixture-and-local-generation.md) | 3a | 03, 04 | The hand-written slice generates, draws, saves and reloads locally | not started |
-| 07 | [Slice verification (3a exit)](07-slice-verification.md) | 3a | 06 | Every 3a exit item passes; 3a numbers confirmed | not started |
+| 06 | [Slice fixture and local generation path](06-slice-fixture-and-local-generation.md) | 3a | 03, 04 | The hand-written slice generates, draws, saves and reloads locally | complete, 2026-12-25 |
+| 07 | [Slice verification (3a exit)](07-slice-verification.md) | 3a | 06 | Every 3a exit item passes; 3a numbers confirmed | in progress |
 | 08 | [Hosted service, transport and identity](08-hosted-service-and-identity.md) | 3b | 03 | Proxy with HTTP/3, Dex sign-in, invitations, caps, authorization | not started |
 | 09 | [Hosted slice verification (3b exit)](09-hosted-slice-verification.md) | 3b | 07, 08 | Every 3b exit item passes; applicable security checklist green | not started |
 | 10 | [Contract freeze and practice bundle](10-contract-freeze.md) | freeze | 07, 09 | Contracts frozen with conformance tests; practice bundle loads and matches golden hashes | not started |
@@ -98,7 +98,7 @@ Sprints 01–10 are wave 1. Their cost is bounded and their gates are the ones t
 | Planet radius | 6,371 km | — | 07 |
 | History | 250 million years in 125 steps of 2 million years | 05 | 14 |
 | Cave-level substeps | Up to 4 pauses within each 2-million-year step | — | 19 |
-| Global samples | 500,000 (~32 km spacing), or 250,000 (~45 km) if world creation is too slow; `dev` profile at 60,000 | 05 | 14 |
+| Global samples | 500,000 (~32 km spacing); 250,000 (~45 km) only if the ARM64 timing or the real simulation misses the world-creation limit; `dev` profile at 60,000 | 05 | 14 |
 | Drainage domain | ~32 global samples (~32,000 km²), refined at ~1.1 km: ~27,000 samples | — | 07 |
 | Sub-basin | ~1,000 km², refined at ~140 m: ~52,000 samples | — | 07 |
 | Coastal domains | Seabed out to ~200 m depth, at least 1 and at most 2 global samples beyond the shore | 07 | 14 |

@@ -8,6 +8,8 @@ import type {BrickId, PatchId, Product} from '@planet/core';
 import {
   compareRevisions,
   decodeBase64,
+  EDIT_SCHEMA_VERSION,
+  EDIT_SCHEMAS,
   encodeBase64,
   formatBrickBox,
   formatEventMessage,
@@ -22,11 +24,14 @@ import {
   newerRevision,
   parseBrickBox,
   parseBrickId,
+  parseCavitiesResponse,
   parseCreateWorldRequest,
+  parseEditIdentity,
   parseEditRequest,
   parseEditResponse,
   parseEventMessage,
   parseIdentityText,
+  parseOperation,
   parseProductIdentity,
   parseProductKey,
   parseRefText,
@@ -48,7 +53,9 @@ import {
   type EventMessage,
   type ProductRef,
   type WorldResponse,
+  unknownEditVersion,
 } from '@planet/protocol';
+import {MADE_UP_VERSION, readMadeUp, toMadeUp} from '../fixtures/edit-schema.ts';
 
 const PLANET = 'a'.repeat(64);
 const PATCH: ProductRef = {type: 'patch', id: {face: 2, level: 3, x: 4, y: 5}, channels: ['height', 'material']};
@@ -69,6 +76,7 @@ describe('product references', () => {
       'patch:0.0.0.0:height',
       'brick:0.-3.4.-5:material+density',
       'brick:0.2147483647.-2147483648.0:density',
+      'features:2.3.4.5:features',
     ];
     for (const text of accepted) {
       const ref = parseRefText(text);
@@ -87,6 +95,9 @@ describe('product references', () => {
       'brick:0.2147483648.0.0:material', // outside the field range
       'patch:-1.3.4.5:height', // an unsigned field with a sign
       'patch:2.3.4.5:height+unknown',
+      'features:2.3.4.5:height', // a feature set has one channel of its own
+      'patch:2.3.4.5:features',
+      'features:2.-3.4.5:features',
       'quux:2.3.4.5:height',
       'patch:2.3.4.5',
       '',
@@ -103,6 +114,12 @@ describe('product references', () => {
       channels: ['material', 'height'],
       quads: 1,
       height: Float64Array.of(1, 2, 3, 4),
+      coarserEdges: {
+        e: Float64Array.of(2, 4),
+        n: Float64Array.of(3, 4),
+        w: Float64Array.of(1, 3),
+        s: Float64Array.of(1, 2),
+      },
       material: Uint8Array.of(1, 2, 3, 4),
     };
     expect(refText(productRef(product))).toBe('patch:0.1.0.1:height+material');
@@ -141,6 +158,19 @@ describe('product references', () => {
     // A client builds the key it needs from the identity and its own channel list.
     expect(refText(refOf(identityOf(PATCH), ['material', 'height']))).toBe('patch:2.3.4.5:height+material');
     expect(() => refOf(identityOf(PATCH), ['density'])).toThrow(/not a valid subset/);
+  });
+
+  test('a feature set is named like the patch over it, and is another product', () => {
+    const ref = parseRefText('features:2.3.4.5:features')!;
+    expect(ref).toEqual({type: 'features', id: PATCH.id, channels: ['features']});
+    expect(identityText(identityOf(ref))).toBe('features:2.3.4.5');
+    expect(parseIdentityText('features:2.3.4.5')).toEqual({type: 'features', id: PATCH.id});
+    expect(parseProductIdentity({type: 'features', id: PATCH.id})).toEqual({type: 'features', id: PATCH.id});
+    expect(parseProductIdentity({type: 'features', id: {level: 0, i: 1, j: 2, k: 3}})).toBeNull();
+    expect(sameIdentity(identityOf(ref), identityOf(PATCH))).toBe(false);
+    const key = formatProductKey(planetKey(PLANET, ref));
+    expect(parseProductKey(key)).toEqual({scope: 'planet', planetId: PLANET, ref});
+    expect(productRef({type: 'features', id: PATCH.id, channels: ['features'], features: []})).toEqual(ref);
   });
 
   test('two references are the same when they name the same product', () => {
@@ -272,24 +302,14 @@ describe('edit requests', () => {
     worldId: 'world-1',
     editId: 'edit-1',
     predecessor: {kind: 'revision', revision: INITIAL_REVISION},
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 1, j: -2, k: 3}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation: {kind: 'dig', centre: {x: 6_371_000.25, y: -2, z: 0}, radiusMeters: 2.5},
   };
 
-  test('parse the two placeholder operations', () => {
+  test('parse a dig, in metres', () => {
     expect(parseEditRequest(dig)).toEqual({ok: true, value: dig});
-    const fluid: EditRequest = {
-      ...dig,
-      editId: 'edit-2',
-      predecessor: {kind: 'edit', editId: 'edit-1'},
-      operation: {
-        kind: 'fluid.level',
-        body: 'body-1',
-        level: -12.5,
-        bricks: [{level: 0, i: 1, j: -2, k: 3}],
-      },
-    };
-    expect(parseEditRequest(fluid)).toEqual({ok: true, value: fluid});
+    // What the sender added is not passed on.
+    expect(parseOperation({...dig.operation, note: 'x'})).toEqual({ok: true, value: dig.operation});
   });
 
   test('refuse an unknown protocol version and an unknown schema version', () => {
@@ -297,11 +317,47 @@ describe('edit requests', () => {
     expect(otherProtocol.ok).toBe(false);
     expect(otherProtocol.ok === false && otherProtocol.error).toMatch(/unsupported protocol version/);
 
-    for (const schemaVersion of [0, 2, '1', null, undefined]) {
+    // Version 1 was the placeholder's, whose worlds are gone.
+    for (const schemaVersion of [0, 1, 3, '2', null, undefined]) {
       const result = parseEditRequest({...dig, schemaVersion});
       expect(result.ok).toBe(false);
       expect(result.ok === false && result.error).toMatch(/unsupported edit schema version/);
     }
+  });
+
+  test('are named by two ids that are read whatever the version and the rest', () => {
+    const named = {ok: true, value: {worldId: 'world-1', editId: 'edit-1'}} as const;
+    expect(parseEditIdentity({...dig, protocolVersion: '2', schemaVersion: 9, operation: {kind: 'fill'}})).toEqual(named);
+    expect(parseEditIdentity({worldId: 'world-1', editId: 'edit-1'})).toEqual(named);
+    for (const body of [null, [], 'edit-1', {...dig, worldId: 'has a space'}, {...dig, editId: 7}]) {
+      expect(parseEditIdentity(body).ok, JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  test('of an unknown version are told apart from those that have none', () => {
+    expect(unknownEditVersion(dig)).toBeNull();
+    expect(unknownEditVersion({...dig, protocolVersion: '2'})).toMatch(/unsupported protocol version/);
+    // A message of another protocol need not have a schema version where this one does.
+    expect(unknownEditVersion({...dig, protocolVersion: '2', schemaVersion: undefined})).toMatch(/unsupported protocol version/);
+    for (const schemaVersion of [1, 3]) expect(unknownEditVersion({...dig, schemaVersion})).toMatch(/unsupported edit schema version/);
+    for (const wrong of [{protocolVersion: undefined}, {protocolVersion: 1}, {schemaVersion: null}, {schemaVersion: '2'}, {schemaVersion: 0}, {schemaVersion: 2.5}]) {
+      const body = {...dig, ...wrong};
+      expect(unknownEditVersion(body), JSON.stringify(wrong)).toBeNull();
+      expect(parseEditRequest(body).ok, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  test('of every accepted version come out with today’s operation, and keep their own version', () => {
+    expect([...EDIT_SCHEMAS.keys()]).toContain(EDIT_SCHEMA_VERSION);
+    const schemas = new Map([...EDIT_SCHEMAS, [MADE_UP_VERSION, readMadeUp]]);
+    const old = {...dig, schemaVersion: MADE_UP_VERSION, operation: toMadeUp(dig.operation)};
+    expect(unknownEditVersion(old, schemas)).toBeNull();
+    expect(parseEditRequest(old, schemas)).toEqual({ok: true, value: {...dig, schemaVersion: MADE_UP_VERSION}});
+    // Each version is read by its own reader only.
+    expect(parseEditRequest({...old, operation: dig.operation}, schemas).ok).toBe(false);
+    expect(parseEditRequest({...dig, operation: old.operation}, schemas).ok).toBe(false);
+    // Without the entry it is a version like any other that this build does not know.
+    expect(unknownEditVersion(old)).toMatch(/unsupported edit schema version/);
   });
 
   test('refuse malformed identifiers, predecessors and operations', () => {
@@ -312,33 +368,19 @@ describe('edit requests', () => {
       ['predecessor', {...dig, predecessor: {kind: 'revision', revision: {epoch: -1, sequence: 0}}}],
       ['predecessor', {...dig, predecessor: {kind: 'now'}}],
       ['predecessor', {...dig, predecessor: 'edit-1'}],
-      ['operation', {...dig, operation: {kind: 'dig', brick: {level: 0, i: 1.5, j: 0, k: 0}, reach: 1}}],
-      ['operation', {...dig, operation: {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}, reach: -1}}],
-      ['operation', {...dig, operation: {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body-1', level: Number.NaN, bricks: []}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body-1', level: -0, bricks: []}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body 1', level: 1, bricks: []}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body-1', level: 1}}],
-      ['operation', {...dig, operation: {kind: 'fluid.level', body: 'body-1', level: 1, bricks: []}}],
-      [
-        'operation',
-        {
-          ...dig,
-          operation: {
-            kind: 'fluid.level',
-            body: 'body-1',
-            level: 1,
-            bricks: [{level: 0, i: 1, j: 2, k: 3}, {level: 0, i: 1, j: 2, k: 3}],
-          },
-        },
-      ],
-      [
-        'operation',
-        {
-          ...dig,
-          operation: {kind: 'fluid.level', body: 'body-1', level: 1, bricks: [{level: 0, i: 1, j: 2}]},
-        },
-      ],
+      ...[
+        {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}, reach: 1},
+        {kind: 'dig', centre: {x: 1, y: 2, z: 3}},
+        {kind: 'dig', centre: {x: 1, y: 2}, radiusMeters: 2},
+        {kind: 'dig', centre: [1, 2, 3], radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: '2', z: 3}, radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: Number.NaN, z: 3}, radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: Number.POSITIVE_INFINITY, z: 3}, radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: -0, z: 3}, radiusMeters: 2},
+        {kind: 'dig', centre: {x: 1, y: 2, z: 3}, radiusMeters: 0},
+        {kind: 'dig', centre: {x: 1, y: 2, z: 3}, radiusMeters: -2},
+        {kind: 'dig', centre: {x: 1, y: 2, z: 3}, radiusMeters: Number.NaN},
+      ].map((operation): [string, unknown] => ['operation', {...dig, operation}]),
       ['operation', {...dig, operation: {kind: 'fill'}}],
       ['operation', {...dig, operation: null}],
       ['body', []],
@@ -360,12 +402,40 @@ describe('edit requests', () => {
   });
 });
 
+describe('a list of cavities', () => {
+  const answer = {
+    protocolVersion: PROTOCOL_VERSION,
+    cell: {face: 4, level: 12, x: 5, y: 0},
+    bricks: [{level: 0, i: 1, j: -2, k: 3}],
+  };
+
+  test('parses, empty or not', () => {
+    expect(parseCavitiesResponse(answer)).toEqual({ok: true, value: answer});
+    expect(parseCavitiesResponse({...answer, bricks: []}).ok).toBe(true);
+  });
+
+  test('is refused when anything is wrong with it', () => {
+    for (const body of [
+      null,
+      [],
+      {...answer, protocolVersion: '2'},
+      {...answer, cell: '4.12.5.0'},
+      {...answer, cell: {face: 4, level: 12, x: 5}},
+      {...answer, bricks: undefined},
+      {...answer, bricks: [{level: 0, i: 1, j: 2}]},
+      {...answer, bricks: [null]},
+    ]) {
+      expect(parseCavitiesResponse(body).ok, JSON.stringify(body)).toBe(false);
+    }
+  });
+});
+
 describe('edit responses', () => {
   const applied: EditResponse = {
     protocolVersion: PROTOCOL_VERSION,
     worldId: 'world-1',
     editId: 'edit-1',
-    schemaVersion: 1,
+    schemaVersion: EDIT_SCHEMA_VERSION,
     outcome: {status: 'applied', revision: {epoch: 0, sequence: 1}},
     worldRevision: {epoch: 0, sequence: 1},
     indexChanges: [
@@ -379,6 +449,12 @@ describe('edit responses', () => {
 
   test('parse a response with changes and rebuilt products', () => {
     expect(parseEditResponse(applied)).toEqual({ok: true, value: applied});
+  });
+
+  test('parse a response about an edit of a version the client does not write', () => {
+    // A newer page may have sent it. Nothing in the answer is read by that version.
+    const newer = {...applied, schemaVersion: 7};
+    expect(parseEditResponse(newer)).toEqual({ok: true, value: newer});
   });
 
   test('parse the two outcomes that are not an application', () => {
@@ -395,7 +471,8 @@ describe('edit responses', () => {
     const cases: unknown[] = [
       {...applied, protocolVersion: '2'},
       {...applied, worldId: 'has a space'},
-      {...applied, schemaVersion: 7},
+      {...applied, schemaVersion: 0},
+      {...applied, schemaVersion: '2'},
       {...applied, outcome: {status: 'applied'}},
       {...applied, outcome: {status: 'maybe'}},
       {...applied, outcome: {status: 'retry'}},

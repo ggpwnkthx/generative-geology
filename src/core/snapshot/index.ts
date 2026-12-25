@@ -1,0 +1,45 @@
+// The global snapshot as data: its typed format, its identifiers and its crust frames.
+export {
+  SNAPSHOT_FORMAT,
+  SUBSTANCES,
+  readSnapshot,
+  snapshotHash,
+  type Crust,
+  type CrustEvent,
+  type DepositDescriptor,
+  type DepositOwner,
+  type DepositShape,
+  type EventId,
+  type FaultEvent,
+  type GeoPoint,
+  type GlobalSample,
+  type GlobalSnapshot,
+  type Plate,
+  type RiftEvent,
+  type Substance,
+} from './format.ts';
+export {depositId} from './deposits.ts';
+export {SnapshotError} from './schema.ts';
+export {crustFrames, pointDirection, type Carried, type Frames, type Placement, type Present} from './frames.ts';
+export {
+  FEATURE_FAMILIES,
+  domainIdFromString,
+  domainIdToString,
+  eventIdFromString,
+  eventIdToString,
+  featureIdFromString,
+  featureIdToString,
+  networkIdFromString,
+  networkIdToString,
+  packDomainId,
+  packEventId,
+  packFeatureId,
+  packNetworkId,
+  packSubBasinId,
+  subBasinIdFromString,
+  subBasinIdToString,
+  type FeatureFamily,
+  type FeatureId,
+  type NetworkId,
+  type SubBasinId,
+} from './ids.ts';

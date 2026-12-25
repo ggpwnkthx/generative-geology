@@ -14,19 +14,24 @@
 // and which patch owns a shared edge, is the partition contract of sprint 04; this module fixes
 // only the field order and the widths.
 import {CanonicalReader, CanonicalWriter, DecodingError, EncodingError} from './bytes.ts';
+import {readFeatures, writeFeatures, type Feature} from './features.ts';
 import {contentHash} from './hash.ts';
 
-/** The version of the byte layout below. A change to any field order or width bumps it. */
-export const ENCODING_VERSION = 1;
+/**
+ * The version of the byte layout below. A change to any field order or width bumps it.
+ *
+ * Version 2 added feature sets, and the edges of a patch as its coarser neighbours draw them.
+ */
+export const ENCODING_VERSION = 2;
 
 /** The first byte of every encoded product, so a decoder can tell a product from other bytes. */
 const MAGIC = 0x50;
 
 /** The product types this encoding defines. */
-export const PRODUCT_TYPES = ['patch', 'brick'] as const;
+export const PRODUCT_TYPES = ['patch', 'brick', 'features'] as const;
 export type ProductType = (typeof PRODUCT_TYPES)[number];
 
-const TYPE_CODES: Record<ProductType, number> = {patch: 1, brick: 2};
+const TYPE_CODES: Record<ProductType, number> = {patch: 1, brick: 2, features: 3};
 
 /** A surface patch: a quadtree cell on one of the six faces. */
 export type PatchId = {
@@ -46,11 +51,11 @@ export type BrickId = {
 };
 
 /** Every channel this encoding defines, in canonical order. */
-export const CHANNELS = ['height', 'material', 'density', 'fluid'] as const;
+export const CHANNELS = ['height', 'material', 'density', 'fluid', 'features'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /** One bit per channel; the mask fixes which payloads follow, in ascending bit order. */
-const CHANNEL_BITS: Record<Channel, number> = {height: 1, material: 2, density: 4, fluid: 8};
+const CHANNEL_BITS: Record<Channel, number> = {height: 1, material: 2, density: 4, fluid: 8, features: 16};
 
 /** The channels a patch can carry, in canonical order. */
 export const PATCH_CHANNELS: readonly Channel[] = ['height', 'material'];
@@ -64,6 +69,19 @@ export const PATCH_CHANNELS: readonly Channel[] = ['height', 'material'];
  */
 export const BRICK_CHANNELS: readonly Channel[] = ['material', 'density', 'fluid'];
 
+/** The one channel a feature set carries: every feature, of every type and age. */
+export const FEATURE_CHANNELS: readonly Channel[] = ['features'];
+
+/** The edges of a patch, in the order they are encoded. The order is `EdgeDirection`'s. */
+export const PATCH_EDGES = ['e', 'n', 'w', 's'] as const;
+
+/**
+ * The heights along each edge as the neighbour one level coarser draws them, one per sample of the
+ * edge, x or y ascending. A client that draws the coarser neighbour puts these in place of the
+ * patch's own edge, and the two meet without a gap.
+ */
+export type CoarserEdges = {readonly [E in (typeof PATCH_EDGES)[number]]: Float64Array};
+
 /** A surface patch: a grid of samples, one more per side than it has quads. */
 export type PatchProduct = {
   readonly type: 'patch';
@@ -74,6 +92,8 @@ export type PatchProduct = {
   readonly quads: number;
   /** Samples per side squared, row by row; null when the channel was not requested. */
   readonly height: Float64Array | null;
+  /** Present exactly when `height` is and the level is above 0, where there is a coarser one. */
+  readonly coarserEdges: CoarserEdges | null;
   /** One material code per sample; null when the channel was not requested. */
   readonly material: Uint8Array | null;
 };
@@ -93,7 +113,19 @@ export type BrickProduct = {
   readonly fluid: Uint8Array | null;
 };
 
-export type Product = PatchProduct | BrickProduct;
+/**
+ * The features that reach under or into a surface cell, whatever their depth, type and age. It
+ * describes the planet as it formed, so no edit changes it.
+ */
+export type FeatureSetProduct = {
+  readonly type: 'features';
+  readonly id: PatchId;
+  readonly channels: readonly Channel[];
+  /** In order of age, then of ID. */
+  readonly features: readonly Feature[];
+};
+
+export type Product = PatchProduct | BrickProduct | FeatureSetProduct;
 
 /**
  * Decoder safety bounds. They are far above any profile in the numbers table (64 quads and 32
@@ -106,7 +138,7 @@ const MAX_BRICK_EDGE = 128;
 
 /** The channels a product type can carry, in canonical order. */
 export function channelsOfType(type: ProductType): readonly Channel[] {
-  return type === 'patch' ? PATCH_CHANNELS : BRICK_CHANNELS;
+  return type === 'patch' ? PATCH_CHANNELS : type === 'brick' ? BRICK_CHANNELS : FEATURE_CHANNELS;
 }
 
 /** The mask bit of a channel. */
@@ -148,11 +180,11 @@ function maskOf(channels: readonly Channel[]): number {
   return mask;
 }
 
-function expectedLength(product: Product): number {
+function expectedLength(product: PatchProduct | BrickProduct): number {
   return product.type === 'patch' ? (product.quads + 1) * (product.quads + 1) : product.edge * product.edge * product.edge;
 }
 
-function checkShape(product: Product): void {
+function checkShape(product: PatchProduct | BrickProduct): void {
   if (product.type === 'patch') {
     if (!Number.isInteger(product.quads) || product.quads < 1 || product.quads > MAX_PATCH_QUADS) {
       throw new EncodingError(`patch quads must be an integer in [1, ${MAX_PATCH_QUADS}], got ${product.quads}`);
@@ -162,7 +194,7 @@ function checkShape(product: Product): void {
   }
 }
 
-function checkArrays(product: Product, channels: readonly Channel[]): void {
+function checkArrays(product: PatchProduct | BrickProduct, channels: readonly Channel[]): void {
   const length = expectedLength(product);
   const has = (channel: Channel): boolean => channels.includes(channel);
   if (product.type === 'patch') {
@@ -172,6 +204,15 @@ function checkArrays(product: Product, channels: readonly Channel[]): void {
     }
     if (height !== null && height.length !== length) {
       throw new EncodingError(`patch height has ${height.length} samples, expected ${length}`);
+    }
+    const {coarserEdges} = product;
+    if ((has('height') && product.id.level > 0) !== (coarserEdges !== null)) {
+      throw new EncodingError('patch coarser edges must be present exactly with the height of a level above 0');
+    }
+    for (const edge of PATCH_EDGES) {
+      if (coarserEdges !== null && coarserEdges[edge].length !== product.quads + 1) {
+        throw new EncodingError(`patch coarser edge ${edge} has ${coarserEdges[edge].length} samples, expected ${product.quads + 1}`);
+      }
     }
     if (has('material') !== (material !== null)) {
       throw new EncodingError('patch material must be present exactly when the channel is requested');
@@ -217,26 +258,38 @@ export function encodeProduct(product: Product): Uint8Array {
   }
   const allowed = channelsOfType(product.type);
   const channels = canonicalChannels(product.channels, allowed);
-  checkShape(product);
-  checkArrays(product, channels);
+  if (product.type !== 'features') {
+    checkShape(product);
+    checkArrays(product, channels);
+  }
 
   const writer = new CanonicalWriter();
   writer.u8(MAGIC);
   writer.u8(TYPE_CODES[product.type]);
   writer.u32(ENCODING_VERSION);
-  if (product.type === 'patch') {
+  if (product.type !== 'brick') {
     writer.u32(product.id.face).u32(product.id.level).u32(product.id.x).u32(product.id.y);
-    writer.u32(product.quads);
+    if (product.type === 'patch') writer.u32(product.quads);
   } else {
     writer.u32(product.id.level).i32(product.id.i).i32(product.id.j).i32(product.id.k);
     writer.u32(product.edge);
   }
   writer.u32(maskOf(channels));
 
+  if (product.type === 'features') {
+    writeFeatures(writer, product.features);
+    return writer.finish();
+  }
   for (const channel of channels) {
     if (channel === 'height') {
-      const values = (product as PatchProduct).height!;
-      for (let index = 0; index < values.length; index++) writer.f64(values[index]!);
+      const {height, coarserEdges} = product as PatchProduct;
+      for (let index = 0; index < height!.length; index++) writer.f64(height![index]!);
+      if (coarserEdges !== null) {
+        for (const edge of PATCH_EDGES) {
+          const values = coarserEdges[edge];
+          for (let index = 0; index < values.length; index++) writer.f64(values[index]!);
+        }
+      }
     } else if (channel === 'density') {
       const values = (product as BrickProduct).density!;
       for (let index = 0; index < values.length; index++) writer.f64(values[index]!);
@@ -276,8 +329,14 @@ export function decodeProduct(bytes: Uint8Array): Product {
 
   const allowed = channelsOfType(type);
   const allowedMask = maskOf(allowed);
-  if (type === 'patch') {
+  if (type !== 'brick') {
     const id: PatchId = {face: reader.u32(), level: reader.u32(), x: reader.u32(), y: reader.u32()};
+    if (type === 'features') {
+      const channels = readMask(reader, allowedMask, allowed);
+      const features = readFeatures(reader);
+      reader.end();
+      return {type, id, channels, features};
+    }
     const quads = reader.u32();
     if (quads < 1 || quads > MAX_PATCH_QUADS) {
       throw new DecodingError(`patch quads ${quads} is outside [1, ${MAX_PATCH_QUADS}]`);
@@ -285,16 +344,21 @@ export function decodeProduct(bytes: Uint8Array): Product {
     const channels = readMask(reader, allowedMask, allowed);
     const length = (quads + 1) * (quads + 1);
     let height: Float64Array | null = null;
+    let coarserEdges: CoarserEdges | null = null;
     let material: Uint8Array | null = null;
     for (const channel of channels) {
       if (channel === 'height') {
         height = readFloat64s(reader, length);
+        if (id.level > 0) {
+          const edge = (): Float64Array => readFloat64s(reader, quads + 1);
+          coarserEdges = {e: edge(), n: edge(), w: edge(), s: edge()};
+        }
       } else if (channel === 'material') {
         material = readUint8s(reader, length);
       }
     }
     reader.end();
-    return {type, id, channels, quads, height, material};
+    return {type, id, channels, quads, height, coarserEdges, material};
   }
 
   const id: BrickId = {level: reader.u32(), i: reader.i32(), j: reader.i32(), k: reader.i32()};

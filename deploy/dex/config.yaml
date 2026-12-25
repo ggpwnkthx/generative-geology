@@ -1,0 +1,74 @@
+# Dex 2.46.1: one OpenID Connect issuer in front of GitHub and Discord.
+#
+# research/04-hosting-and-identity.md, "Dex". Everything here is public; the values that are not come
+# from the environment. Dex starts with an empty value when a variable is missing, so
+# `bun tools/deploy/check.ts --launch` looks for them first.
+#
+# The issuer and the connector IDs are permanent after launch: a user's subject is built from them,
+# and changing one locks everyone out of their worlds. deploy/dex/launch-values.json records them,
+# and tools/deploy/check.ts fails when this file says something else.
+
+issuer: https://auth.example.com
+
+storage:
+  type: postgres
+  config:
+    host: dex-db.internal
+    port: 5432
+    database: dex
+    user: dex
+    password: $DEX_DB_PASSWORD
+    ssl:
+      mode: verify-full
+      caFile: /etc/dex/db-ca.pem
+
+web:
+  http: 0.0.0.0:5556 # reachable only from the proxy
+
+# There is no grpc section, so the management interface does not exist, and no telemetry section.
+
+logger:
+  level: info
+  format: json
+  # Who signed in is recorded by subject and connector. Their names are nobody's business here.
+  excludeFields: ["email", "username", "preferred_username", "groups"]
+
+oauth2:
+  # The service redeems one code and keeps no token. Without this list Dex also offers the password,
+  # refresh, device, implicit and token-exchange grants.
+  grantTypes: ["authorization_code"]
+  responseTypes: ["code"]
+  skipApprovalScreen: true # one first-party application
+  pkce:
+    enforce: true
+    codeChallengeMethodsSupported: ["S256"]
+
+enablePasswordDB: false
+
+staticClients:
+  - id: planet-service
+    name: Planet
+    secretEnv: PGS_OIDC_CLIENT_SECRET # the same variable the service reads
+    redirectURIs:
+      - https://play.example.com/auth/callback
+
+connectors:
+  - type: github
+    id: github # permanent after launch
+    name: GitHub
+    config:
+      clientID: $GITHUB_CLIENT_ID
+      clientSecret: $GITHUB_CLIENT_SECRET
+      redirectURI: https://auth.example.com/callback
+  - type: oidc
+    id: discord # permanent after launch
+    name: Discord
+    config:
+      issuer: https://discord.com
+      clientID: $DISCORD_CLIENT_ID
+      clientSecret: $DISCORD_CLIENT_SECRET
+      redirectURI: https://auth.example.com/callback
+      # Discord has no profile scope and need not send an email address, and Dex refuses a login
+      # that lacks what it asked for. The service uses neither.
+      scopes: ["identify"]
+      userNameKey: sub

@@ -243,7 +243,10 @@ if (!(await isPortFree(HOST, PORT))) {
 console.log(`starting the service on ${HOST}:${PORT} and the viewer…`);
 
 let serviceExited = false;
-const service = startChild('service', [process.execPath, '--watch', join('src', 'service', 'main.ts')], REPO_ROOT);
+const service = startChild('service', [process.execPath, '--watch', join('src', 'service', 'main.ts')], REPO_ROOT, {
+  // Dev worlds are on the hand-written slice, unless something else is asked for.
+  PGS_PLANET_DATA: process.env['PGS_PLANET_DATA'] ?? join(REPO_ROOT, 'tests', 'fixtures', 'slice'),
+});
 const viewer = startChild('viewer', [process.execPath, 'run', 'dev'], VIEWER_DIR, {
   PGS_CHECKS_PORT: String(hostChecks.port),
 });
@@ -290,7 +293,7 @@ if (health === null) {
   console.log(`  events   curl -N 'http://${HOST}:${PORT}/events?worldId=<worldId>'`);
   console.log('           the world line answers with the worldId and planetId the other two take');
   console.log('');
-  console.log('also: bun run demo · bun run demo:02 · bun run demo:03 · bun run test · bun run numbers:check');
+  console.log('also: bun run demo · bun run demo:02 · bun run demo:03 · bun run demo:04 · bun run demo:06 · bun run test · bun run numbers:check');
   console.log('Ctrl-C stops everything.');
   hostChecks.run();
 }

@@ -3,7 +3,7 @@
 // nobody can reproduce.
 import {describe, expect, test} from 'bun:test';
 import {isLittleEndian, SELFTEST_HASH, selfTest, selfTestBytes, selfTestHash} from '@planet/core';
-import {runJob, startService, type JobRequest, type Service} from '@planet/service';
+import {createJobRunner, startService, type JobRequest, type Service} from '@planet/service';
 
 const JOB: JobRequest = {kind: 'placeholder.checksum', seed: 'self-test', samples: 16};
 
@@ -41,12 +41,12 @@ describe('the startup self-test', () => {
 
 describe('the service and the self-test', () => {
   test('a job is refused when the self-test failed', () => {
-    const outcome = runJob(JOB, {ok: false, reason: 'kernel vector hash differs'});
+    const outcome = createJobRunner([], {ok: false, reason: 'kernel vector hash differs'})(JOB);
     expect(outcome).toEqual({ok: false, error: 'startup self-test failed: kernel vector hash differs'});
   });
 
   test('a job runs when the self-test passed', () => {
-    const outcome = runJob(JOB, {ok: true});
+    const outcome = createJobRunner([], {ok: true})(JOB);
     expect(outcome.ok).toBe(true);
   });
 

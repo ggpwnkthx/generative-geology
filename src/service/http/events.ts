@@ -5,6 +5,9 @@
 // events are never replayed, and an idle stream is kept open by a keep-alive message. The framing
 // is server-sent events, which is a plain HTTP response body and therefore behaves the same over
 // HTTP/1.1, HTTP/2 and HTTP/3.
+//
+// A stream lasts no longer than what allowed it: it closes when the session ends, by sign-out or by
+// expiry, and when the world is deleted.
 import {
   formatEventMessage,
   isId,
@@ -13,23 +16,17 @@ import {
   type BrickBox,
   type EventMessage,
 } from '@planet/protocol';
+import type {Caller} from '../auth/sign-in.ts';
 import {indexFor} from '../edits/index.ts';
-import type {WorldState} from '../edits/state.ts';
-import {UnknownWorldError} from '../edits/world.ts';
 import {badRequest, notFound, worldHeaders, type ServiceContext} from './context.ts';
 
-export function handleEvents(request: Request, context: ServiceContext): Response {
+export function handleEvents(request: Request, context: ServiceContext, caller: Caller): Response {
   const url = new URL(request.url);
   const worldId = url.searchParams.get('worldId');
   if (worldId === null || !isId(worldId)) return badRequest('worldId must name a world');
 
-  let state: WorldState;
-  try {
-    state = context.worlds.state(worldId);
-  } catch (error) {
-    if (error instanceof UnknownWorldError) return notFound(`no world named ${worldId}`);
-    throw error;
-  }
+  const state = context.authorize(caller.user, worldId);
+  if (state === null) return notFound();
 
   const areaText = url.searchParams.get('area');
   let area: BrickBox | null = null;
@@ -38,18 +35,27 @@ export function handleEvents(request: Request, context: ServiceContext): Respons
     if (area === null) return badRequest('area must be <i0>.<j0>.<k0>.<i1>.<j1>.<k1>');
   }
 
+  context.limits.egress(caller.user.id);
+
   const encoder = new TextEncoder();
   let closed = false;
   let unsubscribe: (() => void) | null = null;
+  let forgetSession: (() => void) | null = null;
   let keepAlive: ReturnType<typeof setInterval> | null = null;
 
-  const close = (controller: ReadableStreamDefaultController<Uint8Array>): void => {
-    if (closed) return;
+  const release = (): void => {
     closed = true;
     unsubscribe?.();
     unsubscribe = null;
+    forgetSession?.();
+    forgetSession = null;
     if (keepAlive !== null) clearInterval(keepAlive);
     keepAlive = null;
+  };
+
+  const close = (controller: ReadableStreamDefaultController<Uint8Array>): void => {
+    if (closed) return;
+    release();
     try {
       controller.close();
     } catch {
@@ -62,7 +68,10 @@ export function handleEvents(request: Request, context: ServiceContext): Respons
       const send = (message: EventMessage): void => {
         if (closed) return;
         try {
-          controller.enqueue(encoder.encode(formatEventMessage(message)));
+          const bytes = encoder.encode(formatEventMessage(message));
+          controller.enqueue(bytes);
+          // A stream that is open stays open: what it goes over the budget by is owed.
+          context.limits.sent(caller.user.id, bytes.length);
         } catch {
           close(controller);
         }
@@ -79,7 +88,10 @@ export function handleEvents(request: Request, context: ServiceContext): Respons
         jobs: context.products.jobStates(worldId),
       });
 
-      unsubscribe = context.hub.subscribe(worldId, send);
+      unsubscribe = context.hub.subscribe(worldId, send, () => close(controller));
+      if (context.signIn !== null && caller.session !== null) {
+        forgetSession = context.signIn.sessions.onEnd(caller.session.key, () => close(controller));
+      }
       keepAlive = setInterval(
         () => send({type: 'keep-alive', protocolVersion: PROTOCOL_VERSION}),
         context.eventsKeepAliveMs,
@@ -87,11 +99,7 @@ export function handleEvents(request: Request, context: ServiceContext): Respons
       request.signal.addEventListener('abort', () => close(controller), {once: true});
     },
     cancel() {
-      closed = true;
-      unsubscribe?.();
-      unsubscribe = null;
-      if (keepAlive !== null) clearInterval(keepAlive);
-      keepAlive = null;
+      release();
     },
   });
 

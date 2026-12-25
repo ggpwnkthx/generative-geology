@@ -3,13 +3,10 @@
 import {describe, expect, test} from 'bun:test';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {DEV_PARAMETERS, DEV_SEED} from '@planet/core';
-import {generatePlaceholderProduct} from '@planet/service';
 import {buildBoard, type HostReport, type Result} from '../../src/viewer/checks/board.ts';
 import {PAGE_CHECKS} from '../../src/viewer/checks/browser.ts';
 import {EVIDENCE} from '../../src/viewer/checks/evidence.ts';
 import {acceptanceItems, parsePlan, readySprints} from '../../src/viewer/checks/plan.ts';
-import {globeGeometry} from '../../src/viewer/src/globe.ts';
 import {readJunit, testGroups} from '../../tools/checks/host.ts';
 
 const ROOT = resolve(import.meta.dir, '../..');
@@ -41,7 +38,7 @@ describe('the plan', () => {
   test('a disagreement is reported', () => {
     const changed = {...FILES, '04-partition-and-ids.md': FILES['04-partition-and-ids.md']!.replace(/\*\*Status:\*\* [^·\n]+/, '**Status:** in progress')};
     expect(parsePlan(FILES['README.md']!, changed).problems).toEqual([
-      'sprint 04: status is "not started" in the index, "in progress" in its file',
+      'sprint 04: status is "complete" in the index, "in progress" in its file',
     ]);
     const {['04-partition-and-ids.md']: _removed, ...missing} = FILES;
     expect(parsePlan(FILES['README.md']!, missing).problems).toContain('sprint 04: 04-partition-and-ids.md is missing');
@@ -120,28 +117,4 @@ describe('the host runner', () => {
     expect(Object.keys(results)).toEqual(['a', 'b', 'c']);
     expect([results['a']!.state, results['b']!.state, results['c']!.state]).toEqual(['pass', 'fail', 'fail']);
   });
-});
-
-test('a patch lies on the front of the globe, clear of it even where it is dug, and faces outwards', () => {
-  const product = generatePlaceholderProduct({
-    ref: {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']},
-    seed: new TextEncoder().encode(DEV_SEED),
-    generatorVersion: '0.1.0',
-    parameters: {...DEV_PARAMETERS, patchQuads: 8},
-    edits: {digs: [{kind: 'dig', brick: {level: 0, i: 1, j: 1, k: 0}, reach: 1}], fluids: []},
-  });
-  if (product.type !== 'patch') throw new Error('expected a patch');
-  const {positions, indices} = globeGeometry(product, 1);
-  const point = (index: number): [number, number, number] => [positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!];
-  for (let index = 0; index < positions.length / 3; index++) {
-    expect(Math.hypot(...point(index))).toBeGreaterThan(1);
-    expect(point(index)[2]).toBeGreaterThan(0);
-  }
-  // The signed volume a triangle makes with the globe's centre is positive when it faces outwards.
-  for (let at = 0; at < indices.length; at += 3) {
-    const [a, b, c] = [point(indices[at]!), point(indices[at + 1]!), point(indices[at + 2]!)];
-    const volume =
-      a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-    expect(volume).toBeGreaterThan(0);
-  }
 });

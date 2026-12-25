@@ -1,8 +1,9 @@
 // The edit endpoint: dedupe, the predecessor algebra, and what an edit changes.
 import {afterEach, describe, expect, test} from 'bun:test';
-import {contentHash, DEV_SEED} from '@planet/core';
+import {contentHash, decodeProduct, DEV_PARAMETERS, DEV_SEED, digBricks, type DigOperation} from '@planet/core';
 import {
   decodeBase64,
+  EDIT_SCHEMA_VERSION,
   formatProductKey,
   HEADERS,
   identityText,
@@ -16,10 +17,11 @@ import {
   type WorldResponse,
 } from '@planet/protocol';
 import {startService, WorldStore, type Service} from '@planet/service';
+import {applyHere, deepBrick, deepDig, OPENED, OPENING, PLANET_DATA, TOO_LARGE, WIDENING} from './digging.ts';
 
 const running: Service[] = [];
 function start(holdMs = 60): Service {
-  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8}, {holdMs});
+  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA}, {holdMs});
   running.push(service);
   return service;
 }
@@ -37,14 +39,14 @@ async function createWorld(service: Service, profile: 'release' | 'dev' = 'dev')
   return (await response.json()) as WorldResponse;
 }
 
-function dig(worldId: string, editId: string, predecessor: EditRequest['predecessor'], brick = {level: 0, i: 0, j: 0, k: 0}, reach = 1): EditRequest {
+function dig(worldId: string, editId: string, predecessor: EditRequest['predecessor'], operation: DigOperation = OPENING): EditRequest {
   return {
     protocolVersion: PROTOCOL_VERSION,
     worldId,
     editId,
     predecessor,
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick, reach},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation,
   };
 }
 
@@ -60,10 +62,10 @@ async function postEdit(service: Service, request: EditRequest): Promise<{status
 
 /** Waits until the service is holding this many early edits for a world. */
 async function holding(service: Service, worldId: string, count: number): Promise<void> {
-  while (service.worlds.state(worldId).pending.length < count) await Bun.sleep(1);
+  while (service.worlds.state(worldId).waiting.length < count) await Bun.sleep(1);
 }
 
-const PATCH: ProductRef = {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']};
+const PATCH: ProductRef = {type: 'patch', id: OPENED, channels: ['height', 'material']};
 
 describe('applying an edit', () => {
   test('returns the outcome, the new revision, the index changes and the rebuilt products', async () => {
@@ -79,9 +81,9 @@ describe('applying an edit', () => {
     expect(body.rebuiltProducts.length).toBeGreaterThan(0);
 
     for (const product of body.rebuiltProducts) {
-      const bytes = decodeBase64(product.bytes);
-      expect(bytes).not.toBeNull();
-      expect(contentHash(bytes!)).toBe(product.contentHash);
+      const packed = decodeBase64(product.bytes);
+      expect(packed).not.toBeNull();
+      expect(contentHash(Bun.gunzipSync(new Uint8Array(packed!)))).toBe(product.contentHash);
       expect(product.key.startsWith(`w:${world.worldId}:`)).toBe(true);
     }
     expect(service.worlds.head(world.worldId)).toEqual({revision: {epoch: 0, sequence: 1}, latestEditId: 'edit-1'});
@@ -90,23 +92,22 @@ describe('applying an edit', () => {
   test('re-keys only the products that read the changed bricks', async () => {
     const service = start();
     const world = await createWorld(service);
-    const {body} = await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
+    const {body} = await postEdit(
+      service,
+      dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}, deepDig()),
+    );
 
     const rekeyed = body.indexChanges
       .flatMap(change => (change.kind === 'product' ? [identityText(change.identity)] : []));
-    // The dig reaches the bricks under the patch at the origin and its halo, and nothing further.
-    expect(rekeyed).toContain('patch:0.0.0.0');
-    expect(rekeyed).toContain('brick:0.0.0.0');
-    expect(rekeyed).not.toContain('patch:0.2.3.3');
-    expect(rekeyed).not.toContain('brick:0.3.3.-2');
-
+    // The dig is in the middle of its brick, so what it changes is that brick alone, and what reads
+    // it are the 27 products around it. Nothing on the surface does.
+    const {level, i, j, k} = deepBrick();
+    expect(rekeyed.length).toBe(27);
+    expect(rekeyed).toContain(identityText({type: 'brick', id: deepBrick()}));
+    expect(rekeyed).toContain(`brick:${level}.${i + 1}.${j - 1}.${k + 1}`);
+    expect(rekeyed).not.toContain(`brick:${level}.${i + 2}.${j}.${k}`);
     const edited = body.indexChanges.flatMap(change => (change.kind === 'brick' ? [change.brick] : []));
-    expect(edited.length).toBeGreaterThan(0);
-    for (const brick of edited) {
-      expect(Math.abs(brick.i)).toBeLessThanOrEqual(1);
-      expect(Math.abs(brick.j)).toBeLessThanOrEqual(1);
-      expect(Math.abs(brick.k)).toBeLessThanOrEqual(1);
-    }
+    expect(edited).toEqual([deepBrick()]);
   });
 
   test('a product that reads the changed bricks has different bytes at its new revision', async () => {
@@ -119,43 +120,29 @@ describe('applying an edit', () => {
     const hashBefore = before.headers.get(HEADERS.productHash);
 
     const {body} = await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
-    const after = await fetch(`${service.url}/products?key=${encodeURIComponent(body.rebuiltProducts[0]!.key)}`, {
+    const rebuilt = body.rebuiltProducts.find(({key}) => key.includes(`:${identityText({type: 'patch', id: OPENED})}:`))!;
+    const after = await fetch(`${service.url}/products?key=${encodeURIComponent(rebuilt.key)}`, {
       headers: {[HEADERS.worldId]: world.worldId},
     });
     expect(after.status).toBe(200);
     expect(after.headers.get(HEADERS.productHash)).not.toBe(hashBefore);
   });
 
-  test('a fluid level changes the products that read the body, and only those', async () => {
+  test('water that comes in is in the products that read it', async () => {
     const service = start();
     const world = await createWorld(service);
-    const request: EditRequest = {
-      protocolVersion: PROTOCOL_VERSION,
-      worldId: world.worldId,
-      editId: 'edit-1',
-      predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-      schemaVersion: 1,
-      operation: {
-        kind: 'fluid.level',
-        body: 'body-1',
-        level: 4,
-        bricks: [{level: 0, i: 0, j: 0, k: 0}],
-      },
-    };
-    const {body} = await postEdit(service, request);
+    const {body} = await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
     expect(body.outcome.status).toBe('applied');
-    const rekeyed = body.indexChanges.flatMap(change => (change.kind === 'product' ? [identityText(change.identity)] : []));
-    expect(rekeyed).toContain('brick:0.0.0.0');
-    expect(rekeyed).not.toContain('brick:0.3.3.0');
-
-    // The fluid channel of that brick now shows water below the level.
-    const brickKey = formatProductKey(worldKey(world.worldId, {type: 'brick', id: {level: 0, i: 0, j: 0, k: 0}, channels: ['fluid']}, {epoch: 0, sequence: 1}));
-    const response = await fetch(`${service.url}/products?key=${encodeURIComponent(brickKey)}`, {
+    const brick: ProductRef = {type: 'brick', id: digBricks(OPENING, DEV_PARAMETERS)[0]!, channels: ['material', 'fluid']};
+    const key = formatProductKey(worldKey(world.worldId, brick, {epoch: 0, sequence: 1}));
+    const response = await fetch(`${service.url}/products?key=${encodeURIComponent(key)}`, {
       headers: {[HEADERS.worldId]: world.worldId},
     });
     expect(response.status).toBe(200);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    expect(bytes.some(byte => byte === 1)).toBe(true);
+    const product = decodeProduct(new Uint8Array(await response.arrayBuffer()));
+    if (product.type !== 'brick') throw new Error('expected a brick');
+    const flooded = product.material!.filter((material, at) => material === 0 && product.fluid![at] === 1).length;
+    expect(flooded).toBeGreaterThan(0);
   });
 
   test('refuses what it cannot apply', async () => {
@@ -163,15 +150,18 @@ describe('applying an edit', () => {
     const world = await createWorld(service);
     const good = dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}});
 
-    const tooFar = await postEdit(service, dig(world.worldId, 'edit-2', {kind: 'revision', revision: {epoch: 0, sequence: 0}}, undefined, 9));
+    const tooFar = await postEdit(service, dig(world.worldId, 'edit-2', {kind: 'revision', revision: {epoch: 0, sequence: 0}}, TOO_LARGE));
     expect(tooFar.status).toBe(400);
     expect((tooFar.body as unknown as {error: string}).error).toMatch(/at most 8 bricks/);
+
+    // Nothing is recorded, so nobody can chain an edit to it.
+    expect(service.worlds.state(world.worldId).outcomes.size).toBe(0);
 
     for (const body of [
       'not json',
       [],
-      {...good, protocolVersion: '2'},
-      {...good, schemaVersion: 2},
+      {...good, protocolVersion: undefined},
+      {...good, schemaVersion: '2'},
       {...good, worldId: 'has a space'},
       {...good, operation: {kind: 'fill'}},
       {...good, predecessor: {kind: 'now'}},
@@ -194,19 +184,68 @@ describe('applying an edit', () => {
   });
 });
 
+describe('an edit of another version', () => {
+  const FIRST: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 0}};
+  const post = (service: Service, body: unknown): Promise<{status: number; body: EditResponse}> =>
+    postEdit(service, body as EditRequest);
+
+  test('that has no outcome is answered with 426, so that the browser keeps it, and nothing is recorded', async () => {
+    const service = start();
+    const world = await createWorld(service);
+    const good = dig(world.worldId, 'edit-1', FIRST);
+    for (const body of [
+      {...good, protocolVersion: '2'},
+      {...good, schemaVersion: 1},
+      {...good, schemaVersion: 3},
+      // What another version means by the rest, and how much room it takes, is not known here.
+      {...good, schemaVersion: 3, predecessor: null, operation: {kind: 'fill'}},
+      {...good, schemaVersion: 3, operation: 'x'.repeat(20_000)},
+    ]) {
+      expect((await post(service, body)).status).toBe(426);
+    }
+    expect(service.worlds.state(world.worldId).outcomes.size).toBe(0);
+    expect((await postEdit(service, good)).body.outcome.status).toBe('applied');
+  });
+
+  test('or one that would be refused today gets the outcome its id has, applied or rejected', async () => {
+    const service = start();
+    const world = await createWorld(service);
+    const applied = dig(world.worldId, 'edit-1', FIRST);
+    const rejected = dig(world.worldId, 'edit-2', FIRST);
+    const outcomes = [(await postEdit(service, applied)).body.outcome, (await postEdit(service, rejected)).body.outcome];
+    expect(outcomes.map(({status}) => status)).toEqual(['applied', 'rejected']);
+
+    for (const [index, edit] of [applied, rejected].entries()) {
+      for (const change of [
+        {protocolVersion: '2'},
+        {schemaVersion: 3},
+        {operation: TOO_LARGE},
+        {operation: {kind: 'fill'}},
+        {predecessor: null},
+        {operation: 'x'.repeat(20_000)},
+      ]) {
+        const {status, body} = await post(service, {...edit, ...change});
+        expect(status).toBe(200);
+        expect(parseEditResponse(body)).toEqual({ok: true, value: body});
+        expect(body).toMatchObject({
+          editId: edit.editId,
+          schemaVersion: EDIT_SCHEMA_VERSION,
+          outcome: outcomes[index]!,
+          worldRevision: {epoch: 0, sequence: 1},
+          indexChanges: [],
+          rebuiltProducts: [],
+        });
+      }
+    }
+    expect(service.worlds.state(world.worldId).applied.size).toBe(1);
+    expect(service.worlds.state(world.worldId).outcomes.size).toBe(2);
+  });
+});
+
 describe('edits that overlap', () => {
-  const cavity = [{level: 0, i: 0, j: 0, k: 0}];
-  const cases: [string, EditRequest['operation'], EditRequest['operation']][] = [
-    [
-      'digs',
-      {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 0},
-      {kind: 'dig', brick: {level: 0, i: 1, j: 0, k: 0}, reach: 0},
-    ],
-    [
-      'levels of one fluid body',
-      {kind: 'fluid.level', body: 'body-1', level: 4, bricks: cavity},
-      {kind: 'fluid.level', body: 'body-1', level: -8, bricks: cavity},
-    ],
+  const cases: [string, DigOperation, DigOperation][] = [
+    ['digs', deepDig(0), deepDig(1)],
+    ['digs the sea fills', OPENING, WIDENING],
   ];
 
   test.each(cases)('%s: what is rebuilt for the earlier one holds nothing of the later', async (_label, earlier, later) => {
@@ -217,20 +256,26 @@ describe('edits that overlap', () => {
       editId: `edit-${sequence}`,
       predecessor:
         sequence === 1 ? {kind: 'revision', revision: {epoch: 0, sequence: 0}} : {kind: 'edit', editId: 'edit-1'},
-      schemaVersion: 1,
+      schemaVersion: EDIT_SCHEMA_VERSION,
       operation: sequence === 1 ? earlier : later,
     });
 
-    // The later edit is already waiting when the earlier one arrives, so both are in the world
-    // before a single product has been rebuilt: as much as two edits can overlap.
+    // The later edit is already waiting when the earlier one arrives, and no product is made until
+    // both are in the world: as much as two edits can overlap.
     const world = await createWorld(service);
     const waiting = service.worlds.submit(edit(world.worldId, 2));
+    const run = service.pool.run.bind(service.pool);
+    service.pool.run = async (job, options) => {
+      if (job.kind === 'product') await waiting;
+      return run(job, options);
+    };
     const {body} = await postEdit(service, edit(world.worldId, 1));
+    service.pool.run = run;
     expect(body.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 1}});
     // It changed what the earlier edit rebuilds, or there would be nothing here to get wrong.
     expect((await waiting).indexChanges).toContainEqual({
       kind: 'product',
-      identity: {type: 'brick', id: {level: 0, i: 0, j: 0, k: 0}},
+      identity: {type: 'brick', id: digBricks(earlier, DEV_PARAMETERS)[0]!},
       revision: {epoch: 0, sequence: 2},
     });
 
@@ -267,7 +312,7 @@ describe('the retry record', () => {
 
     // The index still has exactly the bricks the first attempt touched.
     const state = service.worlds.state(world.worldId);
-    expect(state.digLog.length).toBe(1);
+    expect(state.applied.size).toBe(1);
     expect(state.bricks.size).toBe(first.body.indexChanges.filter(change => change.kind === 'brick').length);
   });
 
@@ -280,7 +325,7 @@ describe('the retry record', () => {
     // The client lost the answer to edit-2 and resends it naming what it now believes came before:
     // the head, which would let the edit in a second time if its id were not looked up first.
     const head: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 2}};
-    const resent = await postEdit(service, dig(world.worldId, 'edit-2', head, {level: 0, i: 1, j: 1, k: 0}));
+    const resent = await postEdit(service, dig(world.worldId, 'edit-2', head, deepDig(1)));
     expect(resent.body.outcome).toEqual({status: 'applied', revision: {epoch: 0, sequence: 2}});
     expect(service.worlds.head(world.worldId).revision).toEqual({epoch: 0, sequence: 2});
   });
@@ -288,24 +333,24 @@ describe('the retry record', () => {
   test('an edit resent while its first copy is held applies once, and every copy is told so', async () => {
     const service = start(5_000);
     const world = await createWorld(service);
-    const early = dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}, {level: 0, i: 1, j: 0, k: 0}, 0);
+    const early = dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}, deepDig(1));
 
     // The client lost its connection and sent the edit again, so two copies wait for edit-1.
     const copies = [postEdit(service, early), postEdit(service, early)];
     await holding(service, world.worldId, 2);
-    await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}, undefined, 0));
+    await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}, deepDig(0)));
 
     const applied: EditResponse['outcome'] = {status: 'applied', revision: {epoch: 0, sequence: 2}};
     expect((await Promise.all(copies)).map(copy => copy.body.outcome)).toEqual([applied, applied]);
     // The record says what the world says, so a later retry is told the same.
     expect((await postEdit(service, early)).body.outcome).toEqual(applied);
     expect(service.worlds.head(world.worldId)).toEqual({revision: {epoch: 0, sequence: 2}, latestEditId: 'edit-2'});
-    expect(service.worlds.state(world.worldId).digLog.length).toBe(2);
+    expect(service.worlds.state(world.worldId).applied.size).toBe(2);
   });
 
   test('a held copy is answered from the record once a copy with another predecessor is decided', async () => {
-    const store = new WorldStore(1_000);
-    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+    const store = new WorldStore(applyHere(), 1_000);
+    const {worldId} = store.createWorld(DEV_SEED, 'dev', 'owner');
 
     // The first copy waits for an edit that never comes. The client then resends the same edit,
     // naming the revision it has seen since.
@@ -316,7 +361,7 @@ describe('the retry record', () => {
     // Told to try again, the client would only learn on its next attempt that the edit is in.
     expect((await first).outcome).toEqual(resent.outcome);
     expect((await first).duplicate).toBe(true);
-    expect(store.state(worldId).digLog.length).toBe(1);
+    expect(store.state(worldId).applied.size).toBe(1);
   });
 });
 
@@ -343,7 +388,7 @@ describe('the predecessor algebra', () => {
     const service = start(5_000);
     const world = await createWorld(service);
 
-    const second = postEdit(service, dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}, {level: 0, i: 1, j: 0, k: 0}));
+    const second = postEdit(service, dig(world.worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}, deepDig(1)));
     // The second edit is held; the first arrives well inside the hold.
     await Bun.sleep(20);
     const first = await postEdit(service, dig(world.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
@@ -355,8 +400,8 @@ describe('the predecessor algebra', () => {
   });
 
   test('a chain that arrives backwards applies in order once its first edit is in', async () => {
-    const store = new WorldStore(1_000);
-    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+    const store = new WorldStore(applyHere(), 1_000);
+    const {worldId} = store.createWorld(DEV_SEED, 'dev', 'owner');
     const third = store.submit(dig(worldId, 'edit-3', {kind: 'edit', editId: 'edit-2'}));
     const second = store.submit(dig(worldId, 'edit-2', {kind: 'edit', editId: 'edit-1'}));
     await store.submit(dig(worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
@@ -397,8 +442,8 @@ describe('the predecessor algebra', () => {
   });
 
   test('an edit held behind one that is then rejected is rejected with it', async () => {
-    const store = new WorldStore(1_000);
-    const {worldId} = store.createWorld(DEV_SEED, 'dev');
+    const store = new WorldStore(applyHere(), 1_000);
+    const {worldId} = store.createWorld(DEV_SEED, 'dev', 'owner');
     const untouched: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 0}};
     await store.submit(dig(worldId, 'edit-1', untouched));
 
@@ -431,23 +476,14 @@ describe('dev and release worlds', () => {
     expect(dev.planetId).not.toBe(release.planetId);
 
     const devKey = formatProductKey(planetKey(dev.planetId, PATCH));
-    const releaseKey = formatProductKey(planetKey(release.planetId, PATCH));
-    expect(devKey).not.toBe(releaseKey);
-
-    const before = await fetch(`${service.url}/products?key=${encodeURIComponent(releaseKey)}`, {
-      headers: {[HEADERS.worldId]: release.worldId},
-    });
-    const hashBefore = before.headers.get(HEADERS.productHash);
+    expect(devKey).not.toBe(formatProductKey(planetKey(release.planetId, PATCH)));
 
     await postEdit(service, dig(dev.worldId, 'edit-1', {kind: 'revision', revision: {epoch: 0, sequence: 0}}));
 
-    // The release world is untouched: its product is still unedited, under the planet key, with the
-    // bytes it had before the dev world was dug.
-    const after = await fetch(`${service.url}/products?key=${encodeURIComponent(releaseKey)}`, {
-      headers: {[HEADERS.worldId]: release.worldId},
-    });
-    expect(after.status).toBe(200);
-    expect(after.headers.get(HEADERS.productHash)).toBe(hashBefore);
+    // The release world is untouched: at its first revision, with nothing in its index.
+    const state = service.worlds.state(release.worldId);
+    expect(state.head).toEqual({revision: {epoch: 0, sequence: 0}, latestEditId: null});
+    expect([state.products.size, state.bricks.size, state.edits.digs.length]).toEqual([0, 0, 0]);
 
     // And the dev world's product is keyed by its own revision, never by the release planet's.
     const devStale = await fetch(`${service.url}/products?key=${encodeURIComponent(devKey)}`, {

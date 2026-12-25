@@ -3,34 +3,45 @@
 // Each returns what it found and throws when an acceptance item does not hold. Checks that edit
 // create worlds of their own, so nothing here changes the world on screen. The viewer still
 // generates nothing: products come from the service, and the kernel runs only on test vectors.
-import {ProductClient, type ProductResult} from '@planet/client';
+import {ProductClient} from '@planet/client';
 import {
+  BRICK_CHANNELS,
+  cellAt,
   contentHash,
   DEV_SEED,
   encodeProduct,
   decodeProduct,
   GENERATOR_VERSION,
+  pointDirection,
   randomUnit,
   selfTest,
   SELFTEST_HASH,
   sumInTotalOrder,
-  type PatchId,
   type ProfileName,
 } from '@planet/core';
-import {identityText, PROTOCOL_VERSION, refText, type EditRequest, type ProductRef, type WorldResponse} from '@planet/protocol';
+import {EDIT_SCHEMA_VERSION, HEADERS, identityText, PROTOCOL_VERSION, refText, type EditRequest, type ProductRef, type WorldResponse} from '@planet/protocol';
 import {ENCODING_FIXTURES, harnessRows} from '../../../tests/cross-runtime/rows.ts';
 import {CAMERA_PATHS, pathHash} from '../../../tests/fixtures/camera-paths/index.ts';
+import {OPENED, OPENING, WIDENING} from '../../../tests/fixtures/slice/sites.ts';
 import {evaluateVector, VECTORS} from '../../../tests/numerics/vectors.ts';
 import {CameraPathPlayer} from '../src/camera-path.ts';
+import type {Digger} from '../streaming/digging.ts';
+import type {FixedLevelStream} from '../streaming/stream.ts';
+import type {SliceView} from '../streaming/view.ts';
+import {checkAreas, checkBrickIds, checkCreases, checkNeighbors, checkRoundTrip, checkSharedPoints} from './partition.ts';
+import {checkCutOffs, checkJoins, checkPlaces, checkViewerDig, checkWalls} from './slice.ts';
 
 /** What the page has on screen, for the checks that are about the page itself. */
 export type Shown = {
   readonly client: ProductClient;
-  readonly requested: readonly PatchId[];
-  readonly drawn: readonly ProductResult[];
+  readonly stream: FixedLevelStream;
+  readonly view: SliceView;
+  readonly digger: Digger;
+  /** True when everything around the place has come and is drawn. */
+  readonly ready: () => boolean;
   readonly overlayText: () => string;
-  /** Triangles in the first complete frame, as the renderer counted them. */
-  readonly triangles: number;
+  /** Triangles in the last frame, as the renderer counted them. */
+  readonly triangles: () => number;
 };
 
 export type PageContext = {
@@ -73,15 +84,24 @@ const patch = (level: number, x: number, y: number): ProductRef => ({
   channels: ['height', 'material'],
 });
 
-/** Every patch the service can serve today: face 0, levels 0 to 2. */
-const ALL_PATCHES: readonly ProductRef[] = [0, 1, 2].flatMap(level =>
+/** Face 0 at levels 0 to 2, which is what the page draws and the two levels above it. */
+const COARSE_PATCHES: readonly ProductRef[] = [0, 1, 2].flatMap(level =>
   Array.from({length: 4 ** level}, (_unused, at) => patch(level, at % 2 ** level, Math.floor(at / 2 ** level))),
+);
+
+/** The patches around the place the checks dig, at the finest levels: those it opens, and as many it does not. */
+const DUG_PATCHES: readonly ProductRef[] = [15, 16, 17].flatMap(level =>
+  Array.from({length: 16}, (_unused, at) => {
+    const cells = 2 ** (OPENED.level - level);
+    return patch(level, OPENED.x / cells + (at % 4) - 2, OPENED.y / cells + Math.floor(at / 4) - 2);
+  }),
 );
 
 async function createWorld(baseUrl: string, profile: ProfileName): Promise<WorldResponse> {
   const response = await fetch(`${baseUrl}/worlds`, {
     method: 'POST',
-    headers: {'content-type': 'application/json'},
+    // A service with sign-in refuses a POST without the last one, which another site cannot send.
+    headers: {'content-type': 'application/json', [HEADERS.request]: '1'},
     body: JSON.stringify({protocolVersion: PROTOCOL_VERSION, seed: DEV_SEED, profile}),
   });
   must(response.ok, `the service answered ${response.status} while creating a ${profile} world`);
@@ -97,19 +117,25 @@ async function newClient(baseUrl: string): Promise<ProductClient> {
 
 type Edit = Omit<EditRequest, 'protocolVersion' | 'worldId'>;
 const START = {kind: 'revision', revision: {epoch: 0, sequence: 0}} as const;
-const dig = (editId: string, predecessor: Edit['predecessor'], at = 0): Edit => ({
+const dig = (editId: string, predecessor: Edit['predecessor'], operation = OPENING): Edit => ({
   editId,
   predecessor,
-  schemaVersion: 1,
-  operation: {kind: 'dig', brick: {level: 0, i: at, j: at, k: 0}, reach: 1},
+  schemaVersion: EDIT_SCHEMA_VERSION,
+  operation,
 });
 
-async function until(condition: () => boolean, failure: string): Promise<void> {
-  const deadline = performance.now() + 5000;
+async function until(condition: () => boolean, failure: string, withinMs = 5_000): Promise<void> {
+  const deadline = performance.now() + withinMs;
   while (!condition()) {
     must(performance.now() < deadline, failure);
     await new Promise(resolve => setTimeout(resolve, 20));
   }
+}
+
+/** Waits for the ground around the place the page opened on. The repository's checks may be running beside it. */
+async function drawnAround({stream, ready}: Shown): Promise<void> {
+  await until(ready, 'the slice was not on screen in 2 minutes', 120_000);
+  must(stream.status.failed === 0, `${stream.status.failed} products could not be had`);
 }
 
 /** Everything a client can observe in one short conversation, apart from the random world id. */
@@ -118,9 +144,9 @@ async function conversation(baseUrl: string, withStream: boolean): Promise<strin
   const stream = withStream ? client.openEvents() : null;
   try {
     if (withStream) await until(() => client.indexLoaded, 'the event stream delivered no snapshot in 5 s');
-    const before = await client.getProduct(patch(2, 0, 0), {refresh: true});
+    const before = await client.getProduct(patch(OPENED.level, OPENED.x, OPENED.y), {refresh: true});
     const edit = await client.postEdit(dig('edit-1', START));
-    const after = await client.getProduct(patch(2, 0, 0), {refresh: true});
+    const after = await client.getProduct(patch(OPENED.level, OPENED.x, OPENED.y), {refresh: true});
     return JSON.stringify({
       before: [before.key, before.contentHash],
       outcome: edit.outcome,
@@ -221,17 +247,21 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
   },
   {
     id: 'world',
-    run({shown}) {
-      must(shown.drawn.length === shown.requested.length, `${shown.drawn.length} of ${shown.requested.length} patches were drawn`);
-      let quads = 0;
-      for (const result of shown.drawn) {
-        must(result.product.type === 'patch', 'a drawn product is not a patch');
+    async run({shown}) {
+      await drawnAround(shown);
+      const {stream, view} = shown;
+      const [patches, bricks] = [stream.loadedPatches, stream.loadedBricks];
+      must(patches.length === stream.plan.patches.size, `${patches.length} of ${stream.plan.patches.size} patches came`);
+      must(view.patches.size === patches.length, `${view.patches.size} of ${patches.length} patches are drawn`);
+      for (const {product, result} of [...patches, ...bricks]) {
         // Encoding what is on screen again ties the picture, not only the download, to the hash.
-        must(contentHash(encodeProduct(result.product)) === result.contentHash, `${result.key} is not what the service hashed`);
-        quads += result.product.quads ** 2;
+        must(contentHash(encodeProduct(product)) === result.contentHash, `${result.key} is not what the service hashed`);
       }
-      must(shown.triangles >= quads * 2, `the first frame drew ${shown.triangles} triangles, fewer than the patches have`);
-      return `${shown.drawn.length} patches on screen (${(quads * 2).toLocaleString('en')} triangles), every hash matching the service's`;
+      must(shown.triangles() > 10_000, `the last frame drew ${shown.triangles()} triangles`);
+      return (
+        `${patches.length} patches and ${bricks.length} bricks around the place, every hash matching the service's; ` +
+        `${shown.triangles().toLocaleString('en')} triangles in view`
+      );
     },
   },
   {
@@ -239,11 +269,13 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
     async run({baseUrl}) {
       // A client of its own: the overlay reports what the world on screen cost, not what this did.
       const client = await newClient(baseUrl);
-      const refs: ProductRef[] = [...ALL_PATCHES];
-      for (let at = 0; at < 48; at++) {
-        const id = {level: 0, i: at % 4, j: Math.floor(at / 4) % 4, k: -Math.floor(at / 16)};
-        refs.push({type: 'brick', id, channels: ['material', 'density', 'fluid']});
-      }
+      // The bricks are those of the slice's caves.
+      const caves = await client.cavityBricks(cellAt(pointDirection([0.86, 45]), 12));
+      must(caves.length >= 48, `the service names ${caves.length} bricks with caves`);
+      const refs: ProductRef[] = [
+        ...COARSE_PATCHES,
+        ...caves.slice(0, 48).map(id => ({type: 'brick', id, channels: BRICK_CHANNELS}) as const),
+      ];
       let bytes = 0;
       // A few at a time: the service refuses work beyond its queue, and the page is drawing too.
       const queue = [...refs];
@@ -253,7 +285,7 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
         }
       };
       await Promise.all([worker(), worker(), worker(), worker()]);
-      return `all ${ALL_PATCHES.length} patches and 48 bricks verified, ${(bytes / 1048576).toFixed(1)} MB`;
+      return `all ${COARSE_PATCHES.length} patches and 48 bricks verified, ${(bytes / 1048576).toFixed(1)} MB`;
     },
   },
   {
@@ -265,9 +297,9 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
       must(first.outcome.status === 'applied', `the first edit was ${first.outcome.status}`);
       must(JSON.stringify(again.outcome) === JSON.stringify(first.outcome), 'the retry got a different outcome');
       must(again.worldRevision.sequence === 1, 'the retry was applied again');
-      const orphan = await client.postEdit(dig('edit-2', {kind: 'edit', editId: 'never-sent'}, 1));
+      const orphan = await client.postEdit(dig('edit-2', {kind: 'edit', editId: 'never-sent'}, WIDENING));
       must(orphan.outcome.status === 'retry', `an edit with no predecessor was ${orphan.outcome.status}`);
-      const repaired = await client.postEdit(dig('edit-2', {kind: 'edit', editId: 'edit-1'}, 1));
+      const repaired = await client.postEdit(dig('edit-2', {kind: 'edit', editId: 'edit-1'}, WIDENING));
       must(repaired.outcome.status === 'applied', 'an outcome was recorded for the orphan edit');
       return 'a retry is applied once; an orphan edit is retryable and leaves no record';
     },
@@ -276,22 +308,23 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
     id: 'dig-keys',
     async run({baseUrl}) {
       const client = await newClient(baseUrl);
-      const before = new Map<string, ProductResult>();
-      for (const ref of ALL_PATCHES) before.set(refText(ref), await client.getProduct(ref));
+      const patches = [...COARSE_PATCHES, ...DUG_PATCHES];
+      // Side by side: one after another, each would wait for a frame of the page.
+      const before = await Promise.all(patches.map(ref => client.getProduct(ref)));
       const edit = await client.postEdit(dig('edit-1', START));
       const listed = new Set(edit.indexChanges.flatMap(change => (change.kind === 'product' ? [identityText(change.identity)] : [])));
+      // Asked of the service again, so an unlisted product that did change would be caught.
+      const after = await Promise.all(patches.map(ref => client.getProduct(ref, {refresh: true})));
       let changed = 0;
-      for (const ref of ALL_PATCHES) {
-        const old = before.get(refText(ref))!;
-        // Asked of the service again, so an unlisted product that did change would be caught.
-        const now = await client.getProduct(ref, {refresh: true});
+      for (const [index, ref] of patches.entries()) {
+        const [old, now] = [before[index]!, after[index]!];
         const rekeyed = listed.has(identityText({type: ref.type, id: ref.id} as Parameters<typeof identityText>[0]));
         must((now.key !== old.key) === rekeyed, `${refText(ref)}: its key disagrees with the edit's list`);
         must((now.contentHash !== old.contentHash) === rekeyed, `${refText(ref)}: its content disagrees with its key`);
         if (rekeyed) changed++;
       }
-      must(changed > 0 && changed < ALL_PATCHES.length, `the dig changed ${changed} of ${ALL_PATCHES.length} patches`);
-      return `a dig changed ${changed} patches and left the other ${ALL_PATCHES.length - changed} identical`;
+      must(changed > 0 && changed < patches.length, `the dig changed ${changed} of ${patches.length} patches`);
+      return `a dig changed ${changed} patches and left the other ${patches.length - changed} identical`;
     },
   },
   {
@@ -337,4 +370,40 @@ export const PAGE_CHECKS: readonly PageCheck[] = [
       return 'the same conversation gets the same answers with a stream open and without';
     },
   },
+  {
+    id: 'globe',
+    async run({shown}) {
+      await drawnAround(shown);
+      return checkPlaces(shown.stream, shown.view);
+    },
+  },
+  {
+    id: 'slice-cut-offs',
+    async run({shown}) {
+      await drawnAround(shown);
+      return `${checkCutOffs(shown.stream)}; ${checkJoins(shown.stream, shown.view)}`;
+    },
+  },
+  {
+    id: 'slice-caves',
+    async run({shown}) {
+      await drawnAround(shown);
+      return checkWalls(shown.stream, shown.view);
+    },
+  },
+  {
+    id: 'viewer-dig',
+    async run({baseUrl, shown}) {
+      // In a world of its own, seen by a stream and a view like those of the page.
+      const {worldId} = await createWorld(baseUrl, 'dev');
+      const session = (await (await fetch(`${baseUrl}/auth/session`)).json()) as {userId: string};
+      return checkViewerDig({baseUrl, worldId, userId: session.userId, place: shown.stream.plan.centre});
+    },
+  },
+  {id: 'partition-round-trip', run: checkRoundTrip},
+  {id: 'partition-areas', run: checkAreas},
+  {id: 'partition-neighbors', run: checkNeighbors},
+  {id: 'partition-shared-points', run: checkSharedPoints},
+  {id: 'partition-creases', run: checkCreases},
+  {id: 'brick-ids', run: checkBrickIds},
 ];

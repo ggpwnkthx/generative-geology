@@ -9,8 +9,8 @@ bun test tests/service   # one directory
 
 The directories follow the layout suggested in BUILD_PLAN.md. Each has a README saying what
 belongs in it and which sprint fills it; an empty directory is an empty README, so it stays in
-git. Three directories are additions to that layout: `viewer/`, `tools/` and `client/`, which hold
-the tests of those three packages.
+git. Four directories are additions to that layout: `viewer/`, `tools/` and `client/`, which hold
+the tests of those three packages, and `measure/`.
 
 | Directory | Holds | First sprint |
 |---|---|---|
@@ -23,16 +23,17 @@ the tests of those three packages.
 | `regions/` | Leases, replication, routing, failure drills | 25 |
 | `streaming/` | Demand-driven selection, caches, scheduling faults | 11 |
 | `geology/` | Tectonics and lazy regional history | 13 |
-| `drainage/` | Domains, sub-basins, refinement | 14 |
+| `drainage/` | Domains, sub-basins, refinement | 06 |
 | `deposits/` | Minerals, fluids, caves | 18 |
 | `persistence/` | Durable edits, compaction, tombstones, export and import | 21 |
 | `contracts/` | Cross-package rules — platform independence, the canonical encoding, the protocol — and the frozen-contract conformance suite | 01, 03, 10 |
-| `terrain/` | Authoritative surface, water table, bricks | 17 |
+| `terrain/` | Authoritative surface, water table, bricks | 06 |
 | `traces/` | Repeatable camera paths and performance traces | 03 |
 | `load/` | Queues and per-user limits under load | 12 |
+| `measure/` | Scripts, not tests: they measure the slice for `docs/numbers.md` | 07 |
 | `client-generation/` | The client generation trial | 24 |
 | `client/` | The browser client: what it asks for, what it verifies, what it caches | 03 |
-| `viewer/` | Viewer smoke test, the overlay, the debug modes and the tile geometry | 01, 03 |
+| `viewer/` | Viewer smoke test, the overlay, the debug modes and the streamed slice | 01, 03, 04, 06 |
 | `tools/` | Repository tools | 01 |
 | `fixtures/camera-paths/` | The named camera paths and their hashes | 03 |
 | `fixtures/slice/` | The hand-written slice | 06 |

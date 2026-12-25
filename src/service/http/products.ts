@@ -20,13 +20,14 @@ import {
   worldKey,
   type Revision,
 } from '@planet/protocol';
+import type {User} from '../auth/authorize.ts';
 import {unservableReason} from '../edits/dependencies.ts';
 import type {ProductFetch} from '../products/service.ts';
-import {productRevision} from '../edits/index.ts';
-import type {World, WorldState} from '../edits/state.ts';
-import {UnknownWorldError} from '../edits/world.ts';
+import {editedState, productRevision} from '../edits/index.ts';
+import type {World} from '../edits/state.ts';
 import {CancelledError, QueueFullError} from '../workers/pool.ts';
-import {badRequest, jsonError, notFound, worldHeaders, type ServiceContext} from './context.ts';
+import {badRequest, jsonError, noPlanet, notFound, worldHeaders, type ServiceContext} from './context.ts';
+import {fetchProduct} from './limits.ts';
 import {now, productTiming} from './timing.ts';
 
 /** 409: the key the client asked for is not the key the index has. */
@@ -57,7 +58,12 @@ function revisionNotReached(world: World, worldRevision: Revision): Response {
   );
 }
 
-export async function handleProductGet(request: Request, context: ServiceContext): Promise<Response> {
+export async function handleProductGet(
+  request: Request,
+  context: ServiceContext,
+  user: User,
+  signal: AbortSignal,
+): Promise<Response> {
   const keyText = new URL(request.url).searchParams.get('key');
   if (keyText === null) return badRequest('a product request needs a key');
   const key = parseProductKey(keyText);
@@ -65,13 +71,9 @@ export async function handleProductGet(request: Request, context: ServiceContext
 
   const worldId = request.headers.get(HEADERS.worldId);
   if (worldId === null || !isId(worldId)) return badRequest(`${HEADERS.worldId} must name a world`);
-  let state: WorldState;
-  try {
-    state = context.worlds.state(worldId);
-  } catch (error) {
-    if (error instanceof UnknownWorldError) return notFound(`no world named ${worldId}`);
-    throw error;
-  }
+  // Before the index and before the cache: what either holds says something about the world.
+  const state = context.authorize(user, worldId);
+  if (state === null) return notFound();
   const {world} = state;
 
   if (key.scope === 'planet' && key.planetId !== world.planetId) {
@@ -82,8 +84,9 @@ export async function handleProductGet(request: Request, context: ServiceContext
   }
 
   const identity = identityOf(key.ref);
-  const unservable = unservableReason(identity);
+  const unservable = unservableReason(identity, world.descriptor.parameters);
   if (unservable !== null) return badRequest(unservable);
+  if (!context.planets.has(world.profile)) return noPlanet(world);
 
   // The key must be the one the index gives this product now.
   const revision = productRevision(state, identity);
@@ -101,14 +104,18 @@ export async function handleProductGet(request: Request, context: ServiceContext
     }
   }
 
+  // Everything sent counts, from the cache or not; only what is generated needs a job slot.
+  context.limits.egress(user.id);
   let result: ProductFetch;
   try {
-    result = await context.products.fetch(state, key.ref, revision, request.signal);
+    result = await fetchProduct(context, user, editedState(state), key.ref, revision, signal);
   } catch (error) {
     if (error instanceof CancelledError) return jsonError('the request was aborted', 499);
     if (error instanceof QueueFullError) return jsonError(error.message, 503);
     throw error;
   }
+  // Generating took time, and the world may have been deleted in it.
+  if (context.authorize(user, worldId) === null) return notFound();
   // The service can only measure its own share of the transfer: from having the bytes to handing
   // the response over. The wire is the client's to measure.
   const readyAt = now();
@@ -121,7 +128,14 @@ export async function handleProductGet(request: Request, context: ServiceContext
     [HEADERS.worldRevision]: formatRevision(state.head.revision),
     [HEADERS.serverTiming]: formatServerTiming(productTiming(result, now() - readyAt)),
   };
+  // Compressed unless the client does not take it, which no browser does; the hash is of what it
+  // unpacks to either way.
+  const packed = /(^|[\s,])gzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(request.headers.get('accept-encoding') ?? '');
   // A response body wants a view over its own buffer; the fetch result is typed over any buffer, so
   // it is copied into one. The copy is the price of not trusting a view's offset and length.
-  return new Response(new Uint8Array(result.bytes), {status: 200, headers});
+  const body = new Uint8Array(result.packed);
+  const sent = packed ? body : Bun.gunzipSync(body);
+  if (packed) headers['content-encoding'] = 'gzip';
+  context.limits.sent(user.id, sent.length);
+  return new Response(sent, {status: 200, headers});
 }

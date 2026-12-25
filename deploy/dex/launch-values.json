@@ -1,0 +1,8 @@
+{
+  "recordedOn": null,
+  "issuer": "https://auth.example.com",
+  "connectors": [
+    {"id": "github", "type": "github"},
+    {"id": "discord", "type": "oidc"}
+  ]
+}

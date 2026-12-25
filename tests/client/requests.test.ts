@@ -1,11 +1,13 @@
 // The client against a real service: what it asks for, what it verifies, and what it keeps.
 import {afterEach, describe, expect, test} from 'bun:test';
-import {contentHash, decodeProduct, DEV_PARAMETERS, DEV_SEED, encodeProduct} from '@planet/core';
+import {brickIdToString, cavityBricks, cellAt, cellBounds, contentHash, decodeProduct, DEV_SEED, encodeProduct, requestPatch, type DigOperation} from '@planet/core';
 import {
+  EDIT_SCHEMA_VERSION,
   formatProductKey,
   formatServerTiming,
   HEADERS,
   identityOf,
+  identityText,
   parseProductKey,
   planetKey,
   PROTOCOL_VERSION,
@@ -16,11 +18,13 @@ import {
   type WorldResponse,
 } from '@planet/protocol';
 import {ProductClient} from '@planet/client';
-import {generatePlaceholderProduct, startService, type Service} from '@planet/service';
+import {startService, type Service} from '@planet/service';
+import {at, volumeContext} from '../fixtures/slice/digging.ts';
+import {OPENED, OPENING, PLANET_DATA, WIDENING} from '../service/digging.ts';
 
 const running: Service[] = [];
 function start(): Service {
-  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 8}, {holdMs: 50});
+  const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64, planetData: PLANET_DATA}, {holdMs: 50});
   running.push(service);
   return service;
 }
@@ -45,20 +49,21 @@ async function connected(service: Service): Promise<{client: ProductClient; worl
   return {client, world};
 }
 
-const PATCH: ProductRef = {type: 'patch', id: {face: 0, level: 0, x: 0, y: 0}, channels: ['height', 'material']};
+const PATCH: ProductRef & {type: 'patch'} = {type: 'patch', id: OPENED, channels: ['height', 'material']};
 
 function dig(
   worldId: string,
   editId: string,
   predecessor: EditRequest['predecessor'] = {kind: 'revision', revision: {epoch: 0, sequence: 0}},
+  operation: DigOperation = predecessor.kind === 'edit' ? WIDENING : OPENING,
 ): EditRequest {
   return {
     protocolVersion: PROTOCOL_VERSION,
     worldId,
     editId,
     predecessor,
-    schemaVersion: 1,
-    operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+    schemaVersion: EDIT_SCHEMA_VERSION,
+    operation,
   };
 }
 
@@ -264,8 +269,8 @@ describe('fetching products', () => {
     const response = await client.postEdit({
       editId: 'edit-1',
       predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-      schemaVersion: 1,
-      operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+      schemaVersion: EDIT_SCHEMA_VERSION,
+      operation: OPENING,
     });
     expect(response.outcome.status).toBe('applied');
     expect(client.worldRevision).toEqual({epoch: 0, sequence: 1});
@@ -301,36 +306,39 @@ describe('fetching products', () => {
     });
     await client.connect();
 
-    // The first dig reaches the bricks around its own; the second changes one of those again.
-    const shared = {level: 0, i: 1, j: 0, k: 0};
+    // The first dig changes two bricks and the second one of them again.
     const first = client.postEdit({
       editId: 'edit-1',
       predecessor: {kind: 'revision', revision: {epoch: 0, sequence: 0}},
-      schemaVersion: 1,
-      operation: {kind: 'dig', brick: {level: 0, i: 0, j: 0, k: 0}, reach: 1},
+      schemaVersion: EDIT_SCHEMA_VERSION,
+      operation: OPENING,
     });
     while (service.worlds.head(world.worldId).latestEditId !== 'edit-1') await Bun.sleep(1);
     const second = await client.postEdit({
       editId: 'edit-2',
       predecessor: {kind: 'edit', editId: 'edit-1'},
-      schemaVersion: 1,
-      operation: {kind: 'dig', brick: shared, reach: 0},
+      schemaVersion: EDIT_SCHEMA_VERSION,
+      operation: WIDENING,
     });
     release();
     const late = await first;
     expect(late.worldRevision).toEqual({epoch: 0, sequence: 1});
 
     // Both digs reach this patch, so the client must go on drawing the one that holds them both.
-    const between: ProductRef = {...PATCH, id: {face: 0, level: 2, x: 0, y: 0}};
+    const between = PATCH;
     const drawn = await client.getProduct(between);
     expect(drawn.key).toBe(formatProductKey(worldKey(world.worldId, between, {epoch: 0, sequence: 2})));
     expect(drawn.source).toBe('client-cache');
     expect(client.worldRevision).toEqual({epoch: 0, sequence: 2});
-    const brick = client.editedBricks.find(entry => entry.brick.i === 1 && entry.brick.j === 0 && entry.brick.k === 0);
-    expect(brick).toEqual({brick: shared, revision: {epoch: 0, sequence: 2}});
+    expect(client.editedBricks.map(({revision}) => revision.sequence).sort()).toEqual([1, 2]);
 
     // The late answer still counts for what only its own dig changed.
-    expect(client.revisionFor({type: 'brick', id: {level: 0, i: -1, j: 0, k: 0}})).toEqual({epoch: 0, sequence: 1});
+    const again = new Set(second.indexChanges.flatMap(change => (change.kind === 'product' ? [identityText(change.identity)] : [])));
+    const only = late.indexChanges.flatMap(change =>
+      change.kind === 'product' && !again.has(identityText(change.identity)) ? [change.identity] : [],
+    );
+    expect(only.length).toBeGreaterThan(0);
+    for (const identity of only) expect(client.revisionFor(identity)).toEqual({epoch: 0, sequence: 1});
     // And nothing is kept under a key the client would never ask for again.
     const current = [...second.rebuiltProducts, ...late.rebuiltProducts].filter(
       product => product.key === client.keyFor(parseProductKey(product.key)!.ref),
@@ -387,6 +395,17 @@ describe('fetching products', () => {
     expect(client.revisionFor(identityOf(PATCH))).toEqual(newest);
   });
 
+  test('the bricks natural cavities may open under a cell come from the service', async () => {
+    const service = start();
+    const {client} = await connected(service);
+    const {planet} = volumeContext();
+    const cell = cellAt(at(0.86, 45, 0), 14);
+    const expected = cavityBricks(cellBounds(planet, cell), planet);
+    expect(expected.length).toBeGreaterThan(0);
+    expect((await client.cavityBricks(cell)).map(brickIdToString)).toEqual(expected.map(brickIdToString));
+    expect(await client.cavityBricks(OPENED)).toEqual([]);
+  });
+
   test('an aborted fetch rejects and leaves nothing half-cached', async () => {
     const service = start();
     const {client} = await connected(service);
@@ -434,15 +453,7 @@ describe('what the client refuses', () => {
     });
   }
 
-  const bytes = encodeProduct(
-    generatePlaceholderProduct({
-      ref: PATCH,
-      seed: Uint8Array.of(1, 2, 3),
-      generatorVersion: '0.1.0',
-      parameters: DEV_PARAMETERS,
-      edits: {digs: [], fluids: []},
-    }),
-  );
+  const bytes = encodeProduct(requestPatch(PATCH.id, PATCH.channels, volumeContext()));
   const key = formatProductKey(planetKey('a'.repeat(64), PATCH));
 
   test('bytes that do not hash to the reported hash', async () => {

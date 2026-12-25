@@ -1,0 +1,195 @@
+{
+  "format": 1,
+  "rivers": [
+    {
+      "id": 1,
+      "name": "Slice River",
+      "nodes": [
+        {
+          "point": [4.52, 44.93],
+          "bedMeters": 842,
+          "depthMeters": 1,
+          "halfWidthMeters": 25,
+          "valleyMeters": 2600,
+          "dischargeM3s": 60
+        },
+        {
+          "point": [4.18, 45.12],
+          "bedMeters": 786,
+          "depthMeters": 2,
+          "halfWidthMeters": 35,
+          "valleyMeters": 2600,
+          "dischargeM3s": 350
+        },
+        {
+          "point": [3.8, 44.9],
+          "bedMeters": 712,
+          "depthMeters": 2,
+          "halfWidthMeters": 45,
+          "valleyMeters": 2600,
+          "dischargeM3s": 800
+        },
+        {
+          "point": [3.4, 45.08],
+          "bedMeters": 640,
+          "depthMeters": 3,
+          "halfWidthMeters": 55,
+          "valleyMeters": 2400,
+          "dischargeM3s": 1150
+        },
+        {
+          "point": [3, 44.92],
+          "bedMeters": 574,
+          "depthMeters": 3,
+          "halfWidthMeters": 65,
+          "valleyMeters": 2400,
+          "dischargeM3s": 1500
+        },
+        {
+          "point": [2.6, 45.1],
+          "bedMeters": 520,
+          "depthMeters": 3,
+          "halfWidthMeters": 70,
+          "valleyMeters": 2200,
+          "dischargeM3s": 1800
+        },
+        {
+          "point": [2.2, 44.95],
+          "bedMeters": 472,
+          "depthMeters": 4,
+          "halfWidthMeters": 75,
+          "valleyMeters": 2000,
+          "dischargeM3s": 2050
+        },
+        {
+          "point": [1.8, 45],
+          "bedMeters": 425,
+          "depthMeters": 4,
+          "halfWidthMeters": 80,
+          "valleyMeters": 1800,
+          "dischargeM3s": 2150
+        },
+        {
+          "point": [1.4, 44.88],
+          "bedMeters": 335,
+          "depthMeters": 4,
+          "halfWidthMeters": 80,
+          "valleyMeters": 1800,
+          "dischargeM3s": 2400
+        },
+        {
+          "point": [1.05, 45.02],
+          "bedMeters": 262,
+          "depthMeters": 4,
+          "halfWidthMeters": 75,
+          "valleyMeters": 900,
+          "dischargeM3s": 2700
+        },
+        {
+          "point": [0.88, 45.005],
+          "bedMeters": 205,
+          "depthMeters": 4,
+          "halfWidthMeters": 70,
+          "valleyMeters": 700,
+          "dischargeM3s": 2800
+        },
+        {
+          "point": [0.6, 44.9],
+          "bedMeters": 172,
+          "depthMeters": 4,
+          "halfWidthMeters": 90,
+          "valleyMeters": 1600,
+          "dischargeM3s": 3000
+        },
+        {
+          "point": [0.25, 45.1],
+          "bedMeters": 118,
+          "depthMeters": 5,
+          "halfWidthMeters": 110,
+          "valleyMeters": 2600,
+          "dischargeM3s": 3300
+        },
+        {
+          "point": [-0.1, 44.95],
+          "bedMeters": 55,
+          "depthMeters": 5,
+          "halfWidthMeters": 130,
+          "valleyMeters": 3000,
+          "dischargeM3s": 3500
+        },
+        {
+          "point": [-0.42, 45.02],
+          "bedMeters": 3,
+          "depthMeters": 6,
+          "halfWidthMeters": 160,
+          "valleyMeters": 3000,
+          "dischargeM3s": 3600
+        },
+        {
+          "point": [-0.5, 45.02],
+          "bedMeters": -9,
+          "depthMeters": 6,
+          "halfWidthMeters": 200,
+          "valleyMeters": 3000,
+          "dischargeM3s": 3600
+        }
+      ]
+    }
+  ],
+  "domains": [
+    {
+      "id": 1,
+      "name": "Upland",
+      "kind": "inland",
+      "drainsTo": 2,
+      "runoffMetersPerYear": 0.5,
+      "samples": [
+        {"sample": 23, "downstream": 24},
+        {"sample": 24, "downstream": 34},
+        {"sample": 25, "downstream": 24},
+        {"sample": 26, "downstream": 25},
+        {"sample": 33, "downstream": 34},
+        {"sample": 34, "downstream": 44},
+        {"sample": 35, "downstream": 34},
+        {"sample": 36, "downstream": 35},
+        {"sample": 43, "downstream": 44},
+        {"sample": 44, "downstream": 54},
+        {"sample": 45, "downstream": 44},
+        {"sample": 46, "downstream": 45},
+        {"sample": 53, "downstream": 54},
+        {"sample": 54, "downstream": 64},
+        {"sample": 55, "downstream": 54},
+        {"sample": 56, "downstream": 55}
+      ],
+      "inflows": [],
+      "outlet": {"river": 1, "node": 7}
+    },
+    {
+      "id": 2,
+      "name": "Lowland coast",
+      "kind": "coastal",
+      "drainsTo": null,
+      "runoffMetersPerYear": 0.45,
+      "samples": [
+        {"sample": 63, "downstream": 64},
+        {"sample": 64, "downstream": 74},
+        {"sample": 65, "downstream": 64},
+        {"sample": 66, "downstream": 65},
+        {"sample": 73, "downstream": 74},
+        {"sample": 74, "downstream": 84},
+        {"sample": 75, "downstream": 74},
+        {"sample": 76, "downstream": 75},
+        {"sample": 83, "downstream": 84},
+        {"sample": 84, "downstream": 94},
+        {"sample": 85, "downstream": 84},
+        {"sample": 86, "downstream": 85},
+        {"sample": 93, "downstream": null},
+        {"sample": 94, "downstream": null},
+        {"sample": 95, "downstream": null},
+        {"sample": 96, "downstream": null}
+      ],
+      "inflows": [{"river": 1, "node": 7}],
+      "outlet": {"river": 1, "node": 15}
+    }
+  ]
+}

@@ -6,6 +6,7 @@
   "description": "The browser client: requests, timing and the event stream. It generates nothing.",
   "exports": {
     ".": "./index.ts",
+    "./edits": "./edits/index.ts",
     "./requests": "./requests/index.ts"
   },
   "dependencies": {

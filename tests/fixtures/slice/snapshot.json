@@ -1,0 +1,275 @@
+{
+  "format": 1,
+  "name": "slice",
+  "profile": "dev",
+  "steps": 125,
+  "seaLevelMeters": 0,
+  "background": {"elevationMeters": -4200, "crustAgeSteps": 60},
+  "ridge": [[-8, 44.6], [-2, 45.4]],
+  "samples": [
+    {"id": 1, "point": [6.1, 41.9], "elevationMeters": -2600, "crustAgeSteps": 74},
+    {"id": 2, "point": [6.14, 42.825], "elevationMeters": -1900, "crustAgeSteps": 68},
+    {"id": 3, "point": [6.18, 43.75], "elevationMeters": -1500, "crustAgeSteps": 62},
+    {"id": 4, "point": [6.22, 44.45], "elevationMeters": -1300, "crustAgeSteps": 56},
+    {"id": 5, "point": [6.26, 45.375], "elevationMeters": -1300, "crustAgeSteps": 50},
+    {"id": 6, "point": [6.3, 46.3], "elevationMeters": -1500, "crustAgeSteps": 56},
+    {"id": 7, "point": [6.12, 47], "elevationMeters": -2000, "crustAgeSteps": 62},
+    {"id": 8, "point": [6.16, 47.925], "elevationMeters": -2700, "crustAgeSteps": 68},
+    {"id": 11, "point": [5.44, 42.025], "elevationMeters": -1500, "crustAgeSteps": 74},
+    {"id": 12, "point": [5.48, 42.95], "elevationMeters": 250, "crustAgeSteps": 125},
+    {"id": 13, "point": [5.3, 43.65], "elevationMeters": 700, "crustAgeSteps": 125},
+    {"id": 14, "point": [5.34, 44.575], "elevationMeters": 820, "crustAgeSteps": 125},
+    {"id": 15, "point": [5.38, 45.5], "elevationMeters": 800, "crustAgeSteps": 125},
+    {"id": 16, "point": [5.42, 46.2], "elevationMeters": 680, "crustAgeSteps": 125},
+    {"id": 17, "point": [5.46, 47.125], "elevationMeters": 200, "crustAgeSteps": 125},
+    {"id": 18, "point": [5.5, 48.05], "elevationMeters": -1600, "crustAgeSteps": 68},
+    {"id": 21, "point": [4.56, 41.925], "elevationMeters": -900, "crustAgeSteps": 74},
+    {"id": 22, "point": [4.6, 42.85], "elevationMeters": 620, "crustAgeSteps": 125},
+    {"id": 23, "point": [4.64, 43.775], "elevationMeters": 1220, "crustAgeSteps": 125},
+    {"id": 24, "point": [4.68, 44.475], "elevationMeters": 1060, "crustAgeSteps": 125},
+    {"id": 25, "point": [4.5, 45.4], "elevationMeters": 980, "crustAgeSteps": 125},
+    {"id": 26, "point": [4.54, 46.325], "elevationMeters": 1240, "crustAgeSteps": 125},
+    {"id": 27, "point": [4.58, 47.025], "elevationMeters": 560, "crustAgeSteps": 125},
+    {"id": 28, "point": [4.62, 47.95], "elevationMeters": -1000, "crustAgeSteps": 68},
+    {"id": 31, "point": [3.9, 42.05], "elevationMeters": -700, "crustAgeSteps": 74},
+    {"id": 32, "point": [3.72, 42.75], "elevationMeters": 760, "crustAgeSteps": 125},
+    {"id": 33, "point": [3.76, 43.675], "elevationMeters": 1160, "crustAgeSteps": 125},
+    {"id": 34, "point": [3.8, 44.6], "elevationMeters": 760, "crustAgeSteps": 125},
+    {"id": 35, "point": [3.84, 45.3], "elevationMeters": 700, "crustAgeSteps": 125},
+    {"id": 36, "point": [3.88, 46.225], "elevationMeters": 1120, "crustAgeSteps": 125},
+    {"id": 37, "point": [3.7, 47.15], "elevationMeters": 700, "crustAgeSteps": 125},
+    {"id": 38, "point": [3.74, 47.85], "elevationMeters": -800, "crustAgeSteps": 68},
+    {"id": 41, "point": [3.02, 41.95], "elevationMeters": -700, "crustAgeSteps": 74},
+    {"id": 42, "point": [3.06, 42.875], "elevationMeters": 740, "crustAgeSteps": 125},
+    {"id": 43, "point": [3.1, 43.8], "elevationMeters": 1080, "crustAgeSteps": 125},
+    {"id": 44, "point": [2.92, 44.5], "elevationMeters": 590, "crustAgeSteps": 125},
+    {"id": 45, "point": [2.96, 45.425], "elevationMeters": 560, "crustAgeSteps": 125},
+    {"id": 46, "point": [3, 46.35], "elevationMeters": 1040, "crustAgeSteps": 125},
+    {"id": 47, "point": [3.04, 47.05], "elevationMeters": 680, "crustAgeSteps": 125},
+    {"id": 48, "point": [3.08, 47.975], "elevationMeters": -800, "crustAgeSteps": 68},
+    {"id": 51, "point": [2.14, 42.075], "elevationMeters": -800, "crustAgeSteps": 74},
+    {"id": 52, "point": [2.18, 42.775], "elevationMeters": 700, "crustAgeSteps": 125},
+    {"id": 53, "point": [2.22, 43.7], "elevationMeters": 980, "crustAgeSteps": 125},
+    {"id": 54, "point": [2.26, 44.625], "elevationMeters": 520, "crustAgeSteps": 125},
+    {"id": 55, "point": [2.3, 45.325], "elevationMeters": 500, "crustAgeSteps": 125},
+    {"id": 56, "point": [2.12, 46.25], "elevationMeters": 960, "crustAgeSteps": 125},
+    {"id": 57, "point": [2.16, 47.175], "elevationMeters": 640, "crustAgeSteps": 125},
+    {"id": 58, "point": [2.2, 47.875], "elevationMeters": -900, "crustAgeSteps": 68},
+    {"id": 61, "point": [1.48, 41.975], "elevationMeters": -900, "crustAgeSteps": 74},
+    {"id": 62, "point": [1.3, 42.9], "elevationMeters": 560, "crustAgeSteps": 125},
+    {"id": 63, "point": [1.34, 43.6], "elevationMeters": 780, "crustAgeSteps": 125},
+    {"id": 64, "point": [1.38, 44.525], "elevationMeters": 370, "crustAgeSteps": 125},
+    {"id": 65, "point": [1.42, 45.45], "elevationMeters": 350, "crustAgeSteps": 125},
+    {"id": 66, "point": [1.46, 46.15], "elevationMeters": 760, "crustAgeSteps": 125},
+    {"id": 67, "point": [1.5, 47.075], "elevationMeters": 500, "crustAgeSteps": 125},
+    {"id": 68, "point": [1.32, 48], "elevationMeters": -1000, "crustAgeSteps": 68},
+    {"id": 71, "point": [0.6, 42.1], "elevationMeters": -1100, "crustAgeSteps": 74},
+    {"id": 72, "point": [0.64, 42.8], "elevationMeters": 360, "crustAgeSteps": 125},
+    {"id": 73, "point": [0.68, 43.725], "elevationMeters": 500, "crustAgeSteps": 125},
+    {"id": 74, "point": [0.5, 44.65], "elevationMeters": 230, "crustAgeSteps": 125},
+    {"id": 75, "point": [0.54, 45.35], "elevationMeters": 210, "crustAgeSteps": 125},
+    {"id": 76, "point": [0.58, 46.275], "elevationMeters": 480, "crustAgeSteps": 125},
+    {"id": 77, "point": [0.62, 47.2], "elevationMeters": 300, "crustAgeSteps": 125},
+    {"id": 78, "point": [0.66, 47.9], "elevationMeters": -1200, "crustAgeSteps": 68},
+    {"id": 81, "point": [-0.28, 42], "elevationMeters": -1500, "crustAgeSteps": 74},
+    {"id": 82, "point": [-0.24, 42.925], "elevationMeters": 40, "crustAgeSteps": 125},
+    {"id": 83, "point": [-0.2, 43.625], "elevationMeters": 150, "crustAgeSteps": 125},
+    {"id": 84, "point": [-0.16, 44.55], "elevationMeters": 90, "crustAgeSteps": 125},
+    {"id": 85, "point": [-0.12, 45.475], "elevationMeters": 80, "crustAgeSteps": 125},
+    {"id": 86, "point": [-0.3, 46.175], "elevationMeters": 140, "crustAgeSteps": 125},
+    {"id": 87, "point": [-0.26, 47.1], "elevationMeters": 20, "crustAgeSteps": 125},
+    {"id": 88, "point": [-0.22, 48.025], "elevationMeters": -1600, "crustAgeSteps": 68},
+    {"id": 91, "point": [-0.94, 41.9], "elevationMeters": -2200, "crustAgeSteps": 74},
+    {"id": 92, "point": [-0.9, 42.825], "elevationMeters": -700, "crustAgeSteps": 68},
+    {"id": 93, "point": [-1.08, 43.75], "elevationMeters": -130, "crustAgeSteps": 62},
+    {"id": 94, "point": [-1.04, 44.45], "elevationMeters": -120, "crustAgeSteps": 56},
+    {"id": 95, "point": [-1, 45.375], "elevationMeters": -110, "crustAgeSteps": 50},
+    {"id": 96, "point": [-0.96, 46.3], "elevationMeters": -140, "crustAgeSteps": 56},
+    {"id": 97, "point": [-0.92, 47], "elevationMeters": -800, "crustAgeSteps": 62},
+    {"id": 98, "point": [-1.1, 47.925], "elevationMeters": -2300, "crustAgeSteps": 68},
+    {"id": 101, "point": [-1.82, 42.025], "elevationMeters": -3000, "crustAgeSteps": 54},
+    {"id": 102, "point": [-1.78, 42.95], "elevationMeters": -2300, "crustAgeSteps": 48},
+    {"id": 103, "point": [-1.74, 43.65], "elevationMeters": -1700, "crustAgeSteps": 42},
+    {"id": 104, "point": [-1.7, 44.575], "elevationMeters": -1500, "crustAgeSteps": 36},
+    {"id": 105, "point": [-1.88, 45.5], "elevationMeters": -1500, "crustAgeSteps": 30},
+    {"id": 106, "point": [-1.84, 46.2], "elevationMeters": -1700, "crustAgeSteps": 36},
+    {"id": 107, "point": [-1.8, 47.125], "elevationMeters": -2400, "crustAgeSteps": 42},
+    {"id": 108, "point": [-1.76, 48.05], "elevationMeters": -3100, "crustAgeSteps": 48},
+    {"id": 111, "point": [-2.7, 41.925], "elevationMeters": -3700, "crustAgeSteps": 54},
+    {"id": 112, "point": [-2.66, 42.85], "elevationMeters": -3400, "crustAgeSteps": 48},
+    {"id": 113, "point": [-2.62, 43.775], "elevationMeters": -3200, "crustAgeSteps": 42},
+    {"id": 114, "point": [-2.58, 44.475], "elevationMeters": -3100, "crustAgeSteps": 36},
+    {"id": 115, "point": [-2.54, 45.4], "elevationMeters": -3100, "crustAgeSteps": 30},
+    {"id": 116, "point": [-2.5, 46.325], "elevationMeters": -3200, "crustAgeSteps": 36},
+    {"id": 117, "point": [-2.68, 47.025], "elevationMeters": -3500, "crustAgeSteps": 42},
+    {"id": 118, "point": [-2.64, 47.95], "elevationMeters": -3800, "crustAgeSteps": 48}
+  ],
+  "plates": [
+    {
+      "id": 1,
+      "name": "West plate",
+      "firstStep": 0,
+      "motion": [
+        {"steps": 90, "rotation": [0.999996573, 0.001411059, -0.000513584, 0.002144533]},
+        {"steps": 35, "rotation": [0.99999762, 0.000893556, -0.001547684, 0.001251349]}
+      ]
+    },
+    {
+      "id": 2,
+      "name": "East plate",
+      "firstStep": 90,
+      "motion": [
+        {"steps": 12, "rotation": [0.999997408, 0.000908409, -0.001539825, 0.00141016]},
+        {"steps": 23, "rotation": [0.99999762, 0.000893556, -0.001547684, 0.001251349]}
+      ]
+    }
+  ],
+  "crusts": [
+    {
+      "id": 1,
+      "name": "Old continent",
+      "parent": null,
+      "plate": 1,
+      "firstStep": 0,
+      "uplift": [{"steps": 90, "metersPerStep": 4}]
+    },
+    {
+      "id": 2,
+      "name": "West side",
+      "parent": 1,
+      "plate": 1,
+      "firstStep": 90,
+      "uplift": [{"steps": 28, "metersPerStep": 3}, {"steps": 7, "metersPerStep": 8}]
+    },
+    {
+      "id": 3,
+      "name": "East side",
+      "parent": 1,
+      "plate": 2,
+      "firstStep": 90,
+      "uplift": [{"steps": 35, "metersPerStep": 3}]
+    },
+    {
+      "id": 4,
+      "name": "Rift floor",
+      "parent": null,
+      "plate": 1,
+      "firstStep": 90,
+      "uplift": [{"steps": 35, "metersPerStep": 0}]
+    }
+  ],
+  "strata": [
+    {"material": "sandstone", "baseMeters": 480},
+    {"material": "limestone", "baseMeters": 40},
+    {"material": "shale", "baseMeters": -250},
+    {"material": "granite", "baseMeters": -1000000000}
+  ],
+  "riftFill": "sediment",
+  "events": [
+    {
+      "kind": "fault",
+      "id": {"step": 20, "ordinal": 0},
+      "crust": 1,
+      "trace": [[-16.012112, 20.0583504], [-15.499473, 20.432544], [-14.9751439, 20.7019528], [-14.5110856, 21.0669403]],
+      "throwMeters": 60,
+      "reachMeters": 45000
+    },
+    {
+      "kind": "mineralization",
+      "id": {"step": 45, "ordinal": 0},
+      "crust": 1,
+      "centre": [-10.6070775, 29.1313251],
+      "radiusMeters": 45000
+    },
+    {
+      "kind": "rift",
+      "id": {"step": 90, "ordinal": 0},
+      "crust": 1,
+      "from": [-5.9732098, 40.8363987],
+      "to": [-2.9744488, 40.7499128],
+      "left": 2,
+      "right": 3,
+      "fill": 4
+    },
+    {
+      "kind": "solution",
+      "id": {"step": 118, "ordinal": 0},
+      "crust": 2,
+      "centre": [-0.5278515, 43.9961377],
+      "radiusMeters": 200
+    },
+    {
+      "kind": "solution",
+      "id": {"step": 124, "ordinal": 0},
+      "crust": 2,
+      "centre": [0.6623499, 44.8577034],
+      "radiusMeters": 200
+    }
+  ],
+  "deposits": [
+    {
+      "name": "Split vein",
+      "owner": {"kind": "feature", "event": {"step": 45, "ordinal": 0}, "family": "vein", "index": 0},
+      "crust": 1,
+      "anchor": [-10.6070775, 29.1313251],
+      "host": "sandstone",
+      "storage": "solid",
+      "shape": {
+        "kind": "sheet",
+        "trace": [
+          [-10.6699814, 28.7821111],
+          [-10.6186147, 28.9577594],
+          [-10.6070775, 29.1313251],
+          [-10.584947, 29.2952185],
+          [-10.6031436, 29.4672772]
+        ],
+        "thicknessMeters": 6,
+        "dipDegrees": 75,
+        "topMeters": 900,
+        "bottomMeters": -400
+      },
+      "fill": [{"step": 45, "substance": "ore", "levelMeters": null}]
+    },
+    {
+      "name": "Drained cave",
+      "owner": {"kind": "network", "event": {"step": 118, "ordinal": 0}, "domain": 2, "subBasin": 65, "index": 0},
+      "crust": 2,
+      "anchor": [-0.5278515, 43.9961377],
+      "host": "limestone",
+      "storage": "cavity",
+      "shape": {
+        "kind": "passages",
+        "nodes": [
+          {"point": [-0.5278548, 43.9955981], "elevationMeters": 175, "radiusMeters": 3},
+          {"point": [-0.5278515, 43.9961377], "elevationMeters": 175.5, "radiusMeters": 4},
+          {"point": [-0.5275783, 43.9966756], "elevationMeters": 176, "radiusMeters": 7},
+          {"point": [-0.5277542, 43.9973062], "elevationMeters": 177, "radiusMeters": 3},
+          {"point": [-0.5282972, 43.9967701], "elevationMeters": 176, "radiusMeters": 2.5}
+        ],
+        "links": [[0, 1], [1, 2], [2, 3], [1, 4]]
+      },
+      "fill": [
+        {"step": 118, "substance": "water", "levelMeters": null},
+        {"step": 122, "substance": "air", "levelMeters": null}
+      ]
+    },
+    {
+      "name": "Flooded cavity",
+      "owner": {"kind": "network", "event": {"step": 124, "ordinal": 0}, "domain": 2, "subBasin": 65, "index": 0},
+      "crust": 2,
+      "anchor": [0.6623499, 44.8577034],
+      "host": "limestone",
+      "storage": "cavity",
+      "shape": {
+        "kind": "passages",
+        "nodes": [
+          {"point": [0.6621247, 44.857254], "elevationMeters": 189, "radiusMeters": 4},
+          {"point": [0.6623499, 44.8577034], "elevationMeters": 188.5, "radiusMeters": 6},
+          {"point": [0.6624852, 44.8581531], "elevationMeters": 188, "radiusMeters": 3}
+        ],
+        "links": [[0, 1], [1, 2]]
+      },
+      "fill": [{"step": 124, "substance": "water", "levelMeters": null}]
+    }
+  ]
+}

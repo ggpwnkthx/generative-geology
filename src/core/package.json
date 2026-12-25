@@ -11,6 +11,11 @@
     "./random": "./random/index.ts",
     "./selftest": "./selftest.ts",
     "./encoding": "./encoding/index.ts",
+    "./partition": "./partition/index.ts",
+    "./snapshot": "./snapshot/index.ts",
+    "./drainage": "./drainage/index.ts",
+    "./deposits": "./deposits/index.ts",
+    "./terrain": "./terrain/index.ts",
     "./parameters": "./parameters.ts"
   }
 }

@@ -1,5 +1,5 @@
-// What every message on the wire agrees on: the protocol version, the edit schema versions this
-// build understands, and the header names.
+// What every message on the wire agrees on: the protocol version, the header names and the form of an
+// identifier. The versions of the edit schema are in edit-schemas.ts.
 //
 // Header names are lowercase because HTTP header names are case-insensitive and `fetch` lowercases
 // what it sends; naming them once here keeps the service and the client from drifting apart.
@@ -8,22 +8,10 @@
  * The version of the wire protocol.
  *
  * Every request and response carries it. A shape that changes incompatibly bumps it, and a
- * receiver that does not know the version refuses the message rather than guessing.
+ * receiver that does not know the version refuses the message rather than guessing. An edit is the
+ * one request a client must not lose to that: see `unknownEditVersion`.
  */
 export const PROTOCOL_VERSION = '1';
-
-/**
- * The edit schema versions this build accepts.
- *
- * BUILD_PLAN.md, "Decisions": every edit carries a schemaVersion, the service validates it,
- * rejects unknown versions, and preserves it in the log, checkpoints and exports.
- */
-export const EDIT_SCHEMA_VERSIONS: readonly number[] = [1];
-
-/** True when this build understands the edit schema version. */
-export function isSupportedEditSchemaVersion(value: unknown): value is number {
-  return typeof value === 'number' && EDIT_SCHEMA_VERSIONS.includes(value);
-}
 
 /** The header names the protocol uses. */
 export const HEADERS = {
@@ -43,6 +31,11 @@ export const HEADERS = {
   profile: 'x-planet-profile',
   /** The protocol version of the message. */
   protocolVersion: 'x-protocol-version',
+  /**
+   * Sent as `1` with every request that changes something. A page on another site cannot add it
+   * without the service's permission, which it never gives.
+   */
+  request: 'x-planet-request',
   /** How the service spent the request: queue, generation, transfer. */
   serverTiming: 'server-timing',
   /** `generated` or `service-cache`: which is what makes a fetch cold or warm. */

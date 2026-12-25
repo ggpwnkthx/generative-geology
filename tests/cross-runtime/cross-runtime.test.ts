@@ -3,23 +3,14 @@
 // fails locally when the two engines on this machine disagree.
 import {describe, expect, test} from 'bun:test';
 import {SELFTEST_HASH} from '@planet/core';
-import {spawnSync} from 'node:child_process';
-import {resolve} from 'node:path';
 import {harnessReport, type Report} from './harness.ts';
 import {ROW_NAMES} from './rows.ts';
-
-const HARNESS = resolve(import.meta.dir, 'harness.ts');
-
-function run(command: string, args: string[]): {report?: Report; error?: Error} {
-  const result = spawnSync(command, args, {encoding: 'utf8'});
-  if (result.error) return {error: result.error as Error};
-  if (result.status !== 0) throw new Error(`${command} exited with ${String(result.status)}: ${result.stderr}`);
-  return {report: JSON.parse(result.stdout) as Report};
-}
+import {runHarness} from './run.ts';
 
 describe('cross-runtime harness', () => {
+  const report = harnessReport();
+
   test('the harness reports every classified row', () => {
-    const report = harnessReport();
     expect(report.rt).toStartWith('bun ');
     expect(Object.keys(report.rows)).toEqual([...ROW_NAMES]);
     for (const row of ROW_NAMES) {
@@ -28,21 +19,18 @@ describe('cross-runtime harness', () => {
   });
 
   test('the self-test row is the golden hash the core refuses to generate without', () => {
-    expect(harnessReport().rows['selftest']).toBe(SELFTEST_HASH);
+    expect(report.rows['selftest']).toBe(SELFTEST_HASH);
   });
 
-  test('Bun and Node agree', () => {
-    const bun = run(process.execPath, [HARNESS]);
-    expect(bun.report?.rt).toStartWith('bun ');
-
-    const node = run('node', [HARNESS]);
-    if (node.error !== undefined) {
+  // Each engine generates products of the slice, which takes seconds on a busy machine.
+  test('Bun and Node agree', async () => {
+    const [bun, node] = await Promise.all([process.execPath, 'node'].map(engine => runHarness<Report>(engine)));
+    expect(bun?.rt).toStartWith('bun ');
+    if (node === null || node === undefined) {
       console.warn('node is not on PATH; only the Bun leg ran. CI runs both on both architectures.');
       return;
     }
-    expect(node.report?.rt).toStartWith('node ');
-    for (const row of ROW_NAMES) {
-      expect(node.report?.rows[row]).toBe(bun.report?.rows[row]);
-    }
-  });
+    expect(node.rt).toStartWith('node ');
+    for (const row of ROW_NAMES) expect(node.rows[row]).toBe(bun!.rows[row]!);
+  }, 60_000);
 });

@@ -1,12 +1,12 @@
 // The debug modes, and the rule that says who may use them.
 //
-// BUILD_PLAN.md and the sprint's deliverables: toggles for faces, IDs, neighbors, face diagonals,
-// tiers, bounds and cache state, available only on loopback or to a signed-in developer. Sign-in
+// Toggles for faces, IDs, neighbors, face diagonals, tiers, bounds, cache state and the brick
+// lattice (BUILD_PLAN.md and the deliverables of sprints 03 and 04), available only on loopback or to a signed-in developer. Sign-in
 // arrives in sprint 08; until then a page served from a loopback origin that the service also
 // recognises as loopback may use them, and nothing else may.
 
-/** Every debug mode, in the order they are listed. */
-export const DEBUG_MODES = ['faces', 'ids', 'neighbors', 'face-diagonals', 'tiers', 'bounds', 'cache'] as const;
+/** Every debug mode, in the order they are listed. A mode's place is its number key, so new ones go last. */
+export const DEBUG_MODES = ['faces', 'ids', 'neighbors', 'face-diagonals', 'tiers', 'bounds', 'cache', 'bricks'] as const;
 
 export type DebugMode = (typeof DEBUG_MODES)[number];
 

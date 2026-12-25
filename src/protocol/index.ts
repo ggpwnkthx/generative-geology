@@ -4,18 +4,26 @@
 // this package, so the same code validates a request in the service and a response in a browser,
 // and the protocol cannot come to depend on which HTTP version carries it.
 export {decodeBase64, encodeBase64} from './base64.ts';
+export {parseCavitiesResponse, type CavitiesResponse} from './cavities.ts';
 export {
-  MAX_FLUID_BODY_BRICKS,
+  EDIT_SCHEMA_VERSION,
+  EDIT_SCHEMAS,
+  isSupportedEditSchemaVersion,
+  parseOperation,
+  type EditOperation,
+  type EditSchemas,
+} from './edit-schemas.ts';
+export {
   parseBrickId,
+  parseEditIdentity,
   parseEditRequest,
   parseEditResponse,
-  type DigOperation,
-  type EditOperation,
+  unknownEditVersion,
+  type EditIdentity,
   type EditOutcome,
   type EditPredecessor,
   type EditRequest,
   type EditResponse,
-  type FluidLevelOperation,
   type IndexChange,
   type RebuiltProduct,
 } from './edits.ts';
@@ -67,11 +75,9 @@ export {
   type Revision,
 } from './revision.ts';
 export {
-  EDIT_SCHEMA_VERSIONS,
   HEADERS,
   ID_PATTERN,
   isId,
-  isSupportedEditSchemaVersion,
   parsed,
   PROTOCOL_VERSION,
   refused,
