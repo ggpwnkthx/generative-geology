@@ -11,7 +11,7 @@
 import {resolve} from 'node:path';
 import {chromium, firefox, webkit, type BrowserType, type Page} from 'playwright';
 import {DEV_SEED} from '@planet/core';
-import {startService} from '@planet/service';
+import {DEVELOPMENT_CALLER, startService} from '@planet/service';
 import type {editPage} from './edit-storage-page.ts';
 
 const BROWSERS: Record<string, BrowserType> = {chromium, firefox, webkit};
@@ -35,7 +35,7 @@ if (!built.success) throw new Error(`browser bundle failed:\n${built.logs.map(St
 const script = await built.outputs[0]!.text();
 
 const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64}, {holdMs: 50});
-const {worldId} = service.worlds.createWorld(DEV_SEED, 'dev');
+const {worldId} = service.worlds.createWorld(DEV_SEED, 'dev', DEVELOPMENT_CALLER.user.id);
 /** The page and the service on one origin, as the proxy has them. */
 const site = Bun.serve({
   hostname: '127.0.0.1',

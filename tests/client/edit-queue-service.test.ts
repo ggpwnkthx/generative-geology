@@ -6,7 +6,7 @@
 import {afterEach, describe, expect, setDefaultTimeout, test} from 'bun:test';
 import {EditQueue, editTransport, ProductClient, type EditTransport} from '@planet/client';
 import {DEV_SEED} from '@planet/core';
-import {startService, type Service} from '@planet/service';
+import {DEVELOPMENT_CALLER, startService, type Service} from '@planet/service';
 import {Browser, digAt, digNumber, until, type Page} from './edit-queue-pages.ts';
 
 // Generation is the slow part here, and a busy machine makes it slower still.
@@ -25,7 +25,7 @@ function setting(): Setting {
   const service = startService({host: '127.0.0.1', port: 0, workers: 2, maxQueue: 64}, {holdMs: 15});
   const browser = new Browser();
   cleanUp.push(() => service.stop(), () => browser.close());
-  return {service, worldId: service.worlds.createWorld(DEV_SEED, 'dev').worldId, browser};
+  return {service, worldId: service.worlds.createWorld(DEV_SEED, 'dev', DEVELOPMENT_CALLER.user.id).worldId, browser};
 }
 
 /**

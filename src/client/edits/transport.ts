@@ -3,7 +3,7 @@
 // The queue has to tell a refusal from a fault: a 401 pauses it, a 502 is sent again. So this
 // reports the status, where `ProductClient.postEdit` only says that the request failed. What the
 // answer carries — the index changes and the rebuilt products — goes to the client all the same.
-import {parseEditResponse, PROTOCOL_VERSION, type EditRequest, type EditResponse} from '@planet/protocol';
+import {HEADERS, parseEditResponse, PROTOCOL_VERSION, type EditRequest, type EditResponse} from '@planet/protocol';
 import type {ProductClient} from '../requests/client.ts';
 
 /** An edit as the queue hands it over. */
@@ -29,7 +29,7 @@ export class EditRequestError extends Error {
 }
 
 /** The header every POST carries, which a page of another site cannot send. */
-const REQUEST_HEADER = {'x-planet-request': '1'};
+const REQUEST_HEADER = {[HEADERS.request]: '1'};
 
 export type EditTransportOptions = {
   readonly baseUrl: string;
